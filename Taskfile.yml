@@ -1,0 +1,104 @@
+version: '3'
+
+vars:
+  APP_NAME: "stack-orchestrator"
+  PRODUCT_NAME: "Stack Orchestrator"
+  BIN_DIR: "bin"
+  PACKAGE_MANAGER: '{{.PACKAGE_MANAGER | default "npm"}}'
+  VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
+  # Target OS for build/package/run. Defaults to the host OS, and is overridden
+  # by `wails build GOOS=...` (or the GOOS env var) for cross-compilation. The
+  # tasks below dispatch to the matching platform Taskfile via this variable.
+  GOOS: '{{.GOOS | default OS}}'
+
+includes:
+  common: ./build/Taskfile.yml
+  windows: ./build/windows/Taskfile.yml
+  darwin: ./build/darwin/Taskfile.yml
+  linux: ./build/linux/Taskfile.yml
+
+tasks:
+  check:
+    summary: Test and build the UI, then run Go tests with the race detector and vet
+    cmds:
+      - npm --prefix frontend test
+      - npm --prefix frontend run build
+      - go test -race -vet=all ./...
+
+  build:
+    summary: Builds the application
+    cmds:
+      - task: "{{.GOOS}}:build"
+
+  package:
+    summary: Packages a production build of the application
+    cmds:
+      - task: "{{.GOOS}}:package"
+
+  run:
+    summary: Runs the application
+    cmds:
+      - task: "{{.GOOS}}:run"
+
+  install:
+    summary: Builds the Mac app and installs it as /Applications/Stack Orchestrator.app
+    platforms: [darwin]
+    cmds:
+      - task: darwin:package
+      - rm -rf "/Applications/{{.PRODUCT_NAME}}.app"
+      - ditto "{{.BIN_DIR}}/{{.APP_NAME}}.app" "/Applications/{{.PRODUCT_NAME}}.app"
+      - echo "Installed /Applications/{{.PRODUCT_NAME}}.app"
+
+  release:mac:
+    summary: Builds a universal (Apple silicon and Intel) Mac app in bin/release, ready to sign and zip
+    platforms: [darwin]
+    cmds:
+      - task: darwin:package:universal
+      - rm -rf "{{.BIN_DIR}}/release" && mkdir -p "{{.BIN_DIR}}/release"
+      - ditto "{{.BIN_DIR}}/{{.APP_NAME}}.app" "{{.BIN_DIR}}/release/{{.PRODUCT_NAME}}.app"
+      - |
+        if [ -n "{{.VERSION}}" ]; then
+          plutil -replace CFBundleShortVersionString -string "{{.VERSION}}" "{{.BIN_DIR}}/release/{{.PRODUCT_NAME}}.app/Contents/Info.plist"
+          plutil -replace CFBundleVersion -string "{{.VERSION}}" "{{.BIN_DIR}}/release/{{.PRODUCT_NAME}}.app/Contents/Info.plist"
+          codesign --force --deep --sign - "{{.BIN_DIR}}/release/{{.PRODUCT_NAME}}.app"
+        fi
+      # go build will not replace the universal binary, so later builds and
+      # wails dev would fail on it.
+      - rm -rf "{{.BIN_DIR}}/{{.APP_NAME}}" "{{.BIN_DIR}}/{{.APP_NAME}}.app"
+    vars:
+      VERSION: '{{.VERSION | default ""}}'
+
+  dev:
+    summary: Runs the application in development mode
+    cmds:
+      - wails dev -config ./build/config.yml -port {{.VITE_PORT}}
+
+  install:msix:tools:
+    summary: Installs tools required for Windows MSIX packaging
+    cmds:
+      - task: windows:install:msix:tools
+
+  setup:docker:
+    summary: Builds Docker image for cross-compilation (~800MB download)
+    cmds:
+      - task: common:setup:docker
+
+  build:server:
+    summary: Builds the standalone Stack Orchestrator server
+    cmds:
+      - task: common:build:server
+
+  run:server:
+    summary: Runs the application in server mode
+    cmds:
+      - task: common:run:server
+
+  build:docker:
+    summary: Builds a Docker image for server mode deployment
+    cmds:
+      - task: common:build:docker
+
+  run:docker:
+    summary: Builds and runs the Docker image
+    cmds:
+      - task: common:run:docker

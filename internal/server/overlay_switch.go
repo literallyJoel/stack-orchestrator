@@ -1,0 +1,133 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"sync"
+
+	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
+	"github.com/literallyJoel/stack-orchestrator/internal/overlay"
+)
+
+var errRuntimeBusy = errors.New("another stack or checkout operation is in progress")
+
+type overlayScope struct{ workspace, stack string }
+type overlayOperations struct {
+	mu       sync.RWMutex
+	previous map[overlayScope]string
+}
+type overlaySwitch struct {
+	to             string
+	agent, restore bool
+}
+
+type overlayJob struct {
+	title, success string
+	run            jobs.Func
+}
+
+func (o *overlayOperations) reserve() (func(), error) {
+	if !o.mu.TryLock() {
+		return nil, errRuntimeBusy
+	}
+	return o.mu.Unlock, nil
+}
+
+func (o *overlayOperations) change(fn func() error) error {
+	release, err := o.reserve()
+	if err != nil {
+		return err
+	}
+	defer release()
+	return fn()
+}
+
+func (d *Deps) startOverlayJob(plan func() (overlayJob, error)) (jobs.Info, error) {
+	release, err := d.overlays.reserve()
+	if err != nil {
+		return jobs.Info{}, err
+	}
+	return d.startReservedJob(plan, release)
+}
+
+// Runtime jobs can run together. Changing the overlay or its configured inputs
+// requires exclusive ownership until Compose or Git finishes.
+func (d *Deps) startRuntimeJob(plan func() (overlayJob, error)) (jobs.Info, error) {
+	if !d.overlays.mu.TryRLock() {
+		return jobs.Info{}, errRuntimeBusy
+	}
+	return d.startReservedJob(plan, d.overlays.mu.RUnlock)
+}
+
+func (d *Deps) startReservedJob(plan func() (overlayJob, error), release func()) (jobs.Info, error) {
+	job, err := plan()
+	if err != nil {
+		release()
+		return jobs.Info{}, err
+	}
+	run := func(ctx context.Context, log func(string)) error {
+		defer release()
+		return job.run(ctx, log)
+	}
+	if job.success == "" {
+		return d.Jobs.Start(job.title, run), nil
+	}
+	return d.startNotified(job.title, job.success, run), nil
+}
+
+func (s *OverlayService) switchOverlay(change overlaySwitch) (jobs.Info, error) {
+	return s.d.startOverlayJob(func() (overlayJob, error) { return s.planSwitch(change) })
+}
+
+func (s *OverlayService) planSwitch(change overlaySwitch) (overlayJob, error) {
+	root, set, err := s.d.settings()
+	if err != nil {
+		return overlayJob{}, err
+	}
+	scope := overlayScope{root, set.ActiveStackID}
+	switches := &s.d.overlays
+	if change.restore {
+		var ok bool
+		change.to, ok = switches.previous[scope]
+		if !ok {
+			return overlayJob{}, errors.New("no previous agent overlay switch for this stack")
+		}
+	}
+	previous, err := set.ActiveOverlay(scope.stack)
+	if err != nil {
+		return overlayJob{}, err
+	}
+	stack, err := set.FindStack(scope.stack)
+	if err != nil {
+		return overlayJob{}, errors.New("choose a stack before switching overlays")
+	}
+	var fn jobs.Func
+	var title, success string
+	if change.to == "" {
+		if previous == nil {
+			return overlayJob{}, errors.New("no overlay is active")
+		}
+		fn = overlay.Deactivate(root, stack, *previous)
+		title, success = "deactivate "+previous.ID, "Overlay deactivated"
+	} else {
+		target, err := set.FindOverlay(change.to)
+		if err != nil {
+			return overlayJob{}, err
+		}
+		fn = overlay.Activate(root, stack, target, previous)
+		title, success = "activate "+target.ID, "Overlay activated"
+	}
+	return overlayJob{title, success, func(ctx context.Context, log func(string)) error {
+		if err := fn(ctx, log); err != nil {
+			return err
+		}
+		s.d.emit(ConfigChangedEvent, true)
+		if change.agent {
+			if switches.previous == nil {
+				switches.previous = make(map[overlayScope]string)
+			}
+			switches.previous[scope] = set.ActiveOverlayID
+		}
+		return nil
+	}}, nil
+}

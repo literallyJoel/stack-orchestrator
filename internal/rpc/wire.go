@@ -1,0 +1,79 @@
+// Package rpc connects the app to its server. Both ends exchange JSON-RPC 2.0
+// messages, one JSON object per line, over a single stream: a Unix socket on
+// the same machine, or an SSH session's stdin and stdout for a remote server.
+// Calls and the server's events share the stream, so a client knows it has
+// lost the server as soon as the stream ends.
+//
+// The server speaks first, with a hello that names the protocol version and
+// describes the server. A client skips anything before the hello, such as what
+// a remote login shell prints on startup.
+package rpc
+
+import (
+	"encoding/json"
+	"fmt"
+)
+
+// Protocol is the version of the messages and of the services' methods. A
+// client refuses a server with a different version.
+const Protocol = 1
+
+const (
+	helloMethod  = "hello"
+	eventMethod  = "event"
+	cancelMethod = "$/cancelRequest"
+)
+
+// Hello describes the server a client has connected to.
+type Hello struct {
+	Protocol int    `json:"protocol"`
+	Version  string `json:"version"`
+	Host     string `json:"host"`
+	PID      int    `json:"pid"`
+	// Executable and ExecutableModTime identify the binary the server runs,
+	// so a client that started it can tell when it has since been replaced.
+	Executable        string `json:"executable"`
+	ExecutableModTime int64  `json:"executableModTime"`
+	AppDir            string `json:"appDir"`
+}
+
+type message struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      *uint64         `json:"id,omitempty"`
+	Method  string          `json:"method,omitempty"`
+	Params  json.RawMessage `json:"params,omitempty"`
+	Result  json.RawMessage `json:"result,omitempty"`
+	Error   *Error          `json:"error,omitempty"`
+}
+
+type cancelRequest struct {
+	ID uint64 `json:"id"`
+}
+
+type event struct {
+	Name string          `json:"name"`
+	Data json.RawMessage `json:"data"`
+}
+
+// Error is a failed call. Message is the error the service returned, which the
+// client passes on unchanged.
+type Error struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+func (e *Error) Error() string { return e.Message }
+
+const (
+	codeParse          = -32700
+	codeInvalidRequest = -32600
+	CodeMethodNotFound = -32601
+	codeInvalidParams  = -32602
+	codeInternal       = -32603
+	// codeService is an error the service method returned.
+	codeService = 1
+)
+
+func errorf(code int, format string, args ...any) *Error {
+	return &Error{Code: code, Message: fmt.Sprintf(format, args...)}
+}

@@ -1,0 +1,106 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { api, type RepoStatus } from "@/lib/api";
+import { ActionsContext, useActions } from "@/lib/actions";
+import ReposPanel from "./ReposPanel";
+
+vi.mock("@/lib/api", () => ({
+  api: { inventory: vi.fn(), updateRepo: vi.fn(), fetchAllRepos: vi.fn() },
+}));
+
+const repo = (name: string, behind: number): RepoStatus => ({
+  name,
+  path: `/work/${name}`,
+  branch: "main",
+  ahead: 0,
+  behind,
+  changed: 0,
+  conflicted: 0,
+  worktrees: [],
+  fetchedAt: 1_000_000_000,
+  hasRemote: true,
+});
+
+describe("ReposPanel", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
+    vi.mocked(api.fetchAllRepos).mockResolvedValue({ id: "fetch-1" } as never);
+    vi.mocked(api.inventory).mockResolvedValue([]);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("offers Update only for repos behind upstream, and shows progress in place", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.inventory).mockResolvedValue([repo("secure", 2), repo("api", 0)]);
+    vi.mocked(api.updateRepo).mockResolvedValue({ id: "job-1" } as never);
+    render(<ReposPanel />);
+
+    const updates = await screen.findAllByRole("button", { name: "Update secure" });
+    expect(updates).toHaveLength(1);
+    await user.click(updates[0]);
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Update" }));
+
+    await waitFor(() => expect(api.updateRepo).toHaveBeenCalledWith("secure", false));
+    expect(await screen.findByText("Updating…")).toBeTruthy();
+  });
+
+  it("links each overlay to its card by ID", async () => {
+    const user = userEvent.setup();
+    const openOverlay = vi.fn();
+    const secure = repo("secure", 0);
+    secure.worktrees = ["a", "b", "c"].map((o) => ({
+      path: `/work/.worktrees/${o}/secure`,
+      branch: "feature/x",
+      missing: false,
+      main: false,
+      overlay: o,
+    }));
+    vi.mocked(api.inventory).mockResolvedValue([secure]);
+    function WithNavigation() {
+      const actions = useActions();
+      return (
+        <ActionsContext.Provider value={{ ...actions, openOverlay }}>
+          <ReposPanel />
+        </ActionsContext.Provider>
+      );
+    }
+    render(<WithNavigation />);
+
+    const link = await screen.findByRole("link", { name: "Overlay a" });
+    expect(link.getAttribute("href")).toBe("#overlay-a");
+    expect(screen.getByRole("link", { name: "Overlay b" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Overlay c" })).toBeTruthy();
+    await user.click(link);
+    expect(openOverlay).toHaveBeenCalledWith("a");
+    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+  });
+
+  it("filters to repos behind upstream and lists them first", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.inventory).mockResolvedValue([repo("api", 0), repo("secure", 2)]);
+    render(<ReposPanel />);
+
+    expect(await screen.findByRole("button", { name: /^api main/ })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Show behind" }));
+    expect(screen.queryByRole("button", { name: /^api main/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /^secure main/ })).toBeTruthy();
+  });
+
+  it("fetches every repo when the tab opens, but not again straight away", async () => {
+    vi.mocked(api.inventory).mockResolvedValue([repo("sample", 0)]);
+    const first = render(<ReposPanel workspaceRoot="/first" />);
+    await waitFor(() => expect(api.fetchAllRepos).toHaveBeenCalledTimes(1));
+    first.unmount();
+    const second = render(<ReposPanel workspaceRoot="/first" />);
+    await screen.findByRole("button", { name: /^sample main/ });
+    expect(api.fetchAllRepos).toHaveBeenCalledTimes(1);
+    second.unmount();
+    const third = render(<ReposPanel workspaceRoot="/another" />);
+    await waitFor(() => expect(api.fetchAllRepos).toHaveBeenCalledTimes(2));
+    third.unmount();
+  });
+});

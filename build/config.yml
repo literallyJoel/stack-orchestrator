@@ -1,0 +1,40 @@
+# Regenerating assets with `wails task common:update:build-assets` overwrites custom build files.
+version: '3'
+
+info:
+  companyName: "Stack Orchestrator contributors"
+  productName: "Stack Orchestrator"
+  productIdentifier: "com.local.stack-orchestrator"
+  description: "Run a compose stack alongside branch worktrees"
+  copyright: "© 2026 Stack Orchestrator contributors"
+  comments: ""
+  version: "0.1.0"
+
+dev_mode:
+  root_path: .
+  log_level: warn
+  debounce: 1000
+  ignore:
+    dir:
+      - .git
+      - node_modules
+      - frontend
+      - bin
+    file:
+      - .DS_Store
+      - .gitignore
+      - .gitkeep
+      - "*_test.go"
+    watched_extension:
+      - "*.go"
+      - "*.js" # Watch for changes to JS/TS files included using the //wails:include directive.
+      - "*.ts" # The frontend directory will be excluded entirely by the setting above.
+    git_ignore: true
+  executes:
+    - cmd: wails build DEV=true
+      type: blocking
+    - cmd: wails task common:dev:frontend
+      type: background
+    - cmd: wails task run
+      type: primary
+      exit_policy: shutdown

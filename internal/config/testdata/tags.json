@@ -1,0 +1,5 @@
+[
+  {"input": [" Platform / Cache ", "Platform/Cache", " / ", "Local"], "want": ["Platform/Cache", "Local"]},
+  {"input": [" // ", " ", ""], "want": []},
+  {"input": ["Web//UI", "Web", "web", " /Web/ UI/ "], "want": ["Web/UI", "Web", "web"]}
+]
