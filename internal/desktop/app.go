@@ -1,4 +1,5 @@
-// Package desktop runs the Wails client and connects it to the local workspace server.
+// Package desktop runs the Wails client and connects it to a local or remote
+// workspace server.
 package desktop
 
 import (
