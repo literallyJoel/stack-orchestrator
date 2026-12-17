@@ -21,8 +21,7 @@ tasks:
   check:
     summary: Test and build the UI, then run Go tests with the race detector and vet
     cmds:
-      - npm --prefix frontend test
-      - npm --prefix frontend run build
+      - npm --prefix frontend run check
       - go test -race -vet=all ./...
 
   build:
