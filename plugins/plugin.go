@@ -19,6 +19,9 @@ var (
 	//go:embed deploy/plugin.json
 	Deploy manifest
 
+	//go:embed deploy-migrations/plugin.json
+	DeployMigrations manifest
+
 	//go:embed handoff/plugin.json
 	Handoff manifest
 
