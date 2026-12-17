@@ -45,8 +45,8 @@ func validateSchema(data []byte) error {
 // Slots the app defines, as listed in manifest.schema.json. Any other slot
 // with a dot is `<owner>.<name>`, defined by another plugin.
 var coreSlots = []string{
-	"repo.actions", "worktree.actions", "overlay.actions", "service.actions", "stack.actions",
-	"overlay.badges", "settings.category", "settings.section", "setup.step",
+	"repos.actions", "repo.actions", "worktree.actions", "overlay.actions", "service.actions", "stack.actions",
+	"repo.badges", "overlay.badges", "overlay.source", "settings.category", "settings.section", "setup.step",
 	"nav.item", "nav.header", "page", "background", "dashboard.card", "connection.targetForm",
 }
 
@@ -128,12 +128,12 @@ func (m *Manifest) Validate() error {
 	}
 
 	if m.UI != nil {
-		m.validatePlacements(&errs, listed)
+		m.validatePlacements(&errs, listed, methods)
 	}
 	return errors.Join(errs...)
 }
 
-func (m *Manifest) validatePlacements(errs *[]error, listed func(string) bool) {
+func (m *Manifest) validatePlacements(errs *[]error, listed func(string) bool, methods []Method) {
 	add := func(format string, args ...any) { *errs = append(*errs, fmt.Errorf(format, args...)) }
 	slotsByID := map[string]string{}
 	for _, p := range m.UI.Placements {
@@ -147,6 +147,8 @@ func (m *Manifest) validatePlacements(errs *[]error, listed func(string) bool) {
 			add("placement %q uses slot %q, whose owner is not in dependencies", p.ID, p.Slot)
 		}
 		switch {
+		case p.Method != "" && !slices.ContainsFunc(methods, func(method Method) bool { return method.Name == p.Method }):
+			add("placement %q needs method %q, which the plugin does not list", p.ID, p.Method)
 		case p.Slot == "nav.item" && slotsByID[p.Page] != "page":
 			add("placement %q opens page %q, which is not a page placement", p.ID, p.Page)
 		case p.Slot == "settings.category" && (p.ID == pluginCategory || slices.Contains(appCategories, p.ID)):

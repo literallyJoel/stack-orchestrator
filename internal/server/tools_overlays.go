@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -91,10 +90,9 @@ func (t *coreTools) overlayCreate(ctx context.Context, args map[string]any) (any
 // overlayArgs reads the repos, with their steps, and the env of an overlay
 // from a tool's arguments.
 func overlayArgs(args map[string]any) ([]config.OverlayRepo, map[string]string, error) {
-	var repos []config.OverlayRepo
-	raw, _ := json.Marshal(args["repos"])
-	if err := json.Unmarshal(raw, &repos); err != nil {
-		return nil, nil, fmt.Errorf("repos must be a list of {repo, branch, pre, post}: %w", err)
+	repos, err := argList[config.OverlayRepo](args, "repos", "{repo, branch, pre, post}")
+	if err != nil {
+		return nil, nil, err
 	}
 	env := map[string]string{}
 	if e, ok := args["env"].(map[string]any); ok {

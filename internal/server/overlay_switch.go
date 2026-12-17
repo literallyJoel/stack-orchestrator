@@ -146,7 +146,7 @@ func (s *OverlayService) planSwitch(change overlaySwitch) (overlayJob, error) {
 func (s *OverlayService) switchFunc(root string, stack config.Stack, previous *config.Overlay, target config.Overlay) jobs.Func {
 	var run jobs.Func
 	if target.ID == "" {
-		run = overlay.Deactivate(root, stack, *previous)
+		run = overlay.Deactivate(root, stack, *previous, s.d.runGates)
 	} else {
 		run = overlay.Activate(root, stack, target, previous, s.d.runGates)
 	}

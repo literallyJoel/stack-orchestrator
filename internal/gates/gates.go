@@ -85,6 +85,9 @@ type Result struct {
 // Func runs the gates at a point, as Run does with the plugins already chosen.
 type Func func(ctx context.Context, stack config.Stack, point string, services []string, log func(string)) error
 
+// None runs no gates, for an operation that is not one the gates are for.
+func None(context.Context, config.Stack, string, []string, func(string)) error { return nil }
+
 // Order returns the gates at point in the order they run: first those the
 // user's override names, in its order, then the others, each after the gates
 // it declares it runs after and before those it declares it runs before.

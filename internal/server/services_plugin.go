@@ -94,7 +94,7 @@ type PluginTool struct {
 	Feature     string `json:"feature,omitempty"`
 }
 
-func (s *PluginService) List() ([]PluginInfo, error) {
+func (s *PluginService) List(ctx context.Context) ([]PluginInfo, error) {
 	installed, err := s.store.State()
 	if err != nil {
 		return nil, err
@@ -117,7 +117,7 @@ func (s *PluginService) List() ([]PluginInfo, error) {
 			info.Name, info.Description = m.Name, m.Description
 			info.Incompatible = append(info.Incompatible, s.host.Incompatibilities(m)...)
 			if m.UI != nil {
-				info.Placements = append(info.Placements, s.drawable(id, m.UI.Placements)...)
+				info.Placements = append(info.Placements, s.drawable(ctx, id, m.UI.Placements)...)
 			}
 			if m.MCP != nil {
 				for _, t := range m.MCP.Tools {
@@ -134,8 +134,9 @@ func (s *PluginService) List() ([]PluginInfo, error) {
 	return list, nil
 }
 
-// drawable drops the placements whose `when` setting of the plugin is not on.
-func (s *PluginService) drawable(id string, placements []manifest.Placement) []manifest.Placement {
+// drawable drops the placements whose `when` setting of the plugin is not on,
+// and for a browser in dashboard-only mode, a card it may not load.
+func (s *PluginService) drawable(ctx context.Context, id string, placements []manifest.Placement) []manifest.Placement {
 	var values map[string]any
 	if slices.ContainsFunc(placements, func(p manifest.Placement) bool { return p.When != "" }) {
 		// Settings can require a keychain lookup. A failed read hides conditional placements.
@@ -143,8 +144,9 @@ func (s *PluginService) drawable(id string, placements []manifest.Placement) []m
 			values = settings
 		}
 	}
+	cards, dashboardOnly := dashboardCardsOf(ctx)
 	return slices.DeleteFunc(slices.Clone(placements), func(p manifest.Placement) bool {
-		return p.When != "" && values[p.When] != true
+		return p.When != "" && values[p.When] != true || dashboardOnly && p.Slot == "dashboard.card" && !hasCard(cards, id)
 	})
 }
 

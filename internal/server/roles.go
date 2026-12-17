@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/literallyJoel/stack-orchestrator/internal/identity"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
 	"github.com/literallyJoel/stack-orchestrator/internal/rpc"
 	"github.com/literallyJoel/stack-orchestrator/internal/webaccess"
@@ -98,13 +99,15 @@ func (s *Server) reads() allowList {
 
 // dashboardAllowed returns what a web user may call while the web plugin is in
 // dashboard-only mode: webaccess.DashboardMethods, and the readOnly methods of
-// the enabled plugins that put a card on the dashboard (the dashboard.card
-// slot), which are what those cards call. It does not depend on the role.
-func (s *Server) dashboardAllowed() allowList {
+// the plugins whose card the dashboard draws (dashboardCards), which are what
+// those cards call; for a private card, only the methods its entry lists. It
+// does not depend on the role.
+func dashboardAllowed(cards []*manifest.Manifest) allowList {
 	allow := slices.Clone(webaccess.DashboardMethods)
-	for _, m := range s.dashboardCards() {
+	for _, m := range cards {
+		private, isPrivate := webaccess.Private(m.ID)
 		for _, method := range m.Methods {
-			if method.ReadOnly {
+			if method.ReadOnly && (!isPrivate || slices.Contains(private.Methods, method.Name)) {
 				allow = append(allow, method.Name)
 			}
 		}
@@ -113,12 +116,17 @@ func (s *Server) dashboardAllowed() allowList {
 }
 
 // dashboardCards returns the manifests of the enabled plugins that put a card
-// on the dashboard (the dashboard.card slot).
-func (s *Server) dashboardCards() []*manifest.Manifest {
+// on the dashboard (the dashboard.card slot), leaving out a private card
+// (webaccess.PrivateCards) unless web, the forwarding plugin's settings, turn
+// its setting on.
+func (s *Server) dashboardCards(web map[string]any) []*manifest.Manifest {
 	installed, _ := s.installedPlugins.State()
 	var cards []*manifest.Manifest
 	for id, p := range installed {
 		if !p.Enabled {
+			continue
+		}
+		if private, ok := webaccess.Private(id); ok && web[private.Setting] != true {
 			continue
 		}
 		m, err := s.installedPlugins.Manifest(id, p.Version)
@@ -132,12 +140,16 @@ func (s *Server) dashboardCards() []*manifest.Manifest {
 // dashboardBundle reports whether a browser in dashboard-only mode may load
 // the UI of the plugin a PluginService.Bundle or Chunk call names: the
 // forwarding plugin's own, which draws the dashboard, or a card's plugin.
-func (s *Server) dashboardBundle(forwarder string, args []json.RawMessage) bool {
+func dashboardBundle(forwarder string, cards []*manifest.Manifest, args []json.RawMessage) bool {
 	var id string
 	if len(args) == 0 || json.Unmarshal(args[0], &id) != nil {
 		return false
 	}
-	return id == forwarder || slices.ContainsFunc(s.dashboardCards(), func(m *manifest.Manifest) bool { return m.ID == id })
+	return id == forwarder || hasCard(cards, id)
+}
+
+func hasCard(cards []*manifest.Manifest, id string) bool {
+	return slices.ContainsFunc(cards, func(m *manifest.Manifest) bool { return m.ID == id })
 }
 
 // allowedTo returns the methods a role allows. An admin may call anything,
@@ -155,24 +167,27 @@ func allowedTo(role string, reads allowList) allowList {
 }
 
 // authorize checks that the web user, whose call a plugin forwarded, may make
-// it. It returns the methods the user may call, for the call's context.
-func (s *Server) authorize(plugin, user, method string, args []json.RawMessage, reads allowList) (allowList, error) {
+// it. It returns the call's context, which holds the methods the user may call
+// and, in dashboard-only mode, the plugins whose cards they get.
+func (s *Server) authorize(ctx context.Context, plugin, method string, args []json.RawMessage, reads allowList) (context.Context, error) {
 	values, err := s.pluginSettings.Get(plugin)
 	if err != nil {
 		return nil, err
 	}
+	user := identity.CallerFrom(ctx).WebUser()
 	roles := webaccess.Roles{Admins: names(values["admins"]), Operators: names(values["operators"]), Viewers: names(values["viewers"])}
 	role := roles.Role(user)
 	// A nil list allows everything, so a user with no role is refused first.
 	allow := allowedTo(role, reads)
 	// Dashboard-only mode narrows every role, an admin's too, to the dashboard.
 	if dashboardOnly, _ := values["dashboardOnly"].(bool); dashboardOnly && role != "" {
-		allow = s.dashboardAllowed()
+		cards := s.dashboardCards(values)
+		allow = dashboardAllowed(cards)
 		bundle := method == "PluginService.Bundle" || method == "PluginService.Chunk"
-		if !allow.allows(method) || bundle && !s.dashboardBundle(plugin, args) {
+		if !allow.allows(method) || bundle && !dashboardBundle(plugin, cards, args) {
 			return nil, &rpc.Error{Code: rpc.CodeNotAllowed, Message: fmt.Sprintf("Browsers get only the dashboard, so %s may not call %s", user, method)}
 		}
-		return allow, nil
+		return context.WithValue(context.WithValue(ctx, allowedKey{}, allow), dashboardKey{}, cards), nil
 	}
 	if role == "" || !allow.allows(method) {
 		who := user + " is a " + role
@@ -181,10 +196,21 @@ func (s *Server) authorize(plugin, user, method string, args []json.RawMessage, 
 		}
 		return nil, &rpc.Error{Code: rpc.CodeNotAllowed, Message: fmt.Sprintf("%s, so may not call %s", who, method)}
 	}
-	return allow, nil
+	return context.WithValue(ctx, allowedKey{}, allow), nil
 }
 
 type allowedKey struct{}
+
+// dashboardKey holds, for a call in dashboard-only mode, the manifests of the
+// plugins whose cards the dashboard draws.
+type dashboardKey struct{}
+
+// dashboardCardsOf reports, for a call in dashboard-only mode, the plugins
+// whose cards the dashboard draws, and false for any other call.
+func dashboardCardsOf(ctx context.Context) ([]*manifest.Manifest, bool) {
+	cards, ok := ctx.Value(dashboardKey{}).([]*manifest.Manifest)
+	return cards, ok
+}
 
 // Permissions returns the method patterns the caller may use, so a client can
 // hide what it cannot. A web user gets their role's list; the app and the

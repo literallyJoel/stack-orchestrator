@@ -2,6 +2,8 @@
 
 Version: 0.1.0
 
+[Plugin development guide](README.md)
+
 Deprecation: a deprecated method, argument, event, field or prop keeps working
 for at least one minor release after the one that deprecates it, and logs a
 warning each time it is used.
@@ -9,8 +11,8 @@ warning each time it is used.
 Every plugin has a `plugin.json` at its root. The core reads it before starting
 anything, so it can check compatibility, route methods, list MCP tools and draw
 UI placeholders while the plugin is stopped. The manifest is part of the plugin
-protocol and shares its version (`protocol.md`, "Versions").
-`manifest.schema.json` (JSON Schema 2020-12) is its exact shape; this file
+protocol and shares its version ([Versions](protocol.md#versions)).
+The [JSON Schema](manifest.schema.json) specifies the file format. This guide
 explains the fields and the rules the schema cannot check.
 
 ## Example
@@ -122,7 +124,7 @@ declare fails with error 3.
 | `stacks` | `stacks.*`: checking out, building and starting a stack, and its images, as the user can |
 | `forwardCalls` | `forward.*`: calls and events for users who reach the server through the plugin, as the web plugin's. The user grants it by enabling the plugin. |
 | `events` | `events.watch`: the core broadcasts the plugin names, such as `overlay.created` |
-| `tools` | The methods behind the core's MCP tools (core-api.md, "Tools"): whatever an agent can do |
+| `tools` | The methods behind the core's MCP tools ([Tools](core-api.md#tools)): whatever an agent can do |
 | `agentCalls` | `tools.call` and the rest of "Serving agents": calls made as the agents the plugin serves. The user grants it by enabling the plugin. |
 
 ### Dependencies
@@ -158,24 +160,22 @@ example above has two: `handoffs`, which needs the Handoff plugin, and
 `agentLink`, which needs the MCP plugin.
 
 Methods are always routed. A method whose feature is off returns error 5,
-unavailable (`protocol.md`, "Errors"); the plugin reads its features with
+unavailable ([Errors](protocol.md#errors)); the plugin reads its features with
 `plugins.features` and is sent `plugin.features` when one turns on or off
-(`core-api.md`, "Plugins").
+([Plugins](core-api.md#plugins)).
 
 ### Desktop part
 
-A plugin's desktop part runs in the desktop app rather than on the server
-(`desktop-api.md`). The app keeps its own plugin store and starts the desktop
-parts of the plugins enabled there as the server starts server parts
-(`protocol.md`), before it connects to a server, and keeps them running while
-only its menu-bar item is shown. A plugin with both parts lists both commands;
-one archive holds both programs, and each side runs only its own.
+The desktop app has its own plugin store and [API](desktop-api.md). It
+[starts enabled desktop parts](protocol.md#desktop-parts) before connecting
+to a server and keeps them running in menu-bar mode. A plugin with both
+parts lists both commands. One archive holds both programs and each host
+runs only its own.
 
 `desktop.methods` lists the desktop part's methods, in the shape of `methods`
 (`readOnly` means nothing on this computer). The plugin's UI calls them with
 the UI SDK's `call`, and the app sends them to the desktop part on this
-computer rather than the server (`desktop-api.md`, "The plugin's UI"). The
-CLI and agents cannot reach them. A method name may appear in only one of
+computer (see [UI routing](desktop-api.md#the-plugins-ui)). The CLI and agents cannot reach them. A method name may appear in only one of
 `methods` and `desktop.methods`. A desktop part requires
 `contracts.desktopApi`.
 
@@ -187,6 +187,11 @@ call order) and `result` (a JSON Schema). The core routes only listed methods, a
 the CLI uses `params` to list a stopped plugin's methods and to read its
 arguments: a parameter whose schema has `"type": "string"` takes the argument
 as text, any other as JSON, the same rule as for the server's own methods.
+
+For a method returning a `pluginsdk.Job` directly, declare
+`"result": {"type": "object", "format": "job"}`. The CLI follows that job
+and exits with its outcome unless given `--no-wait`. Objects containing
+a job alongside other data are returned as ordinary JSON.
 
 `readOnly: true` says the method changes nothing and is safe for any signed-in
 user to see. The core treats it as it does its own reads: a web user in the
@@ -244,7 +249,7 @@ annotations attach to overlays only.
 | `askFirst` | The default for the tool's "Ask first" switch. Missing means the same as core tools: on for `interrupting`, off otherwise. The user's own choice, saved by tool name, always wins. |
 | `feature` | The plugin's feature the tool belongs to: agents see it only while the feature is available |
 
-A call reaches the plugin as described in `protocol.md`, "Calls and routing".
+A call reaches the plugin as described in [Calls and routing](protocol.md#calls-and-routing).
 
 ### Extension points
 
@@ -264,7 +269,7 @@ owns `core.transport`, filled by desktop parts.
 ### Gates
 
 Each entry is one gate, which the core calls at a point of an operation on a
-stack (`core-api.md`, "Gates"). A plugin has at most one gate per point.
+stack ([Gates](core-api.md#gates)). A plugin has at most one gate per point.
 
 | Field | Meaning |
 | --- | --- |
@@ -276,7 +281,7 @@ stack (`core-api.md`, "Gates"). A plugin has at most one gate per point.
 ### Strategy
 
 The swap strategy the plugin contributes to the core's exclusive point
-`core.swapStrategy` (`core-api.md`, "Swap strategies").
+`core.swapStrategy` ([Swap strategies](core-api.md#swap-strategies)).
 
 | Field | Meaning |
 | --- | --- |
@@ -292,7 +297,7 @@ service.
 ### Transport
 
 What the transport the plugin contributes to the app's `core.transport`
-(`desktop-api.md`, "Transports") says about the connections it makes, each in
+([Transports](desktop-api.md#transports)) says about the connections it makes, each in
 a few words the app can show. The app refuses a transport to another computer
 that leaves either out.
 
@@ -304,22 +309,23 @@ that leaves either out.
 ### UI placements
 
 Each placement puts one component of the plugin's UI bundle into a slot.
-`ui-sdk.md` lists the slots and the props each passes.
+The [UI SDK](ui-sdk.md#slots) lists the slots and the props each passes.
 
 | Field | Meaning |
 | --- | --- |
 | `id` | Unique within the plugin |
-| `slot` | A slot from `ui-sdk.md`, or a plugin-defined slot `<owner>.<name>`, whose owner must be in `dependencies` |
+| `slot` | A slot from the [UI SDK](ui-sdk.md#slots), or a plugin-defined slot `<owner>.<name>`, whose owner must be in `dependencies` |
 | `component` | The name of the bundle entry that default-exports the component, served at `/plugins/<id>/<version>/<component>.js`. Not used by `settings.category` and `nav.item`, which have no component. |
 | `label` | Shown on buttons, menu items, placeholders and inline errors |
 | `description` | Shown under the label where the slot has room, such as a setup step |
-| `order` | Lower comes first; default 100 (see `ui-sdk.md` for where the app's own items fall) |
+| `order` | Lower comes first; default 100 (see the [UI SDK](ui-sdk.md#slots) for where the app's own items fall) |
 | `display` | `inline` (default) or `menu` (the ⋯ menu); only for `*.actions` slots |
 | `columns` | `dashboard.card` only: 1 (default) or 2, the grid columns the card spans |
 | `when` | The name of a boolean setting of the plugin: the placement is drawn only while it is on (read when the app connects) |
 | `hosts` | Where it appears: `desktop`, `web` or both (default) |
 | `requires` | Host capabilities it needs (`editor`, `terminal`, `keychain`, `transports`, `nativeMenus`); hidden where one is missing |
 | `feature` | The plugin's feature the placement belongs to: drawn only while the feature is available, and redrawn as it turns on or off |
+| `method` | `overlay.source` only: a method of the plugin (`<id>.<Method>`) the source calls. The dialogs offer the source only to users whose role may call it, as `can` reports |
 | `category` | `settings.section` only: an app category (`appearance`, `workspace`, `editor`, `handoffs`, `agents`), `plugin` for the plugin's own card on the Plugins page, where it replaces the generic settings form, or the `id` of one of the plugin's own `settings.category` placements |
 | `page` | `nav.item` only: the `id` of the plugin's `page` placement it opens |
 | `icon` | `nav.item` and `settings.category` only: the icon drawn beside the label, one of the [Lucide](https://lucide.dev/icons/) icon names listed under `icon` in `manifest.schema.json` (such as `rocket`, `layout-dashboard` or `git-branch`). Default and fallback: `puzzle`. The list is fixed, so the app ships only those icons; a name outside it fails the schema. |

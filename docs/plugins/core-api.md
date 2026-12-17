@@ -1,6 +1,8 @@
 # Core API
 
-Version: 0.1.0
+Version: 0.1.3
+
+[Plugin development guide](README.md)
 
 Deprecation: a deprecated method, argument, event, field or prop keeps working
 for at least one minor release after the one that deprecates it, and logs a
@@ -9,7 +11,8 @@ warning each time it is used.
 The methods and events a plugin's server part may use. They are a curated set,
 separate from the app's own services: plugins never reach `internal/server`
 types, and the app's services can change without breaking plugins. Versions
-follow `protocol.md`, "Versions"; `internal/coreapi/testdata/core-api.golden`
+follow the [protocol rules](protocol.md#versions). The
+[signature file](../../internal/coreapi/testdata/core-api.golden)
 holds the shape of this version.
 
 ## Conventions
@@ -18,7 +21,7 @@ holds the shape of this version.
   in the order listed. A `?` marks an argument that may be `null`.
 - Types are written as TypeScript, describing the JSON. Times are RFC 3339
   strings.
-- Error codes are the protocol's (`protocol.md`, "Errors"). A method that fails
+- Error codes are the protocol's ([Errors](protocol.md#errors)). A method that fails
   for its own reasons returns code 1 with a message fit to show the user.
 - A call into a namespace that needs a capability the manifest does not declare
   fails with code 3.
@@ -181,7 +184,7 @@ Capability `stats`.
 ### Approvals
 
 Base set. The core asks the user before an action that changes state or
-interrupts their work, whether the app's toast, the menu bar or a desktop
+interrupts their work, whether the app, the menu bar or a desktop
 notification shows the request.
 
 | Method | Arguments | Result | Errors |
@@ -245,7 +248,7 @@ the job is cancelled. Output and errors have the stack's secrets redacted.
 | `stacks.buildInJob` | `stackId: string, job: string` | `null` | 1 when Compose fails, another operation holds the stack, or the job is not running |
 | `stacks.upInJob` | `stackId: string, job: string` | `null` | 1 as `stacks.buildInJob`, and when a strategy or gate stops the start |
 | `stacks.images` | `stackId: string` | `{[service: string]: string}` | 1 when the stack does not exist or Docker cannot be reached |
-| `stacks.tagImages` | `stackId: string, images: {[service: string]: string}, tag: string, job: string` | `null` | 1 when a service is not one the stack builds, an image does not exist, or the job is not running |
+| `stacks.tagImages` | `stackId: string, images: {[service: string]: string}, tag: string, job: string` | `null` | 1 when an overlay is active, another operation holds the stack, a service is not one the stack builds, an image does not exist, or the job is not running |
 
 - `stacks.buildInJob` and `stacks.upInJob` have the suffix because `stacks.build`
   and `stacks.up` are the methods behind the `stack_build` and `stack_up` tools
@@ -254,7 +257,8 @@ the job is cancelled. Output and errors have the stack's secrets redacted.
   strategy's phases and the gates' output go to the job the start runs in, so
   a start in a second job would split the rollout's log and its phases.
 - `stacks.checkout` fetches `origin`, where there is one, in each repo the
-  stack's services come from, then checks out `ref`, detached: anything Git
+  stack's services come from. It resolves `ref` in every repo before detaching
+  any checkout. The ref can be anything Git
   resolves to a commit, such as a commit hash, a tag or `origin/main`. It
   returns the commit each repo is at, by repo name.
 - `stacks.buildInJob` builds the stack's images, as **Build** does.
@@ -272,8 +276,7 @@ the job is cancelled. Output and errors have the stack's secrets redacted.
 
 ### Extension points
 
-Base set. Calls for the owner of an extension point (manifest.md, "Extension
-points"); a plugin may make them only for points its manifest defines, and
+Base set. Calls for the owner of an extension point ([Extension points](manifest.md#extension-points)); a plugin may make them only for points its manifest defines, and
 otherwise gets error 3.
 
 | Method | Arguments | Result | Errors |
@@ -294,7 +297,7 @@ otherwise gets error 3.
 ### Plugins
 
 Base set. What the plugin's dependencies and features are doing
-(manifest.md, "Features"), for a plugin that works with or without its
+([Features](manifest.md#features)), for a plugin that works with or without its
 optional dependencies. Both answer once the plugin is ready.
 
 | Method | Arguments | Result | Errors |
@@ -313,7 +316,7 @@ optional dependencies. Both answer once the plugin is ready.
   off, so a plugin rarely needs to ask.
 - A method of a feature that is off still reaches the plugin, which returns
   error 5, unavailable, with `data.plugin` the plugin it is missing
-  (`protocol.md`, "Errors").
+  ([Errors](protocol.md#errors)).
 
 ```ts
 type PluginState = { plugin: string; state: "starting" | "running" | "crashed" | "stopped" | "incompatible"; message?: string };
@@ -370,8 +373,12 @@ another way, such as the web plugin serving the app to a browser.
   `Health`, `Attention`, `DiskUsage`, `Endpoints`, `Running` and
   `StacksOverview`, and `ActivityService.Recent`), `JobService.List`, and the
   `readOnly` methods of enabled plugins that have a `dashboard.card`
-  placement: a card can read, never change. A user with no role still may call
-  nothing. `ServerService.Permissions` lists exactly these, so a card's
+  placement: a card can read, never change. A private card, one that shows
+  what may be confidential (`webaccess.PrivateCards`, such as the git
+  plugin's pull requests), is left out, from `PluginService.List` too, until
+  an admin turns on the web plugin's setting for it
+  (`dashboardPullRequests`); then only the methods its entry lists are
+  allowed. A user with no role still may call nothing. `ServerService.Permissions` lists exactly these, so a card's
   `can()` hides its actions. The plugin sends the browser only the
   `stats.sample`, `job:update`, `deploy.phase` and `activity.item` events. The
   list is in `internal/webaccess/dashboard.go`, shared by the plugin and the
@@ -386,8 +393,8 @@ The server samples in the background, whether or not anything watches, and the
 dashboard reads what it found. These are the server's own services (called as
 `StatsService.History(...)`, with positional arguments, over the app's
 connection or the web plugin's), not plugin methods; they are listed here
-because the cards of plugins and the dashboard page read them through the UI
-SDK hooks of `ui-sdk.md`. All of them only read, are in the read role and on the
+because the dashboard and plugin cards read them through the
+[UI SDK hooks](ui-sdk.md#the-sdk). All of them only read, are in the read role and on the
 dashboard-only allow list, and answer from what the server holds: none runs
 docker when called. None returns an environment, a token, a file's content, a
 log, or a job's output or arguments; `internal/server/monitor_test.go` plants
@@ -561,6 +568,9 @@ type RunningInfo = {
 | `ActivityService.Recent` | `limit: number` | `ActivityItem[]` | — |
 
 - An empty `stackId` is the active stack, as for `StatsService.Snapshot`.
+  When there is no selection, `Snapshot` and `History` still return host
+  measurements with an empty stack ID and no containers. `Health` returns
+  an empty list. An explicit unknown stack ID still returns an error.
 - `History`: `windowSeconds` of 0, less, or over a day is a day. A window of up
   to 2 hours is drawn from every sample, a longer one from the one-a-minute
   entries (so the last minute is averaged into one point). There are at most
@@ -734,17 +744,31 @@ type CoreTool = {
 | `env.requirements` | `env_requirements` | `{stack?}` | `{stack, variables: {name, hasDefault, files, inEnvFile, inOverlay}[], note}` |
 | `tags.get` | `tags_get` | `{kind, stack?}` | Tags by item ID |
 | `tags.set` | `tags_set` | `{kind, stack?, id, tags}` | Tags by item ID |
-| `repos.status` | `repo_status` | `{repo}` | Branch, ahead and behind, changed and conflicted counts, and worktrees |
-| `repos.branches` | `repo_branches` | `{repo}` | Local and remote branches |
+| `repos.status` | `repo_status` | `{repo}` | Branch, upstream, ahead and behind, changed and conflicted counts, and worktrees |
+| `repos.branches` | `repo_branches` | `{repo}` | `Branch[]` |
+| `repos.overview` | `repo_overview` | `{}` | `RepoOverview[]` |
+| `repos.compare` | `repo_compare` | `{repo, head, base?}` | `Comparison` |
+| `repos.checkMerge` | `repo_check_merge` | `{repo, head, base?}` | `{repo, base, head, clean, conflicts: string[]}` |
+| `repos.stashes` | `repo_stashes` | `{repo}` | `Stash[]` |
+| `repos.commitPushed` | `repo_commit_pushed` | `{repo, commit}` | `{repo, commit, pushed}` |
 | `repos.dependencies` | `repo_dependencies` | `{repo, stack?}` | `{repo, services, relatedRepos, basis}` |
 | `repos.fetch` | `repo_fetch` | `{repo}` | `StartedJob` |
+| `repos.fetchAll` | `repo_fetch_all` | `{}` | `StartedJob` |
+| `repos.fetchPullRequest` | `repo_fetch_pull_request` | `{repo, number}` | `StartedJob` |
 | `repos.checkpoint` | `repo_checkpoint` | `{repo}` | `StartedJob` |
-| `repos.createBranch` | `repo_create_branch` | `{repo, branch, base?}` | `{repo, branch, created}` |
+| `repos.createBranch` | `repo_create_branch` | `{branch, repos: string[], base?}` | `StartedJob` |
 | `repos.update` | `repo_update` | `{repo, stash?}` | `StartedJob` |
+| `repos.updateAll` | `repo_update_all` | `{}` | `StartedJob` |
+| `repos.push` | `repo_push` | `{repo, branch, forceWithLease?, expectedTip?}` | `StartedJob` |
+| `repos.deleteBranches` | `repo_delete_branches` | `{branches: {repo, branch, expectedTip?, discardUnpushed?}[]}` | `StartedJob` |
+| `repos.dropStashes` | `repo_drop_stashes` | `{stashes: {repo, hash}[]}` | `StartedJob` |
+| `repos.pruneWorktrees` | `repo_prune_worktrees` | `{repos: string[]}` | `StartedJob` |
 | `overlays.list` | `overlay_list` | `{}` | The overlays, which is active, and their worktrees |
 | `overlays.examples` | `overlay_examples` | `{}` | `{id, repos, envNames}[]` |
 | `overlays.preview` | `overlay_preview` | `{id}` | What activating it would rebuild, add or recreate |
 | `overlays.changes` | `overlay_changes` | `{id, repo}` | `{overlay, repo, path, status, diffStat}` |
+| `overlays.unpushed` | `overlay_unpushed` | `{id}` | `{overlay, repos: {repo, branch, tip, unpushed, ahead}[]}` |
+| `overlays.sync` | `overlay_sync` | `{id, strategy?}` | `StartedJob` |
 | `overlays.create` | `overlay_create` | `{id, name?, repos: {repo, branch, pre?, post?}[], env?, update?}` | `{id, repos, activated}` |
 | `overlays.setBranch` | `overlay_set_branch` | `{id, repo, branch}` | `StartedJob` |
 | `overlays.activate` | `overlay_activate` | `{id}` | `StartedJob` |
@@ -783,6 +807,149 @@ type CoreTool = {
   before it calls them for an agent (see "Serving agents"), and any other
   plugin asks with `approvals.request`.
 
+#### Git
+
+The `repos.*` methods, with `overlays.unpushed` and `overlays.sync`, are the
+workspace's one Git layer: a plugin asks the core rather than running `git` in
+the workspace's repos. They run the server's `git`, with its credentials, and
+never prompt.
+
+- A repo is a folder directly under the workspace root, named as
+  `workspace.describe` lists it. Refs are anything `git` accepts, such as a
+  branch, `origin/main` or a commit hash. Remote state is only as new as the
+  last fetch or push.
+- `base` left out means the repo's default branch: origin's (`origin/main`),
+  which a merged pull request reaches first, or the local one when the repo
+  has no origin. Methods that need one fail when the repo has no default
+  branch.
+- `repos.overview` reads every repo and worktree a few at a time. It keeps its
+  result for 5 seconds, unless a job ends in that time.
+- Since 0.1.1, `repos.status` and each checkout in `repos.overview` include
+  `upstream`, such as `origin/main`. An empty string means no tracking branch
+  is configured. `repos.status` also includes `upstreamGone`, which is true
+  when Git can no longer find the tracked branch. In either case, zero
+  ahead and behind counts do not establish that the checkout is current.
+- `repos.compare` lists the commits on `head` that are not on `base`, newest
+  first and at most 200 (`totalCommits` counts them all), and the files `head`
+  changes since its merge base with `base`, as a pull request would show them.
+  For the commits a deploy will ship, pass the deployed commit as `base` and
+  the candidate as `head`.
+- `repos.checkMerge` merges the two in memory with `git merge-tree
+  --write-tree`, and changes nothing. A rebase replays commits one at a time,
+  so it can still stop where this check found no conflict (see
+  `overlays.sync`).
+- `repos.commitPushed` is true when a branch of origin has the commit.
+  `overlays.unpushed` counts, in each worktree the overlay has, the commits on
+  no branch of origin. A repo without an origin counts every commit.
+  The result names the branch currently checked out, or `""` for detached HEAD.
+  Both counts use the reported local commit `tip`. For an existing destination
+  branch, `ahead` counts commits missing from that specific branch on origin.
+  Without a destination branch, `ahead` equals `unpushed`.
+- `repos.createBranch` creates `branch` in every repo in `repos`, from `base`
+  or each repo's default branch, without checking it out and with no upstream
+  until it is pushed. It refuses before starting when any repo already has
+  the branch or lacks the base, and if creating one fails the job removes
+  those it made, so it creates all or none.
+- `repos.fetchAll` fetches every repo with an origin, two at a time, and
+  carries on past failures. `repos.updateAll` fast-forwards the main checkout
+  of every repo `repos.update` would, without stashing, and logs why it left
+  out the others; it refuses when there are none.
+- `repos.fetchPullRequest` fetches GitHub's `refs/pull/<number>/head`, from a
+  fork too, into the local branch `pr/<number>`. An existing branch must
+  be free to fast-forward. Rename it to keep any local commits before retrying.
+- `repos.push` pushes the local branch to the same name on origin and makes
+  that its upstream. Send the reviewed local `tip` as `expectedTip` so the job
+  refuses a changed branch before pushing. With `forceWithLease` it may replace what origin has,
+  as a rebased branch needs: git's `--force-with-lease --force-if-includes`,
+  which refuses when origin has a commit this repo never had, even after a
+  background fetch saw it. Nothing pushes on its own: `overlays.sync` never
+  does.
+- `repos.deleteBranches` deletes local branches only. When a user reviews the
+  list, send each local branch’s `tip` back as `expectedTip`. Before starting
+  the job, the server refuses the whole batch if a tip has changed, a branch
+  is checked out anywhere (including missing worktrees), or a branch has
+  unpushed commits without `discardUnpushed`. The job rechecks each tip before
+  deletion. A failure during the job does not undo earlier deletions.
+- `repos.dropStashes` names stashes by `hash`, which stays the same while
+  `stash@{n}` positions shift.
+- `repos.pruneWorktrees` removes git's records of the worktrees whose folders
+  are gone. Offer pruning for `missing` checkouts in `RepoOverview` only when
+  `locked` is false or absent. Git keeps locked worktrees on offline drives.
+- `overlays.sync` rebases (`strategy` `rebase`, the default, which rewrites the
+  branches' commits) or merges (`merge`) each of the overlay's branches onto
+  its repo's default branch, in the overlay's worktrees. Repos on the default
+  branch itself are left alone. It refuses before starting when a worktree is
+  missing, on another branch or has uncommitted changes, and, after checking
+  every repo as `repos.checkMerge` does, when any would conflict, so nothing
+  changes. If a rebase or merge still stops, it is undone and the job stops;
+  repos synced before it stay synced.
+- `repos.createBranch`, `repos.updateAll`, `repos.deleteBranches`,
+  `repos.dropStashes`, `repos.pruneWorktrees` and `overlays.sync` take the lock overlay switches and
+  worktree changes take, so they refuse while one of those runs, and the
+  other way round. Fetches and pushes change no checkout and do not.
+- Times are Unix seconds, as in `repos.status`.
+
+```ts
+type Branch = {
+  name: string;
+  remote: boolean; // only on origin
+  snapshot?: boolean; // the default branch, which an overlay uses without claiming it
+  updated: number; // the latest commit's time
+  checkedOutIn: Worktree[];
+  // Local branches only:
+  tip?: string; // full local commit hash to pass back as expectedTip
+  upstream?: string; // the tracked ref, such as refs/remotes/origin/x
+  ahead?: number;
+  behind?: number;
+  upstreamGone?: boolean; // its upstream was deleted on origin
+  merged?: boolean; // every commit is on the default branch; never the default branch itself
+};
+
+type Worktree = { path: string; branch: string; missing: boolean; locked?: boolean; main: boolean; overlay?: string };
+
+type RepoOverview = {
+  name: string;
+  path: string;
+  defaultBranch: string; // "" when there is none
+  origin: string; // origin's URL without a user name or password; "" when there is none
+  fetchedAt: number; // 0 when never fetched
+  stashes: number; // shared by all its worktrees
+  checkouts: CheckoutStatus[]; // the main checkout, then each worktree
+  error?: string;
+};
+
+type CheckoutStatus = {
+  path: string;
+  main: boolean;
+  missing: boolean; // the folder is gone; its state is left out
+  locked?: boolean; // Git keeps this worktree registered when the folder is missing
+  overlay?: string; // the overlay that manages the worktree
+  branch: string; // "" when detached
+  upstream: string; // "" when no tracking branch is configured
+  ahead: number;
+  behind: number;
+  conflicted: number;
+  changed: number; // uncommitted and untracked files
+  upstreamGone: boolean;
+  lastCommit?: Commit;
+  error?: string;
+};
+
+type Commit = { hash: string; subject: string; author: string; time: number };
+
+type Comparison = {
+  base: string;
+  head: string;
+  commits: Commit[];
+  totalCommits: number;
+  files: { path: string; oldPath?: string; insertions: number; deletions: number; binary?: boolean }[];
+  insertions: number;
+  deletions: number;
+};
+
+type Stash = { hash: string; ref: string; message: string; time: number };
+```
+
 ### Serving agents
 
 Capability `agentCalls`, for the plugin that runs the MCP server agents connect
@@ -807,8 +974,9 @@ that needs `agentCalls` also needs `tools` to list the core's tools.
   the `plugin.state` event (`events.watch`), which also comes before any
   feature turns on or off, and tells its clients when the list changed.
 - `tools.approve` asks the user to allow `client`'s call of `tool` in the way
-  `approvals.request` does, with the agent named as the client in the app's
-  toast, menu and notifications. It returns `false` when the user declines, the
+  `approvals.request` does, with the agent named as the client.
+  Include every target in the summary and remove secrets before sending it.
+  It returns `false` when the user declines, the
   request times out, or the stream ends. A decline is recorded in the audit log;
   an approved call is recorded by `tools.call`.
 - `tools.call` runs a core tool through its method, or another plugin's tool,
@@ -854,7 +1022,7 @@ A gate is a plugin's say in an operation on a stack: at set points the core
 calls it, and it allows the operation, runs steps of its own first (such as
 migrations), or refuses it. A plugin's gates contribute the core's additive
 point `core.gate`, version 0.1.0, and its manifest's `gates` lists the points
-they run at (`manifest.md`, "Gates"):
+they run at ([Gates](manifest.md#gates)):
 
 ```json
 {
@@ -867,7 +1035,7 @@ they run at (`manifest.md`, "Gates"):
 | --- | --- | --- |
 | `stack.beforeUp` | Before the stack starts | Every service |
 | `stack.afterUp` | After it started | Every service |
-| `overlay.beforeActivate` | Before an overlay's services are recreated | Those it recreates |
+| `overlay.beforeActivate` | Before an overlay's services are recreated: by activating it, or by going back to the main checkouts, which recreates those of the overlay that was running | Those it recreates |
 | `overlay.afterActivate` | After the overlay is active | Those it recreated |
 | `swap.started` | A swap strategy started new containers beside the old ones | The service it swaps |
 | `swap.healthy` | The new containers are healthy | As above |
@@ -922,7 +1090,7 @@ A swap strategy replaces a service's containers when the stack starts, in place
 of the core's own `recreate`, which stops the old containers and then starts
 new ones, as `docker compose up` does. A strategy plugin contributes the
 core's exclusive point `core.swapStrategy`, version 0.1.0, and names its
-strategy in its manifest's `strategy` (`manifest.md`, "Strategy"):
+strategy in its manifest's `strategy` ([Strategy](manifest.md#strategy)):
 
 ```json
 {
@@ -980,9 +1148,3 @@ service and answers once they have all allowed it. On a refusal the strategy
 stops the swap, puts the service back as it was where it can (such as
 stopping the new containers before `swap.afterSwitch`), and fails its `Swap`
 call.
-
-## Not in this version
-
-These are planned and come with the task that first needs them, as additions:
-
-- Plugins receiving other plugins' events.

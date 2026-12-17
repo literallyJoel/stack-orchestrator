@@ -56,6 +56,30 @@ var DashboardMethods = []string{
 // review of its payload.
 var DashboardEvents = []string{"stats.sample", "job:update", "deploy.phase", "activity.item"}
 
+// PrivateCard is a dashboard card that shows what may be private, so
+// dashboard-only mode leaves it out until an admin turns on Setting, a boolean
+// setting of the web plugin. Then browsers may load the card's plugin and call
+// the methods in Methods that are readOnly, rather than every readOnly method
+// of the plugin.
+type PrivateCard struct {
+	Plugin, Setting string
+	Methods         []string
+}
+
+// PrivateCards are the cards dashboard-only mode leaves out by default. The
+// git plugin's card shows the titles, branches and CI status of the
+// workspace's pull requests, which for private repos may be confidential.
+var PrivateCards = []PrivateCard{{Plugin: "git", Setting: "dashboardPullRequests", Methods: []string{"git.PullRequests"}}}
+
+// Private returns the PrivateCards entry of a plugin, if it has one.
+func Private(plugin string) (PrivateCard, bool) {
+	i := slices.IndexFunc(PrivateCards, func(c PrivateCard) bool { return c.Plugin == plugin })
+	if i < 0 {
+		return PrivateCard{}, false
+	}
+	return PrivateCards[i], true
+}
+
 // DashboardMethod reports whether the server method is one the dashboard uses.
 func DashboardMethod(method string) bool { return slices.Contains(DashboardMethods, method) }
 
