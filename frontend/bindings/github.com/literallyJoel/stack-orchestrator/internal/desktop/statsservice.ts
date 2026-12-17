@@ -10,6 +10,9 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as attention$0 from "../attention/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as jobs$0 from "../jobs/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as server$0 from "../server/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -33,6 +36,10 @@ export function Health(stackID: string): $CancellablePromise<stats$0.ContainerSt
 
 export function History(stackID: string, windowSeconds: number): $CancellablePromise<stats$0.Series> {
     return $Call.ByID(3241859841, stackID, windowSeconds);
+}
+
+export function PruneDocker(volumes: boolean): $CancellablePromise<jobs$0.Info> {
+    return $Call.ByID(1814226349, volumes);
 }
 
 export function Running(stackID: string): $CancellablePromise<server$0.Running> {
