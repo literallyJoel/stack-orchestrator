@@ -157,7 +157,7 @@ func (s *StackService) Logs(id, service string) (jobs.Info, error) {
 		return jobs.Info{}, err
 	}
 	return s.d.Jobs.Start("logs "+service, r.command(func(p compose.Project) jobs.Func {
-		return compose.Logs(p, service)
+		return compose.Logs(p, service, true)
 	})), nil
 }
 

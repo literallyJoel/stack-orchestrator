@@ -124,7 +124,8 @@ func RequireLinkedWorktree(ctx context.Context, repoPath, path string) error {
 		if err != nil {
 			return err
 		}
-		if fspath.Real(strings.TrimSuffix(common, "\n")) != fspath.Real(strings.TrimSuffix(canonical, "\n")) {
+		commonDir := fspath.Real(strings.TrimSuffix(canonical, "\n"))
+		if fspath.Real(strings.TrimSuffix(common, "\n")) != commonDir {
 			break
 		}
 		link, err := Git(ctx, path, "rev-parse", "--path-format=absolute", "--git-path", "gitdir")
@@ -132,7 +133,17 @@ func RequireLinkedWorktree(ctx context.Context, repoPath, path string) error {
 			return err
 		}
 		link = strings.TrimSuffix(link, "\n")
-		contents, err := os.ReadFile(link)
+		registry := filepath.Join(commonDir, "worktrees")
+		relative, inside := fspath.Relative(link, registry)
+		if !inside || filepath.Base(relative) != "gitdir" {
+			break
+		}
+		root, err := os.OpenRoot(registry)
+		if err != nil {
+			return fmt.Errorf("cannot open worktree registry in %s: %w", commonDir, err)
+		}
+		contents, err := root.ReadFile(relative)
+		_ = root.Close()
 		if err != nil {
 			return fmt.Errorf("cannot verify the worktree registration in %s: %v", path, err)
 		}
