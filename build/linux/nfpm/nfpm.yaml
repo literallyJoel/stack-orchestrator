@@ -7,8 +7,7 @@ priority: "extra"
 maintainer: ${GIT_COMMITTER_NAME} <${GIT_COMMITTER_EMAIL}>
 description: "Run a Compose stack alongside Git worktrees"
 vendor: "Stack Orchestrator"
-homepage: "https://wails.io"
-license: "MIT"
+homepage: "https://github.com/literallyJoel/stack-orchestrator"
 release: "1"
 
 contents:

@@ -21,7 +21,8 @@ tasks:
   check:
     summary: Test and build the UI, then run Go tests with the race detector and vet
     cmds:
-      - npm --prefix frontend run check
+      - npm run check -w frontend
+      - npm run build -w plugins --if-present
       - go test -race -vet=all ./...
 
   build:
@@ -49,23 +50,36 @@ tasks:
       - echo "Installed /Applications/{{.PRODUCT_NAME}}.app"
 
   release:mac:
-    summary: Builds a universal (Apple silicon and Intel) Mac app in bin/release, ready to sign and zip
+    summary: Builds a universal (Apple silicon and Intel) Mac app in bin/release, ready to archive
     platforms: [darwin]
+    preconditions:
+      - sh: 'test -n "$APP_RELEASE"'
+        msg: "Set APP_RELEASE to the release version without the v prefix."
     cmds:
       - task: darwin:package:universal
       - rm -rf "{{.BIN_DIR}}/release" && mkdir -p "{{.BIN_DIR}}/release"
       - ditto "{{.BIN_DIR}}/{{.APP_NAME}}.app" "{{.BIN_DIR}}/release/{{.PRODUCT_NAME}}.app"
       - |
-        if [ -n "{{.VERSION}}" ]; then
-          plutil -replace CFBundleShortVersionString -string "{{.VERSION}}" "{{.BIN_DIR}}/release/{{.PRODUCT_NAME}}.app/Contents/Info.plist"
-          plutil -replace CFBundleVersion -string "{{.VERSION}}" "{{.BIN_DIR}}/release/{{.PRODUCT_NAME}}.app/Contents/Info.plist"
-          codesign --force --deep --sign - "{{.BIN_DIR}}/release/{{.PRODUCT_NAME}}.app"
-        fi
+        plutil -replace CFBundleShortVersionString -string "$APP_RELEASE" "{{.BIN_DIR}}/release/{{.PRODUCT_NAME}}.app/Contents/Info.plist"
+        plutil -replace CFBundleVersion -string "$APP_RELEASE" "{{.BIN_DIR}}/release/{{.PRODUCT_NAME}}.app/Contents/Info.plist"
+        codesign --force --deep --sign - "{{.BIN_DIR}}/release/{{.PRODUCT_NAME}}.app"
       # go build will not replace the universal binary, so later builds and
       # wails dev would fail on it.
       - rm -rf "{{.BIN_DIR}}/{{.APP_NAME}}" "{{.BIN_DIR}}/{{.APP_NAME}}.app"
-    vars:
-      VERSION: '{{.VERSION | default ""}}'
+
+  release:dmg:
+    summary: Packs the release app from release:mac into a drag-to-install disk image in bin/release
+    platforms: [darwin]
+    cmds:
+      # One TIFF holding both sizes keeps the background sharp on Retina screens.
+      - tiffutil -cathidpicheck build/darwin/dmg-background.png build/darwin/dmg-background@2x.png -out "{{.BIN_DIR}}/dmg-background.tiff"
+      - >-
+        wails tool package --format dmg --name "{{.PRODUCT_NAME}}" --out "{{.BIN_DIR}}/release"
+        --background "{{.BIN_DIR}}/dmg-background.tiff"
+        --volume-icon build/darwin/icons.icns
+        --file-icon build/darwin/icons.icns
+      - mv "{{.BIN_DIR}}/release/{{.PRODUCT_NAME}}.dmg" "{{.BIN_DIR}}/release/{{.APP_NAME}}-client-darwin-universal.dmg"
+      - rm "{{.BIN_DIR}}/dmg-background.tiff"
 
   dev:
     summary: Runs the application in development mode
