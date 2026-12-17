@@ -11,13 +11,14 @@
 #
 # A plugin lives in plugins/<id>: plugin.json, a Go main package when the
 # manifest has a server part, another in desktop/ when it has a desktop part,
-# optionally prepare.sh (run before the Go builds), and optionally a UI workspace (built
-# with npm into ui/dist, which ships as ui/ in the archive and holds
-# chunks.json, the list of chunk hashes the catalogue records). Both parts'
-# programs go in the same archive, built at the paths their commands name.
+# optionally prepare.sh (run before the Go builds), and optionally a
+# package.json, an npm workspace whose build writes ui/dist (it ships as ui/ in
+# the archive and holds chunks.json, the list of chunk hashes the catalogue
+# records). Both parts' programs go in the same archive, built at the paths
+# their commands name.
 #
-# The archive's plugin.json carries the tag's version, whatever the version in
-# the repository's manifest says.
+# The tag must name the version in the plugin's plugin.json, which
+# release-please bumps in its release pull request.
 #
 # PLUGIN_TARGETS overrides the platforms (os/arch, space separated) for tests.
 set -euo pipefail
@@ -36,27 +37,37 @@ version=${BASH_REMATCH[3]}
 dir=plugins/$id
 manifest=$dir/plugin.json
 
+if [[ $(jq -r .id "$manifest") != "$id" ]]; then
+    printf 'The plugin id in %s must match %s.\n' "$manifest" "$id" >&2
+    exit 1
+fi
+manifest_version=$(jq -r .version "$manifest")
+if [[ $manifest_version != "$version" ]]; then
+    printf '%s says %s, but the tag is %s.\n' "$manifest" "$manifest_version" "$tag" >&2
+    exit 1
+fi
+
 mkdir -p "$output"
 output=$(cd "$output" && pwd)
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
+
+chunks=
+if jq -e '.ui != null' "$manifest" > /dev/null; then
+    if [[ -f $dir/package.json ]]; then
+        npm ci --no-audit --no-fund
+        npm run build -w "$dir"
+    fi
+    chunks=$(sha256sum "$dir/ui/dist/chunks.json" | cut -d' ' -f1)
+fi
 
 # A plugin that embeds files in its program builds them first.
 if [[ -x $dir/prepare.sh ]]; then
     "$dir/prepare.sh"
 fi
 
-if [[ -f $dir/package.json ]]; then
-    npm ci --no-fund --no-audit
-    npm run build -w "$dir"
-fi
-
 server=$(jq -r '.server.command[0] // empty' "$manifest")
 desktop=$(jq -r '.desktop.command[0] // empty' "$manifest")
-chunks=
-if [[ -f $dir/ui/dist/chunks.json ]]; then
-    chunks=$(sha256sum "$dir/ui/dist/chunks.json" | cut -d' ' -f1)
-fi
 
 # build <command> <package> builds a part's Go package for $os/$arch at the
 # path its command names in $root, if the plugin has that part.
@@ -74,10 +85,10 @@ for target in $targets; do
     arch=${target#*/}
     root=$stage/$os-$arch
     mkdir -p "$root"
-    jq --arg version "$version" '.version = $version' "$manifest" >"$root/plugin.json"
+    cp "$manifest" "$root/plugin.json"
     build "$server" "./$dir"
     build "$desktop" "./$dir/desktop"
-    if [[ -d $dir/ui/dist ]]; then
+    if [[ -n $chunks ]]; then
         cp -R "$dir/ui/dist" "$root/ui"
     fi
     name=plugin-$id-$version-$os-$arch.zip
@@ -100,6 +111,8 @@ jq --arg id "$id" --arg version "$version" --arg chunks "$chunks" --argjson arch
         contracts: $m[0].contracts,
         chunks: $chunks,
         desktop: ($m[0].desktop != null),
+        transport: ($m[0].transport != null),
+        required: ($m[0].dependencies.required // []),
         archives: $archives
     }]' "$output/catalogue.json" >"$stage/catalogue.json"
 mv "$stage/catalogue.json" "$output/catalogue.json"

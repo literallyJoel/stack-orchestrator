@@ -1,0 +1,72 @@
+# Releasing Stack Orchestrator
+
+The [Release workflow](../.github/workflows/release.yml) runs after CI passes
+on the current head of `main`. [release-please](https://github.com/googleapis/release-please)
+keeps one pull request open for the next versions and changelogs. Merging
+that PR creates tags and releases. Review the components in the PR before
+merging, especially when a change spans the app and a plugin.
+
+## Which version changes?
+
+Keep Conventional Commit subjects when squash-merging. Use `fix` or `perf`
+for a patch, `feat` for a minor version and `!` for a breaking change.
+Documentation and CI changes alone don’t trigger a release.
+
+| Changed paths | Release |
+| --- | --- |
+| Outside `plugins/` | Desktop and server share `vX.Y.Z` |
+| `plugins/<id>/` | Independent `plugin-<id>/vX.Y.Z`, matching the version in `plugin.json` and `package.json` |
+| `plugins/ui/` | Shared package and its dependent plugins. The package has no installable archive. |
+| `plugins/hello/` | Example only |
+
+Release Please assigns commits by **files changed**. A commit that touches
+two plugins can put the same message in both changelogs, even with a scope
+like `feat(git)`. Split unrelated changes by plugin. For a shared change,
+describe the effect on both plugins. When merging several scoped commits,
+keep them separate and avoid repeating their subjects in the merge message.
+
+Register a new plugin in the [configuration](../release-please-config.json).
+The [version manifest](../.release-please-manifest.json) records the last
+published version. Use `0.0.0` for an unpublished plugin so its first release
+uses the shared `initial-version` of `0.1.0`. Later versions advance
+independently of the app and its [host APIs](plugins/README.md#change-a-contract).
+
+## Verify a release
+
+- **App.** The draft becomes GitHub’s latest release once the Linux clients
+  and all four standalone server archives are attached. The universal macOS
+  ZIP and DMG arrive in a second job. Check `SHA256SUMS` after both jobs have
+  finished. It also covers `desktop-api.txt`, which pairs the app version
+  with its [desktop API version](../internal/plugin/host/desktop-api.version)
+  for plugin compatibility checks.
+- **Plugin.** Check the platform ZIPs on the plugin’s own release and its
+  entry in `catalogue.json` on the `plugins` release. The
+  [packaging script](../build/plugin-release.sh) rejects mismatched versions.
+  Catalogue writes are serialised so concurrent releases keep one another’s
+  entries.
+- **Updates.** Verify downloads without signing in. The
+  [release client](../internal/release) uses anonymous requests for app and
+  server updates, SSH installation and plugin discovery.
+
+## Rebuild or troubleshoot
+
+Before publication, hosted runners open the archived clients with a fresh
+profile and check the version, empty plugin list, connection and repository
+discovery. The macOS runner also compares the disk image with the ZIP and
+tests launchd and the login Keychain.
+
+Run **Release** manually with an existing app or plugin release tag to
+**replace its published downloads**. A newer fix needs a new tag. For local
+testing use the [development build](development.md#build-the-desktop-app).
+
+When reproducing a release locally, set `APP_RELEASE` to the version without
+the leading `v`. For example, `APP_RELEASE=0.2.0 wails task release:mac`
+sets the bundle version and the [Go build stamp](../build/release-stamp.sh)
+that the updater reads. The macOS app uses an ad-hoc signature and ships
+without Developer ID signing or notarisation.
+
+If the release PR is missing CI, check `RELEASE_PLEASE_TOKEN`. The workflow
+uses it when available, with write access to contents, issues and pull
+requests. The fallback `GITHUB_TOKEN` needs permission to create pull requests
+in the repository’s Actions settings. PRs it creates don’t trigger the usual
+CI run.

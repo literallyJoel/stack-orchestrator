@@ -34,11 +34,10 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-// releasePlugin runs build/plugin-release.sh on a small plugin with a server
-// part, a desktop part and a UI for this machine's platform, and returns the
-// output directory. The tag says 0.2.0 while the manifest still says 0.1.0, as
-// when a release is cut from commits alone.
-func releasePlugin(t testing.TB) (outDir, chunksSHA string) {
+// pluginRelease prepares build/plugin-release.sh to release tag of a small
+// plugin, at version 0.2.0, with a server part, a desktop part and a UI for
+// this machine's platform. It returns the command and its output directory.
+func pluginRelease(t testing.TB, tag string) (cmd *exec.Cmd, outDir, chunksSHA string) {
 	t.Helper()
 	for _, tool := range []string{"bash", "jq", "python3"} {
 		if _, err := exec.LookPath(tool); err != nil {
@@ -53,8 +52,9 @@ func releasePlugin(t testing.TB) (outDir, chunksSHA string) {
 		"plugins/hello/main.go":             "package main\n\nfunc main() {}\n",
 		"plugins/hello/desktop/main.go":     "package main\n\nfunc main() {}\n",
 		"plugins/hello/ui/dist/chunks.json": `{"badge":"abc"}`,
-		"plugins/hello/plugin.json": `{"id":"hello","name":"Hello","version":"0.1.0","description":"Says hello.",
-			"contracts":{"protocol":"^0.1.0","coreApi":"^0.1.0","desktopApi":"^0.1.0"},"server":{"command":["bin/hello"]},
+		"plugins/hello/plugin.json": `{"id":"hello","name":"Hello","version":"0.2.0","description":"Says hello.",
+			"contracts":{"protocol":"^0.1.0","coreApi":"^0.1.0","desktopApi":"^0.1.0","uiSdk":"^0.1.0"},"server":{"command":["bin/hello"]},
+			"ui":{"placements":[{"id":"badge","slot":"overlay.badges","label":"Badge","component":"Badge"}]},
 			"desktop":{"command":["bin/hello-desktop"]}}`,
 	}
 	for name, content := range files {
@@ -63,15 +63,22 @@ func releasePlugin(t testing.TB) (outDir, chunksSHA string) {
 		Expect(os.WriteFile(path, []byte(content), 0o644)).To(Succeed())
 	}
 	outDir = filepath.Join(t.TempDir(), "out")
-	cmd := exec.Command("bash", script, "plugin-hello/v0.2.0", outDir)
+	cmd = exec.Command("bash", script, tag, outDir)
 	cmd.Dir = repo
 	// The synthetic module has no repository of its own, even when TMPDIR is in a checkout.
 	cmd.Env = append(os.Environ(), "GOFLAGS=-buildvcs=false", "GITHUB_REPOSITORY=owner/repo", "PLUGIN_TARGETS="+runtime.GOOS+"/"+runtime.GOARCH)
+	sum := sha256.Sum256([]byte(files["plugins/hello/ui/dist/chunks.json"]))
+	return cmd, outDir, hex.EncodeToString(sum[:])
+}
+
+// releasePlugin releases the small plugin of pluginRelease at its version.
+func releasePlugin(t testing.TB) (outDir, chunksSHA string) {
+	t.Helper()
+	cmd, outDir, chunksSHA := pluginRelease(t, "plugin-hello/v0.2.0")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		ginkgo.Fail(fmt.Sprintf("release script: %v\n%s", err, out))
 	}
-	sum := sha256.Sum256([]byte(files["plugins/hello/ui/dist/chunks.json"]))
-	return outDir, hex.EncodeToString(sum[:])
+	return outDir, chunksSHA
 }
 
 // serveRelease serves a release's files and rewrites the catalogue's archive
@@ -227,6 +234,17 @@ func waitForState(s *PluginService, id string, state host.State) {
 }
 
 var _ = ginkgo.Describe("Plugin service", func() {
+	ginkgo.It("rejects tags that disagree with the release manifest", func() {
+		t := ginkgo.GinkgoTB()
+		cmd, outDir, _ := pluginRelease(t, "plugin-hello/v0.3.0")
+		out, err := cmd.CombinedOutput()
+		Expect(err).To(HaveOccurred())
+		Expect(string(out)).To(ContainSubstring("plugins/hello/plugin.json says 0.2.0"))
+		if _, err := os.Stat(outDir); !os.IsNotExist(err) {
+			ginkgo.Fail(fmt.Sprintf("the refused release wrote %s: %v", outDir, err))
+		}
+	})
+
 	ginkgo.It("lists and installs available releases", func() {
 		t := ginkgo.GinkgoTB()
 		outDir, chunksSHA := releasePlugin(t)

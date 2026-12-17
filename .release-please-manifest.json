@@ -1,0 +1,13 @@
+{
+  ".": "0.0.0",
+  "plugins/ui": "0.0.0",
+  "plugins/agents": "0.0.0",
+  "plugins/deploy": "0.0.0",
+  "plugins/deploy-migrations": "0.0.0",
+  "plugins/git": "0.0.0",
+  "plugins/handoff": "0.0.0",
+  "plugins/mcp": "0.0.0",
+  "plugins/ssh": "0.0.0",
+  "plugins/t3": "0.0.0",
+  "plugins/web": "0.0.0"
+}
