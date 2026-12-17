@@ -28,7 +28,7 @@ func copyIgnored(ctx context.Context, repo, target string, log func(string)) err
 			continue
 		}
 		dst := filepath.Join(target, entry)
-		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
 			return err
 		}
 		src := filepath.Join(repo, entry)

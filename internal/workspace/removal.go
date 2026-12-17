@@ -5,8 +5,11 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"hash"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -62,21 +65,38 @@ func InspectRemoval(ctx context.Context, repo, path string) (Removal, error) {
 	if err != nil {
 		return info, err
 	}
-	info.ReviewID = fmt.Sprintf("%x", sha256.Sum256([]byte(changes.porcelain)))
+	review := sha256.New()
+	fmt.Fprintf(review, "%s\x00%s\x00", path, changes.porcelain)
 	info.Modified, info.Untracked = changes.modified, changes.untracked
 	info.CanStash = !changes.conflicted
-	if len(info.Modified)+len(info.Untracked) > 0 {
-		// Keep Git's protection for submodule work when proposing a stash or
-		// a forced removal of the parent worktree.
-		modes, err := Git(ctx, path, "ls-files", "--format=%(objectmode)")
-		if err != nil {
-			return info, err
-		}
-		if strings.Contains("\n"+modes+"\n", "\n160000\n") {
-			info.Blocked = "review and remove the worktree's submodules in Git first"
+	for _, name := range info.Untracked {
+		// Even --untracked-files=all stops at a nested repository. Git
+		// cannot stash its contents, but worktree remove --force deletes them.
+		if strings.HasSuffix(name, "/") {
+			info.CanStash = false
+			info.Blocked = fmt.Sprintf("move the nested repository %s out of the worktree before removing it", name)
 			return info, nil
 		}
 	}
+	if len(info.Modified)+len(info.Untracked) > 0 {
+		// Keep Git's protection for submodule work when proposing a stash or
+		// a forced removal of the parent worktree.
+		index, err := Git(ctx, path, "ls-files", "--format=%(objectmode) %(objectname)")
+		if err != nil {
+			return info, err
+		}
+		if strings.HasPrefix(index, "160000 ") || strings.Contains(index, "\n160000 ") {
+			info.Blocked = "review and remove the worktree's submodules in Git first"
+			return info, nil
+		}
+		// Status records names and flags only. Either the staged version or
+		// the working copy can change independently while the review is open.
+		_, _ = io.WriteString(review, index)
+		if err := hashLocalFiles(ctx, review, path, slices.Concat(info.Modified, info.Untracked)); err != nil {
+			return info, err
+		}
+	}
+	info.ReviewID = fmt.Sprintf("%x", review.Sum(nil))
 	lockPath, err := Git(ctx, path, "rev-parse", "--path-format=absolute", "--git-path", "locked")
 	if err != nil {
 		return info, err
@@ -91,6 +111,45 @@ func InspectRemoval(ctx context.Context, repo, path string) (Removal, error) {
 		info.Blocked = err.Error()
 	}
 	return info, nil
+}
+
+func hashLocalFiles(ctx context.Context, digest hash.Hash, path string, files []string) error {
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	for _, name := range files {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		info, err := root.Lstat(name)
+		if errors.Is(err, os.ErrNotExist) {
+			continue // staged or unstaged deletion
+		}
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(digest, "\x00%s\x00%d:%d:", name, info.Mode(), info.Size())
+		switch {
+		case info.Mode().IsRegular():
+			file, err := root.Open(name)
+			if err != nil {
+				return err
+			}
+			_, copyErr := io.Copy(digest, file)
+			if err := errors.Join(copyErr, file.Close()); err != nil {
+				return err
+			}
+		case info.Mode()&os.ModeSymlink != 0:
+			target, err := root.Readlink(name)
+			if err != nil {
+				return err
+			}
+			_, _ = io.WriteString(digest, target)
+		}
+	}
+	return nil
 }
 
 // ProtectDetached makes sure removing or switching a worktree preserves commits
@@ -121,7 +180,7 @@ func (r Removal) Validate(mode RemovalMode, reviewID string) error {
 	}
 	switch mode {
 	case RemoveClean:
-		return fmt.Errorf("worktree has %d modified and %d untracked files", len(r.Modified), len(r.Untracked))
+		return fmt.Errorf("worktree has local changes (%d modified, %d untracked)", len(r.Modified), len(r.Untracked))
 	case StashAndRemove:
 		if !r.CanStash {
 			return errors.New("resolve the worktree's merge conflicts before stashing")

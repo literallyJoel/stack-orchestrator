@@ -18,6 +18,8 @@ type Preview struct {
 	// Rebuilt lists the services mapped to the overlay's repos. They are rebuilt
 	// and recreated.
 	Rebuilt []string `json:"rebuilt"`
+	// ComposePending distinguishes an unavailable comparison from an empty diff.
+	ComposePending bool `json:"composePending,omitempty"`
 	// Added lists services only the branch defines, with the repo each probably
 	// runs from.
 	Added []AddedService `json:"added"`
@@ -28,6 +30,7 @@ type Preview struct {
 	// not. Their containers are stopped and removed on activation.
 	Removed  []string `json:"removed"`
 	Warnings []string `json:"warnings"`
+	Blocked  bool     `json:"blocked,omitempty"`
 }
 
 type RepoPreview struct {
@@ -76,26 +79,34 @@ func Describe(ctx context.Context, root string, stack config.Stack, o config.Ove
 		if !rp.Exists {
 			allReady = false
 			if err != nil {
+				p.Blocked = true
 				p.Warnings = append(p.Warnings, fmt.Sprintf("%s: %v", r.Repo, err))
 			} else {
 				missing = true
 			}
+		} else if checkoutBranch(ctx, wt) != r.Branch {
+			allReady = false
+			p.Warnings = append(p.Warnings, fmt.Sprintf("%s is not on %s yet, so its Compose changes cannot be previewed before activation", r.Repo, r.Branch))
 		}
 		if !known[r.Repo] {
+			p.Blocked = true
 			p.Warnings = append(p.Warnings, fmt.Sprintf("%s is not in the workspace, so it cannot be used", r.Repo))
 			continue
 		}
-		if err := workspace.WorktreeConflict(ctx, repo, r.Branch, wt); err != nil {
+		if err := CheckWorktree(ctx, root, o.ID, r.Repo, r.Branch); err != nil {
+			p.Blocked = true
 			p.Warnings = append(p.Warnings, fmt.Sprintf("%s: %v", r.Repo, err))
 		}
 		available.Repos = append(available.Repos, r)
 	}
 
 	mapped := MappedServices(stack, available)
+	p.ComposePending = !allReady
 	if allReady && len(stack.ComposeFiles) > 0 {
 		pl, err := newPlan(ctx, root, stack, o)
 		var configErr overlayConfigError
 		if errors.As(err, &configErr) {
+			p.ComposePending = true
 			p.Warnings = append(p.Warnings, configErr.Error())
 			return p, nil
 		}
@@ -135,7 +146,7 @@ func Describe(ctx context.Context, root string, stack config.Stack, o config.Ove
 		}
 		mapped = keepDefined(mapped, pl.defined)
 	} else if missing {
-		p.Warnings = append(p.Warnings, "worktrees are created on activation, so compose changes on the branches cannot be previewed yet")
+		p.Warnings = append(p.Warnings, "Compose changes can be previewed once activation creates the worktrees.")
 	}
 
 	p.Rebuilt = append(p.Rebuilt, mapped...)

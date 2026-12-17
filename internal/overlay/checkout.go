@@ -16,7 +16,7 @@ func prepareExisting(ctx context.Context, repo, target, branch string, log func(
 	}
 	current := workspace.CurrentBranch(ctx, target)
 	ref := workspace.SnapshotRef(ctx, repo, branch)
-	if current != "" && (current == branch || ref == "") {
+	if current == branch {
 		return nil
 	}
 	if current == "" && ref != "" {
@@ -31,6 +31,11 @@ func prepareExisting(ctx context.Context, repo, target, branch string, log func(
 				return recordSnapshotSource(ctx, target, branch, true)
 			}
 		}
+	}
+	// Activation can follow a saved branch edit or a manual checkout.
+	// Don't carry uncommitted work onto a different branch implicitly.
+	if err := workspace.Clean(ctx, target); err != nil {
+		return fmt.Errorf("cannot switch to %s: %w", branch, err)
 	}
 	return switchBranch(ctx, target, branch, ref, log)
 }
@@ -59,6 +64,8 @@ func switchBranch(ctx context.Context, target, branch, snapshotRef string, log f
 	args := []string{"switch", branch}
 	if snapshotRef != "" {
 		args = []string{"switch", "--detach", snapshotRef}
+	} else if workspace.BranchSource(ctx, target, branch) == "" {
+		args = []string{"switch", "-c", branch}
 	}
 	log(fmt.Sprintf("== switch %s to %s", target, branch))
 	out, err := workspace.Git(ctx, target, args...)
@@ -71,6 +78,13 @@ func switchBranch(ctx context.Context, target, branch, snapshotRef string, log f
 
 // refs/worktree is private to each Git worktree.
 const snapshotSource = "refs/worktree/stack-orchestrator/snapshot"
+
+func checkoutBranch(ctx context.Context, target string) string {
+	if branch := workspace.CurrentBranch(ctx, target); branch != "" {
+		return branch
+	}
+	return snapshotBranch(ctx, target)
+}
 
 func snapshotBranch(ctx context.Context, target string) string {
 	source, _ := workspace.Git(ctx, target, "symbolic-ref", "--quiet", "--no-recurse", snapshotSource)
