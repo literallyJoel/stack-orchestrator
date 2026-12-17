@@ -64,6 +64,12 @@ func (p *OverlayService) Adopt(id string) error {
 	return callServer(p.c, "OverlayService.Adopt", nil, id)
 }
 
+func (p *OverlayService) BringIntoMain(id string) (jobs.Info, error) {
+	var out jobs.Info
+	err := callServer(p.c, "OverlayService.BringIntoMain", &out, id)
+	return out, err
+}
+
 func (p *OverlayService) Deactivate() (jobs.Info, error) {
 	var out jobs.Info
 	err := callServer(p.c, "OverlayService.Deactivate", &out)
@@ -83,6 +89,12 @@ func (p *OverlayService) List() ([]server.OverlayView, error) {
 func (p *OverlayService) Orphans() ([]overlay.Orphan, error) {
 	var out []overlay.Orphan
 	err := callServer(p.c, "OverlayService.Orphans", &out)
+	return out, err
+}
+
+func (p *OverlayService) Park(name string, repos []string) (jobs.Info, error) {
+	var out jobs.Info
+	err := callServer(p.c, "OverlayService.Park", &out, name, repos)
 	return out, err
 }
 
@@ -117,6 +129,12 @@ func (p *OverlayService) Teardown(id string, repos []string) (jobs.Info, error) 
 func (p *OverlayService) TeardownWithMode(id string, repos []string, mode workspace.RemovalMode, reviewIDs map[string]string) (jobs.Info, error) {
 	var out jobs.Info
 	err := callServer(p.c, "OverlayService.TeardownWithMode", &out, id, repos, mode, reviewIDs)
+	return out, err
+}
+
+func (p *OverlayService) Use(id string) (jobs.Info, error) {
+	var out jobs.Info
+	err := callServer(p.c, "OverlayService.Use", &out, id)
 	return out, err
 }
 
@@ -179,6 +197,12 @@ type StackService struct{ c endpoint }
 func (p *StackService) Build(id string) (jobs.Info, error) {
 	var out jobs.Info
 	err := callServer(p.c, "StackService.Build", &out, id)
+	return out, err
+}
+
+func (p *StackService) Checkouts(id string) ([]server.StackCheckout, error) {
+	var out []server.StackCheckout
+	err := callServer(p.c, "StackService.Checkouts", &out, id)
 	return out, err
 }
 

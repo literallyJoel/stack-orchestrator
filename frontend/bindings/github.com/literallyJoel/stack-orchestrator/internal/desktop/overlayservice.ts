@@ -29,6 +29,10 @@ export function Adopt(id: string): $CancellablePromise<void> {
     return $Call.ByID(75948446, id);
 }
 
+export function BringIntoMain(id: string): $CancellablePromise<jobs$0.Info> {
+    return $Call.ByID(2481731787, id);
+}
+
 export function Deactivate(): $CancellablePromise<jobs$0.Info> {
     return $Call.ByID(248832970);
 }
@@ -43,6 +47,10 @@ export function List(): $CancellablePromise<server$0.OverlayView[] | null> {
 
 export function Orphans(): $CancellablePromise<overlay$0.Orphan[] | null> {
     return $Call.ByID(638215683);
+}
+
+export function Park(name: string, repos: string[] | null): $CancellablePromise<jobs$0.Info> {
+    return $Call.ByID(169695260, name, repos);
 }
 
 export function Preview(id: string): $CancellablePromise<overlay$0.Preview> {
@@ -67,4 +75,8 @@ export function Teardown(id: string, repos: string[] | null): $CancellablePromis
 
 export function TeardownWithMode(id: string, repos: string[] | null, mode: workspace$0.RemovalMode, reviewIDs: { [_ in string]?: string } | null): $CancellablePromise<jobs$0.Info> {
     return $Call.ByID(64182271, id, repos, mode, reviewIDs);
+}
+
+export function Use(id: string): $CancellablePromise<jobs$0.Info> {
+    return $Call.ByID(152662783, id);
 }

@@ -8,6 +8,7 @@ export {
 export type {
     Branch,
     CheckoutPreview,
+    Landing,
     Removal,
     RepoStatus,
     Worktree
