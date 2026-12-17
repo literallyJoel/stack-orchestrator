@@ -48,6 +48,7 @@ describe("app theme", () => {
   it("keeps a session override when storage is unavailable", () => {
     const denied = () => { throw new DOMException("Blocked", "SecurityError"); };
     vi.stubGlobal("localStorage", { getItem: denied, setItem: denied });
+    initializeTheme();
     const { result } = renderHook(useTheme);
     expect(result.current.preference).toBe("system");
     act(() => result.current.selectTheme("dark"));

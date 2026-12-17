@@ -27,8 +27,8 @@ class FakeSocket extends EventTarget {
     this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(message) }));
   }
 
-  close() {
-    this.dispatchEvent(new Event("close"));
+  close(code = 1000) {
+    this.dispatchEvent(new CloseEvent("close", { code }));
   }
 }
 
@@ -73,12 +73,28 @@ describe("rpcClient", () => {
   });
 
   it("fails waiting and later calls once the socket closes", async () => {
-    const { call } = rpcClient("ws://server/rpc");
+    const { call, onEvent } = rpcClient("ws://server/rpc");
+    const lost = vi.fn();
+    onEvent("connection:lost", lost);
     const waiting = call("JobService.List", []);
     FakeSocket.last.close();
 
+    expect(lost).toHaveBeenCalledOnce();
+    const late = vi.fn();
+    onEvent("connection:lost", late);
+    expect(late).toHaveBeenCalledOnce();
     await expect(waiting).rejects.toThrow("Lost the connection to the server");
     await expect(call("JobService.List", [])).rejects.toThrow("Lost the connection to the server");
+  });
+
+  it("refreshes permissions on a change of access but not on a routine disconnect", async () => {
+    const refresh = vi.fn();
+    for (const code of [1000, 1006, 4003]) {
+      const request = rpcClient("ws://server/rpc", refresh).call("JobService.List", []);
+      FakeSocket.last.close(code);
+      await expect(request).rejects.toThrow("Lost the connection");
+      expect(refresh).toHaveBeenCalledTimes(code === 4003 ? 1 : 0);
+    }
   });
 });
 

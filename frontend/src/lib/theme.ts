@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 import { readPreference, writePreference } from "./preferences";
 import { useMediaQuery } from "./useMediaQuery";
 
@@ -21,20 +21,32 @@ function applyTheme(theme: Theme) {
   document.documentElement.classList.toggle("dark", theme === "dark");
 }
 
+// One preference for the whole page, so every control that shows or changes
+// the theme, such as Settings and the dashboard's display mode, agrees.
+let current: ThemePreference | undefined;
+const listeners = new Set<() => void>();
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+const snapshot = () => (current ??= savedTheme());
+
+/** Reads the saved preference and applies it, before the app mounts. */
 export function initializeTheme() {
-  applyTheme(resolveTheme(savedTheme(), window.matchMedia(systemQuery).matches));
+  current = savedTheme();
+  applyTheme(resolveTheme(current, window.matchMedia(systemQuery).matches));
+}
+
+function selectTheme(next: ThemePreference) {
+  current = next;
+  writePreference(storageKey, next);
+  listeners.forEach((listener) => listener());
 }
 
 export function useTheme() {
-  const [preference, setPreference] = useState(savedTheme);
+  const preference = useSyncExternalStore(subscribe, snapshot);
   const systemDark = useMediaQuery(systemQuery);
   const theme = resolveTheme(preference, systemDark);
   useLayoutEffect(() => applyTheme(theme), [theme]);
-
-  const selectTheme = (next: ThemePreference) => {
-    setPreference(next);
-    writePreference(storageKey, next);
-  };
-
   return { theme, preference, selectTheme };
 }

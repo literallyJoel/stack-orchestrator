@@ -22,6 +22,14 @@ export const kind: "desktop" | "web" = "desktop";
 export const can = (_method: string) => true;
 export async function loadPermissions() {}
 
+// Whether the web plugin serves only the dashboard to browsers. The desktop
+// app talks to the server directly and always has everything (host.web.ts).
+export const dashboardOnly = (): boolean => false;
+
+/** Why a browser could not learn what it may see: refused (it has no role), or unknown. */
+export type AccessProblem = "refused" | "unknown";
+export const accessProblem = (): AccessProblem | undefined => undefined;
+
 // What the desktop host supports. The UI reads these instead of checking the host.
 export const capabilities = {
   editor: true,

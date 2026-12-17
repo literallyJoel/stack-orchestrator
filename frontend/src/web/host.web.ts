@@ -29,9 +29,46 @@ export const capabilities: typeof desktop.capabilities = {
 let allowed: RegExp[] = [];
 
 export async function loadPermissions() {
-  const patterns: string[] = await call("ServerService.Permissions", []);
+  // Whether this is the dashboard alone is the interface's concern only: the
+  // web plugin and the server refuse every other call themselves.
+  const [patterns] = await Promise.all([
+    call("ServerService.Permissions", []).catch(() => null) as Promise<string[] | null>,
+    loadAccess(),
+  ]);
+  if (!patterns) {
+    allowed = [];
+    accessFailure ??= "unknown";
+    return;
+  }
   allowed = patterns.map((pattern) => new RegExp(`^${pattern.split("*").map(escapeRegExp).join(".*")}$`));
 }
+
+let dashboardMode = false;
+export type AccessProblem = desktop.AccessProblem;
+let accessFailure: AccessProblem | undefined;
+
+// What the browser may see. Not knowing shows an error page instead of
+// guessing: the full app would only fail call by call, and the dashboard
+// might be all the server allows.
+async function loadAccess() {
+  try {
+    const response = await fetch(new URL("/access.json", location.href));
+    if (response.status === 401 || response.status === 403) {
+      accessFailure = "refused";
+      return;
+    }
+    const body = response.ok ? await response.json() : undefined;
+    if (typeof body?.dashboardOnly !== "boolean") throw new Error(`access.json answered ${response.status}`);
+    dashboardMode = body.dashboardOnly;
+    accessFailure = undefined;
+  } catch {
+    dashboardMode = false;
+    accessFailure = "unknown";
+  }
+}
+
+export const dashboardOnly: typeof desktop.dashboardOnly = () => dashboardMode;
+export const accessProblem: typeof desktop.accessProblem = () => accessFailure;
 
 export const can: typeof desktop.can = (method) => allowed.some((pattern) => pattern.test(method));
 
