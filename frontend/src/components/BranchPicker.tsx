@@ -46,7 +46,7 @@ export function BranchPicker({ repo, value, onChange }: Props) {
     const info = byName.get(name);
     return !!info && !info.snapshot && info.checkedOutIn.length > 0 && name !== value;
   };
-  const stale = branches.filter((b) => !b.snapshot && b.checkedOutIn.some((wt) => wt.missing));
+  const stale = branches.filter((b) => !b.snapshot && b.checkedOutIn.some((wt) => wt.missing && !wt.locked));
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
@@ -139,6 +139,7 @@ function holders(worktrees: Branch["checkedOutIn"]): string {
   return worktrees
     .map((wt) => {
       const who = wt.overlay ? `overlay ${wt.overlay}` : wt.main ? "main checkout" : basename(wt.path);
+      if (wt.locked) return `${who} (${wt.missing ? "folder missing, locked" : "locked"})`;
       return wt.missing ? `${who} (folder deleted)` : who;
     })
     .join(", ");

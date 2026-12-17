@@ -12,7 +12,7 @@ import { useActions } from "@/lib/actions";
 import { can } from "@/lib/host";
 import { Slot } from "@/plugins/Slot";
 import { useInlineJob } from "@/lib/inlineJob";
-import { repoState } from "@/lib/repoState";
+import { canFastForward, repoState } from "@/lib/repoState";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { type View, ViewChoice } from "./Choice";
 import { ConfirmButton } from "./ConfirmButton";
+import { ErrorDetails } from "./ErrorDetails";
 import { ServiceIcon } from "./ServiceIcon";
 import { ItemTags, TagBadges, TagFilters, TagGroupHeading, TaggedList, TagTableCell, tagIndent, tagRowKey } from "./TagBrowser";
 import { CheckoutPreview } from "./CheckoutPreview";
@@ -34,6 +35,7 @@ type Props = { stack: Stack };
 type StackService = ServiceView & {
   tags: string[];
   container?: Container;
+  emptyStatus: string;
   overlayOnly: boolean;
   updates: RepoUpdate[];
 };
@@ -58,6 +60,7 @@ export function StackPanel({ stack, workspaceRoot, activeOverlayId, onTagsChange
   const error = services.error ?? containers.error;
   const list = services.data ?? [];
   const existing = containers.data ?? [];
+  const emptyStatus = containers.data ? "Not created" : containers.loading ? "Checking…" : "Unavailable";
   const serviceTags = tagUpdate?.stack === stack ? tagUpdate.tags : stack.serviceTags;
   const tagSuggestions = tagSuggestionsFor(serviceTags);
 
@@ -71,6 +74,7 @@ export function StackPanel({ stack, workspaceRoot, activeOverlayId, onTagsChange
     ...svc,
     tags: tagsForItem(serviceTags, svc.name),
     container: existing.find((container) => container.service === svc.name),
+    emptyStatus,
     overlayOnly: !baseNames.has(svc.name),
     updates: updatesByService && Object.prototype.hasOwnProperty.call(updatesByService, svc.name) ? updatesByService[svc.name] : [],
   }));
@@ -152,28 +156,26 @@ export function StackPanel({ stack, workspaceRoot, activeOverlayId, onTagsChange
           </div>
         </div>
         <div className="stack-operations">
-          <div className="flex flex-wrap items-center gap-2">
-            {can("StackService.Up") && <StartButton stack={stack} />}
-            {can("StackService.Build") && (
-              <Button variant="outline" onClick={() => startJob(api.stackBuild(stack.id))}>
-                <Hammer aria-hidden="true" />Build
-              </Button>
-            )}
-            {can("StackService.Down") && <ConfirmButton
-              label="Stop"
-              size="default"
-              title={`Stop ${stack.name}?`}
-              description="This stops and removes the stack's containers. Volumes are kept."
-              confirmLabel="Stop stack"
-              confirmVariant="destructive"
-              disabled={summary.state === "not-started"}
-              onConfirm={() => startJob(api.stackDown(stack.id))}
-            />}
-            <Slot name="stack.actions" item={{ id: stack.id, name: stack.name, active: true }} />
-          </div>
-          <Button variant="ghost" title="Refresh stack status" disabled={busy} onClick={() => { services.reload(); containers.reload(); serviceUpdates.reload(); }}>
+          {can("StackService.Up") && <StartButton stack={stack} />}
+          {can("StackService.Build") && (
+            <Button variant="outline" onClick={() => startJob(api.stackBuild(stack.id))}>
+              <Hammer aria-hidden="true" />Build
+            </Button>
+          )}
+          {can("StackService.Down") && <ConfirmButton
+            label="Stop"
+            size="default"
+            title={`Stop ${stack.name}?`}
+            description="This stops and removes the stack's containers. Volumes are kept."
+            confirmLabel="Stop stack"
+            confirmVariant="destructive"
+            disabled={summary.state === "not-started"}
+            onConfirm={() => startJob(api.stackDown(stack.id))}
+          />}
+          <Slot name="stack.actions" item={{ id: stack.id, name: stack.name, active: true }} />
+          <Button variant="ghost" className="ms-auto" title="Refresh stack status" disabled={busy} onClick={() => { services.reload(); containers.reload(); serviceUpdates.reload(); }}>
             <RotateCw aria-hidden="true" />
-            <span className="max-[440px]:sr-only">{busy ? "Refreshing…" : "Refresh"}</span>
+            {busy ? "Refreshing…" : "Refresh"}
           </Button>
         </div>
         <RunningFrom stack={stack} activeOverlayId={activeOverlayId} />
@@ -219,12 +221,19 @@ export function StackPanel({ stack, workspaceRoot, activeOverlayId, onTagsChange
           />
           <ViewChoice value={view} onChange={setView} label="View" />
         </div>
-        {error && <p role="alert" className="px-4 py-3 text-sm text-destructive">{error}</p>}
+        {error && (
+          <div className="px-4 py-3">
+            <ErrorDetails
+              message={services.error ? "Couldn’t load services for this stack." : "Couldn’t read container status from Docker. Refresh to try again."}
+              error={error}
+            />
+          </div>
+        )}
         {visible.length === 0 ? (
-          <p className="px-4 py-6 text-sm text-muted-foreground">
+          !services.error && <p className="px-4 py-6 text-sm text-muted-foreground">
             {allServices.length > 0
               ? "No services match your search and filters."
-              : services.loading ? "Loading services…" : services.data ? "This stack defines no services." : "Service list unavailable."}
+              : services.loading ? "Loading services…" : "This stack defines no services."}
           </p>
         ) : view === "table" ? (
           <div className="service-table">
@@ -257,7 +266,7 @@ export function StackPanel({ stack, workspaceRoot, activeOverlayId, onTagsChange
                         <Layers aria-hidden="true" /><span className="truncate">{container?.overlay || "overlay"}</span>
                       </Badge>
                     )}
-                    <ListState container={container} />
+                    <ListState service={svc} />
                     <ChevronRight className="service-list-arrow" size={15} aria-hidden="true" />
                   </button>} />
                 );
@@ -332,12 +341,12 @@ function ServiceDetails({ stackId, service, actions, tagEditor }: {
         <ServiceIcon service={service} />
         <div className="min-w-0">
           <h3>{service.name}</h3>
-          <StatusLine container={container} showOverlay={false} />
+          <StatusLine service={service} showOverlay={false} />
         </div>
       </div>
       <dl className="service-detail-fields">
         {!overlayOnly && <div><dt>Image</dt><dd>{service.image || "Built locally"}</dd></div>}
-        <div><dt>Container</dt><dd>{container?.name || "Not created"}</dd></div>
+        {container?.name && <div><dt>Container</dt><dd>{container.name}</dd></div>}
         {service.repos.length > 0 && <div><dt>Repos</dt><dd>{service.repos.join(", ")}</dd></div>}
         {overlayId && (
           <div>
@@ -373,7 +382,7 @@ function ServiceRepoUpdate({ stackId, service, summaries }: { stackId: string; s
   const repos = useAsync(() => api.serviceRepoStatus(stackId, service), refreshKey);
   const fetch = useInlineJob();
   const updates = (repos.data ?? []).filter((repo) => repo.behind > 0);
-  const blocked = updates.filter((repo) => repo.ahead > 0 || repo.changed > 0 || !repo.branch || repo.error);
+  const blocked = updates.filter((repo) => repo.changed > 0 || !canFastForward(repo));
   const disabled = repos.loading || fetch.running || blocked.length > 0;
   const preview = updates.map((repo) => ({
     subjects: [],
@@ -475,7 +484,7 @@ function ServiceTable({
             );
           }
           const svc = row.item;
-          const { container, updates: repoUpdates } = svc;
+          const repoUpdates = svc.updates;
           const act = actions(svc);
           return (
             <TableRow key={tagRowKey(row)} inert={row.hidden} data-collapsed={row.hidden || undefined}>
@@ -500,7 +509,7 @@ function ServiceTable({
                 {svc.image || "built locally"}
               </TagTableCell>
               <TagTableCell>
-                <StatusLine container={container} />
+                <StatusLine service={svc} />
               </TagTableCell>
               <TagTableCell>
                 <div className="flex justify-end gap-2">
@@ -562,8 +571,9 @@ function splitStatus(status: string): { uptime: string; health?: Health } {
 }
 
 /** The short state in the service list: Running, or the health check when it is not passing. */
-function ListState({ container }: { container?: Container }) {
-  if (!container) return <span className="service-list-state" data-state="missing">Not created</span>;
+function ListState({ service }: { service: StackService }) {
+  const { container } = service;
+  if (!container) return <span className="service-list-state">{service.emptyStatus}</span>;
   const { health } = splitStatus(container.status);
   if (container.state === "running" && (health === "starting" || health === "unhealthy")) {
     return <span className="service-list-state" data-state={health} title={container.status}>{health === "starting" ? "Starting" : "Unhealthy"}</span>;
@@ -575,9 +585,10 @@ function ListState({ container }: { container?: Container }) {
   );
 }
 
-function StatusLine({ container, showOverlay = true }: { container?: Container; showOverlay?: boolean }) {
+function StatusLine({ service, showOverlay = true }: { service: StackService; showOverlay?: boolean }) {
+  const { container } = service;
   if (!container) {
-    return <span className="service-status">Not created</span>;
+    return <span className="service-status">{service.emptyStatus}</span>;
   }
   const { uptime, health } = splitStatus(container.status);
   return (
