@@ -9,6 +9,7 @@ export const dashboardLayoutKey = "orchestrator:dashboard-layout";
 export type CardSize = 1 | 2;
 
 export type Layout = {
+  compact?: boolean;
   /** Card keys in the viewer's order; keys of cards that are not there now keep their place. */
   order: string[];
   /** Keys of the cards the viewer hid. */
@@ -18,14 +19,15 @@ export type Layout = {
 };
 
 const empty = (): Layout => ({ order: [], hidden: [], size: {} });
-const isEmpty = (layout: Layout) => layout.order.length === 0 && layout.hidden.length === 0 && Object.keys(layout.size).length === 0;
+const isEmpty = (layout: Layout) => !layout.compact && layout.order.length === 0 && layout.hidden.length === 0 && Object.keys(layout.size).length === 0;
 
 function read(storageKey: string): Layout {
   const saved = readJSONPreference(storageKey);
   if (!saved || typeof saved !== "object") return empty();
-  const { order, hidden, size } = saved as Record<string, unknown>;
+  const { order, hidden, size, compact } = saved as Record<string, unknown>;
   const sizes = size && typeof size === "object" ? Object.entries(size) : [];
   return {
+    compact: compact === true || undefined,
     order: stringList(order),
     hidden: stringList(hidden),
     size: Object.fromEntries(sizes.filter(([, n]) => n === 1 || n === 2)),
@@ -77,6 +79,8 @@ export function useDashboardLayout(cards: CardDefault[]) {
 
   return {
     arranged,
+    compact: !!current.layout.compact,
+    toggleCompact: () => change((layout) => ({ ...layout, compact: !layout.compact || undefined })),
     /** Whether the viewer has changed anything from the default layout. */
     custom: !isEmpty(current.layout),
     moveTo: (key: string, index: number) => change((layout) => ({ ...layout, order: moveKey(keys, layout.order, key, index) })),
