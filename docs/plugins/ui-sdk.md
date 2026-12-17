@@ -2,14 +2,16 @@
 
 Version: 0.1.0
 
+[Plugin development guide](README.md)
+
 Deprecation: a deprecated method, argument, event, field or prop keeps working
 for at least one minor release after the one that deprecates it, and logs a
 warning each time it is used.
 
-What a plugin's UI bundle gets from the app: the slots it can fill and the props
-each passes, the method client, events, dialogs, toasts, navigation and the
-host's capabilities. Versions follow `protocol.md`, "Versions";
-`frontend/src/sdk/ui-sdk.golden.d.ts` holds the types of this version.
+Use the [slots reference](#slots) to choose where a component appears and
+[the SDK](#the-sdk) to call methods, handle events and use host UI. See the
+[versioning rules](protocol.md#versions) and
+[exported types](../../frontend/src/sdk/ui-sdk.golden.d.ts).
 
 ## Loading
 
@@ -42,19 +44,18 @@ with `openDialog`.
 
 ### Building a bundle
 
-Run `npm ci` at the repository root, then `npm run build -w plugins/hello`
-for the example plugin. Each plugin's workspace runs `vite build ui` with
-one entry per placement component, then `node ../../scripts/plugin-chunks.mjs`
-from the plugin folder. The script reads the ID from `plugin.json` and turns
-`ui/dist` into a bundle. Configure Vite to meet these requirements.
+Run `npm ci` at the repository root and `npm run build -w plugins/hello`
+to build the example. Copy the [Hello Vite config](../../plugins/hello/ui/vite.config.js)
+for a new in-tree plugin. It passes `manifest.ui.placements` to
+[pluginBuild](../../scripts/plugin-vite.mjs), which uses `src/<component>.jsx`
+for each named component, keeps exports and filenames stable, and resolves
+shared modules to the host's URLs.
 
-- Leave the shared modules out (`build.rolldownOptions.external`, with any
-  `/sdk/` URL the plugin imports) and map their package names to their URLs
-  (`output.paths`).
-- Keep stable, flat names: `entryFileNames`, `chunkFileNames` and
-  `assetFileNames` without a hash or folder (`[name].js`, `[name][extname]`),
-  so chunks import each other by stable URL. Set `build.modulePreload: false`.
-- Keep the entries' exports (`preserveEntrySignatures: "strict"`).
+The workspace build runs `vite build ui` and then
+[plugin-chunks.mjs](../../scripts/plugin-chunks.mjs) from the plugin directory.
+It reads the plugin ID from `plugin.json`, scopes the CSS and writes the hashed
+bundle and `chunks.json` to `ui/dist`. Running Vite alone leaves the bundle
+unpackaged.
 
 ## Styles
 
@@ -133,10 +134,10 @@ type SavedServer = {
 | `repo.badges` | Additive, per item | `{ repo: RepoItem }` | Drawn in the repo's row, which is a button, so not interactive |
 | `overlay.badges` | Additive, per item | `{ overlay: OverlayItem }` | |
 | `overlay.source` | Additive | `{ onPick: (source: OverlaySource) => void }` | Another way to start a new overlay (see below) |
-| `settings.category` | Additive | — | No component: adds a category, named by `label`, that `settings.section` placements can use. Its optional `icon` and `accent` (`manifest.md`) style its tab and its sections |
+| `settings.category` | Additive | — | No component: adds a category, named by `label`, that `settings.section` placements can use. Its optional `icon` and `accent` ([placement options](manifest.md#ui-placements)) style its tab and its sections |
 | `settings.section` | Additive, inside a category | `{}` | Drawn as a section titled by `label`, with `description` under it; with `"category": "plugin"`, drawn in the plugin's card on the Plugins page instead of its generic settings form |
 | `setup.step` | Additive | `{}` | Drawn as a numbered step titled by `label`, with `description`. The app's steps have orders 100 (workspace) and 300 (stack); the `agents` plugin's is 200 |
-| `nav.item` | Additive | — | No component: a navigation entry that opens the plugin's `page` placement. Its optional `icon` and `accent` (`manifest.md`) set the tab's icon and colour. The user can move any tab, so `order` only sets where a new one starts: after the app's own tabs, and always before Settings |
+| `nav.item` | Additive | — | No component: a navigation entry that opens the plugin's `page` placement. Its optional `icon` and `accent` ([placement options](manifest.md#ui-placements)) set the tab's icon and colour. The user can move any tab, so `order` only sets where a new one starts: after the app's own tabs, and always before Settings |
 | `nav.header` | Exclusive, the user picks | `{ server: { label: string } }` | With none picked, the app draws its own header |
 | `page` | Additive, routed | `{ params: Record<string, string> }` | Opened by `navigate` or a `nav.item` |
 | `dashboard.card` | Additive | `{ stack: StackItem }` | A card on the dashboard (see below) |
@@ -145,20 +146,28 @@ type SavedServer = {
 
 `dashboard.card` is a core slot, not the dashboard plugin's own, so a plugin
 that adds a card names no owner in `dependencies`. The `web` plugin's
-`Dashboard` page draws the cards with the SDK's `DashboardCards`, after its own,
-in a grid of two columns on wide screens. A placement's `columns` is 1 (the
-default) or 2; a card of 2 spans the grid. `stack` is the active stack.
+`Dashboard` page draws the cards with the SDK's `DashboardCards`, after its own.
+`stack` is the active stack. A placement with `columns: 1` (the default) shares
+a row with neighbouring cards. A placement with `columns: 2` gets a full row
+in the app and in compact display mode. On a standard wall display it spans
+two columns when space permits.
 
-Each viewer arranges the dashboard in their own browser (never on the server,
-which a viewer cannot change): **Customise** hides, shows, reorders (by
-dragging, or Alt with an arrow key) and resizes cards (one or two columns, from
-the card's own `columns`), and **Display mode** (also `?display=1` on the
-page's address) shows the cards full screen in the dark theme with larger type
-and a clock, for a spare monitor. A card is named in the layout by a key that
-must stay the same: `<plugin id>.<placement id>` for a placement.
+Each viewer's desktop app or browser remembers their layout locally for each
+server. Keep the placement key `<plugin id>.<placement id>` stable across releases.
+
+- **Compact** fits up to four cards per row on wide screens and puts container
+  charts behind **Show container charts**. Standard spacing fits up to two cards
+  per row. In either view, expand **Breakdown** for Docker usage by category.
+- **Customise** hides, shows, moves and resizes cards. Drag a card or use Alt
+  with an arrow key to move it. **Reset layout** restores the default cards,
+  order, widths and spacing.
+- **Display mode** (also `?display=1` in the URL) shows the cards full screen
+  with a clock. Use **Compact** in the display header to switch between the
+  large type and grid for a wall display and the dashboard's compact rows.
+  The dashboard and display share the saved choice.
 
 A card must work in the web plugin's dashboard-only mode, where a browser may
-only read (`core-api.md`, "Forward"). It may call the plugin's `readOnly`
+only read ([Forward](core-api.md#forward)). It may call the plugin's `readOnly`
 methods, use `useStats`, `useJobs` and the hooks of the dashboard data
 (`useStatsHistory`, `useHealth`, `useAttention`, `useActivity`,
 `useStacksOverview`, `useEndpoints`, `useDiskUsage`, `useRunning`), and listen
@@ -182,8 +191,7 @@ branches does so before calling `onPick`. A source whose placement names a
 `method` is offered only to users who may call it, so those who cannot create
 the branches never see the button.
 
-`connection.targetForm` is how a transport plugin (`desktop-api.md`,
-"Transports") lets the user add and edit the saved servers that use it. The
+`connection.targetForm` is how a transport plugin ([Transports](desktop-api.md#transports)) lets the user add and edit the saved servers that use it. The
 placement's plugin is the transport, and its `label` names the kind of server,
 such as "SSH server": the server dialog offers "Add <label>", and draws the
 placement of the transport a saved server uses when the user edits it. The
@@ -191,7 +199,7 @@ component draws the server's fields, its name and its transport's settings, in
 the dialog's form, and passes `onChange` the server it now describes. The
 dialog keeps the Save, Back and Remove buttons, saves what `onChange` last
 gave, and shows the error the transport's `IsLocal` answers with for settings
-it can't use (`desktop-api.md`, "Transports"). Only the desktop app draws it,
+it can't use ([Transports](desktop-api.md#transports)). Only the desktop app draws it,
 in its server dialog, which works with no server connected.
 `error` is the message the app's last attempt to connect to this server failed
 with, if it did, so the form can offer a fix, such as installing the server on
@@ -205,7 +213,7 @@ annotations change.
 
 The app reads the placements as it connects to a server, so a plugin enabled
 or updated since shows its new UI when the app next connects. A placement with
-a `feature` (manifest.md, "Features") is the exception: every slot, nav item,
+a `feature` ([Features](manifest.md#features)) is the exception: every slot, nav item,
 page and background placement draws it only while the feature is available,
 and the app adds or removes it as the feature turns on or off, without
 reconnecting.
@@ -213,9 +221,9 @@ reconnecting.
 A plugin-defined slot is named `<owner>.<name>`, and its props are specified by
 its owner, whose UI draws it with `PluginSlot`. A placement lists the owner in
 `dependencies`. The `handoff` plugin's form draws `handoff.providerOptions`,
-whose props `plugins/handoff/docs/handoff-provider.md` specifies, and the
+whose props [the handoff provider contract](../../plugins/handoff/docs/handoff-provider.md) specifies, and the
 `deploy` plugin draws `deploy.rolloutPreview` in its deploy dialog and on the
-Deployments page (`plugins/deploy/docs/deploy-preview.md`).
+Deployments page ([deploy preview](../../plugins/deploy/docs/deploy-preview.md)).
 
 ## The SDK
 
@@ -443,12 +451,13 @@ export type RunningInfo = {
 };
 export function useRunning(stackId?: string): RunningInfo | undefined;
 
-// Draws the dashboard's cards in the viewer's layout, with its Customise and
-// Display mode buttons: the page's own `cards`, then the dashboard.card
-// placements, which wait while `stack` is undefined. A card's `key` names it in
+// Draws the dashboard's cards in the viewer's layout, with Compact, Customise
+// and Display mode. The page's own `cards` come before the dashboard.card
+// placements. They wait while `stack` is undefined and are omitted when it is
+// null because there is no active stack. A card's `key` names it in
 // the saved layout and never changes; `columns` (1 or 2) is its default width.
 export function DashboardCards(props: {
-  stack?: StackItem;
+  stack?: StackItem | null;
   cards?: { key: string; title: string; columns?: 1 | 2; children: ReactNode }[];
 }): ReactNode;
 
@@ -540,5 +549,5 @@ export const host: {
   `usePluginAvailable` is true for any running version.
 - On the desktop every host capability is `true`, and `can` is always `true`.
   In a browser the server's roles decide (viewer, operator, admin; see
-  `core-api.md`, "Forward"), and the server refuses a call the role does not
+  [Forward](core-api.md#forward)), and the server refuses a call the role does not
   allow whether or not the UI hid it.
