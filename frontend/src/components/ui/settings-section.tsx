@@ -25,7 +25,7 @@ function SettingsSection({
   ...props
 }: Omit<React.ComponentProps<"section">, "title"> & {
   title: string
-  description: string
+  description?: string
   icon: LucideIcon
   accent: keyof typeof accents
   action?: React.ReactNode
@@ -53,7 +53,7 @@ function SettingsSection({
           >
             {title}
           </h2>
-          <p className="text-sm text-muted-foreground">{description}</p>
+          {description && <p className="text-sm text-muted-foreground">{description}</p>}
         </div>
         {action != null && <div>{action}</div>}
       </header>

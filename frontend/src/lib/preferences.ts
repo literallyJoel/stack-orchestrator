@@ -17,7 +17,10 @@ export function writePreference(key: string, value: string | null) {
 }
 
 export function readJSONPreference(key: string): unknown {
-  const raw = readPreference(key);
+  return parseJSONPreference(readPreference(key));
+}
+
+export function parseJSONPreference(raw: string | null): unknown {
   if (raw === null) return null;
   try {
     return JSON.parse(raw);
