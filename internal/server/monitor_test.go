@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -280,6 +282,62 @@ func describeMonitor(suite *testing.T) {
 			Expect(count()).To(BeNumerically("==", 2))
 			if att := svc.Attention(); len(att) != 1 || att[0].Kind != "docker-space" {
 				ginkgo.Fail(fmt.Sprintf("attention = %+v", att))
+			}
+		})
+
+		ginkgo.It("keeps a late disk sample from replacing the post-cleanup measurement", func() {
+			t := ginkgo.GinkgoTB()
+			srv, _, _ := monitored(t)
+			m := srv.Deps.monitor
+			svc := &StatsService{d: srv.Deps}
+			synctest.Test(suite, func(t *testing.T) {
+				defer ginkgo.GinkgoRecover()
+				m.now = time.Now
+				start := time.Now()
+				m.docker = func(context.Context, ...string) (string, error) {
+					if time.Now().Equal(start) {
+						time.Sleep(2 * time.Second)
+						return dfOut, nil
+					}
+					return strings.Replace(dfOut, "25GB", "1GB", 1), nil
+				}
+				go m.measureDisk(t.Context())
+				time.Sleep(time.Second)
+				m.measureDisk(t.Context())
+				time.Sleep(time.Second)
+				synctest.Wait()
+				if got := svc.DiskUsage(); got == nil || got.ReclaimableBytes != 1_000_000_000 {
+					ginkgo.Fail(fmt.Sprintf("disk usage after both measurements finished = %+v", got))
+				}
+			})
+		})
+
+		ginkgo.It("prunes unused Docker data and measures again", func() {
+			t := ginkgo.GinkgoTB()
+			srv, _, clock := monitored(t)
+			t.Setenv("PRUNE_EXIT", "0")
+			bin := t.TempDir()
+			Expect(os.WriteFile(filepath.Join(bin, "docker"), []byte("#!/bin/sh\necho \"pruned: $*\"\nexit \"$PRUNE_EXIT\"\n"), 0o700)).To(Succeed())
+			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+			svc := &StatsService{d: srv.Deps}
+
+			// Named volumes are never removed, and anonymous ones only when asked.
+			for volumes, want := range map[bool]string{false: "pruned: system prune --all --force", true: "pruned: system prune --all --force --volumes"} {
+				done := waitJob(t, srv.Deps, svc.PruneDocker(volumes), nil)
+				out, _ := srv.Deps.Jobs.Output(done.ID)
+				Expect(done.Status).To(Equal(jobs.Succeeded))
+				Expect(out).To(ContainElement(want))
+			}
+			if got := svc.DiskUsage(); got == nil || got.ReclaimableBytes != 25_000_000_000 {
+				ginkgo.Fail(fmt.Sprintf("disk usage after cleaning up = %+v", got))
+			}
+
+			// Docker may remove some resources before reporting an error.
+			clock.advance(time.Second)
+			t.Setenv("PRUNE_EXIT", "1")
+			done := waitJob(t, srv.Deps, svc.PruneDocker(false), nil)
+			if got := svc.DiskUsage(); done.Status != jobs.Failed || got == nil || !got.Time.Equal(clock.now()) {
+				ginkgo.Fail(fmt.Sprintf("failed cleanup job %s left disk usage at %+v", done.Status, got))
 			}
 		})
 

@@ -193,7 +193,7 @@ export function useStats(): StatsSnapshot | undefined {
  * Calls fetch now and every intervalMs while the component is mounted, skipping
  * the calls while the page is hidden. Keep the last reading only for the same stack.
  */
-function usePolled<T>(fetch: (stackId: string) => Promise<T>, intervalMs: number, stackId = ""): T | undefined {
+function usePolled<T>(fetch: (stackId: string) => Promise<T>, intervalMs: number, stackId = "", revision?: string | number): T | undefined {
   const [reading, setReading] = useState<{ stackId: string; value: T }>();
   useEffect(() => {
     let live = true;
@@ -218,7 +218,7 @@ function usePolled<T>(fetch: (stackId: string) => Promise<T>, intervalMs: number
       clearInterval(timer);
       document.removeEventListener?.("visibilitychange", load);
     };
-  }, [fetch, intervalMs, stackId]);
+  }, [fetch, intervalMs, stackId, revision]);
   return reading?.stackId === stackId ? reading.value : undefined;
 }
 
@@ -350,7 +350,9 @@ export type StackOverview = {
 
 /** Every stack of the workspace. Refreshed every 10 seconds. */
 export function useStacksOverview(): StackOverview[] | undefined {
-  return usePolled(useCallback(() => statsApi.stacksOverview() as Promise<StackOverview[]>, []), 10_000);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => appHost.onEvent("config:changed", () => setRevision((current) => current + 1)), []);
+  return usePolled(useCallback(() => statsApi.stacksOverview() as Promise<StackOverview[]>, []), 10_000, "", revision);
 }
 
 /** An HTTP endpoint of the active stack and how it has been doing. */
@@ -399,9 +401,24 @@ export type DiskUsage = {
   reclaimableBytes: number;
 };
 
+function useFinishedJobsKey() {
+  return JSON.stringify(useJobs().filter((job) => job.status !== "running").map((job) => job.id));
+}
+
 /** Docker's disk use, measured every 10 minutes: undefined while loading, null until the server has measured it. */
 export function useDiskUsage(): DiskUsage | null | undefined {
-  return usePolled(useCallback(() => statsApi.diskUsage() as Promise<DiskUsage | null>, []), 60_000);
+  const fetch = useCallback(() => statsApi.diskUsage() as Promise<DiskUsage | null>, []);
+  return usePolled(fetch, 60_000, "", useFinishedJobsKey());
+}
+
+/**
+ * Removes what Docker keeps that nothing uses, as a job: stopped containers,
+ * unused networks, images no container uses and unused build cache, and with
+ * volumes, anonymous volumes no container uses. Named volumes are kept. The
+ * job measures Docker's disk use again before it ends. Only admins may.
+ */
+export function pruneDocker(volumes: boolean): Promise<Job> {
+  return statsApi.pruneDocker(volumes) as Promise<Job>;
 }
 
 /** What a service's code is running from. */
@@ -431,7 +448,7 @@ export type RunningInfo = {
  * Refreshed every 30 seconds.
  */
 export function useRunning(stackId = ""): RunningInfo | undefined {
-  return usePolled(statsApi.running, 30_000, stackId) as RunningInfo | undefined;
+  return usePolled(statsApi.running, 30_000, stackId, useFinishedJobsKey()) as RunningInfo | undefined;
 }
 
 export function toast(message: string, options?: { tone?: "info" | "success" | "error" }): void {

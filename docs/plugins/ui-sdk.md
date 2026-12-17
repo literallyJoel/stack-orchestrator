@@ -400,8 +400,8 @@ export type EndpointsReport = { stackId: string; probing: boolean; endpoints: En
 export function useEndpoints(stackId?: string): EndpointsReport | undefined;
 
 // What Docker uses on disk, and what removing the unused would free: undefined
-// while loading, null until the server has measured it. Every 60 s (the server
-// measures every 10 minutes).
+// while loading, null until the server has measured it. Every 60 s and when a
+// job ends (the server measures every 10 minutes, and after pruneDocker).
 export type DiskKind = { count: number; active: number; sizeBytes: number; reclaimableBytes: number };
 export type DiskUsage = {
   time: string;
@@ -413,6 +413,12 @@ export type DiskUsage = {
   reclaimableBytes: number;
 };
 export function useDiskUsage(): DiskUsage | null | undefined;
+
+// Removes what Docker keeps that nothing uses, as docker system prune --all
+// does, as a job: stopped containers, unused networks, images no container
+// uses and unused build cache. With volumes, also anonymous volumes no
+// container uses; named volumes are kept. Admins only: can("StatsService.PruneDocker").
+export function pruneDocker(volumes: boolean): Promise<Job>;
 
 // The run the stack is on, and each service's repos with branch, commit and
 // how far it is from its upstream. The deployed revision is the deploy
