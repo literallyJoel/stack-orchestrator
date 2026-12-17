@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { Menu } from "@base-ui/react/menu";
-import { Check, ChevronsUpDown, FolderGit2, Layers, Undo2 } from "lucide-react";
+import { Check, ChevronsUpDown, Eye, FolderGit2, Layers, Undo2 } from "lucide-react";
 import { api, type SettingsView } from "@/lib/api";
 import { useActions } from "@/lib/actions";
 import { timeAgo } from "@/lib/format";
 import { useInlineJob } from "@/lib/inlineJob";
+import { can } from "@/lib/host";
 import { Button } from "@/components/ui/button";
+import { EndTemporaryOverlayButton, TemporaryOverlayDialog } from "./TemporaryOverlay";
 
 const recentLimit = 8;
 
@@ -21,8 +23,12 @@ export function RunSwitcher({ settings, onShowOverlays }: { settings: SettingsVi
   const launch = useInlineJob();
   const active = settings.activeOverlayId;
   const previous = settings.previousOverlayId;
-  const recent = settings.overlays.slice(0, recentLimit);
+  // A temporary overlay is listed only while it runs, since it ends with its worktrees.
+  const temporary = settings.overlays.find((overlay) => overlay.id === active && overlay.temporary);
+  const saved = settings.overlays.filter((overlay) => !overlay.temporary);
+  const recent = saved.slice(0, recentLimit);
   const [pending, setPending] = useState("");
+  const [temporaryOpen, setTemporaryOpen] = useState(false);
 
   const use = async (id: string) => {
     setPending(id);
@@ -36,7 +42,7 @@ export function RunSwitcher({ settings, onShowOverlays }: { settings: SettingsVi
         <Menu.Trigger render={<Button variant="outline" size="sm" className="run-switcher-trigger" disabled={launch.running} />}>
           {active ? <Layers aria-hidden="true" /> : <FolderGit2 aria-hidden="true" />}
           <span className="grid min-w-0 text-left">
-            <span className="run-switcher-label">{launch.running ? "Switching to" : "Running from"}</span>
+            <span className="run-switcher-label">{launch.running ? "Switching to" : temporary ? "Temporary overlay" : "Running from"}</span>
             <span className="truncate">{runLabel(launch.running ? pending : active)}</span>
           </span>
           <ChevronsUpDown className="ml-auto" aria-hidden="true" />
@@ -73,13 +79,21 @@ export function RunSwitcher({ settings, onShowOverlays }: { settings: SettingsVi
                 </Menu.Group>
               )}
               <Menu.Separator className="my-1 h-px bg-border" />
+              {!temporary && can("OverlayService.StartTemporary") && (
+                <Menu.Item className={itemClass} onClick={() => setTemporaryOpen(true)}>
+                  <Eye aria-hidden="true" className="size-4" />
+                  New temporary overlay…
+                </Menu.Item>
+              )}
               <Menu.Item className={itemClass} onClick={onShowOverlays}>
-                {settings.overlays.length > recent.length ? `All ${settings.overlays.length} overlays…` : "Manage overlays…"}
+                {saved.length > recent.length ? `All ${saved.length} overlays…` : "Manage overlays…"}
               </Menu.Item>
             </Menu.Popup>
           </Menu.Positioner>
         </Menu.Portal>
       </Menu.Root>
+      {temporary && !launch.running && <EndTemporaryOverlayButton id={temporary.id} returnTo={temporary.returnTo ?? ""} active />}
+      {can("OverlayService.StartTemporary") && <TemporaryOverlayDialog open={temporaryOpen} onOpenChange={setTemporaryOpen} />}
       {launch.error && <p role="alert" className="text-xs text-destructive [overflow-wrap:anywhere]">{launch.error}</p>}
     </div>
   );

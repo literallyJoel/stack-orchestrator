@@ -1,38 +1,67 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type Overlay, type OverlayRepo, type OverlayStep } from "@/lib/api";
 import { useAsync } from "@/lib/useAsync";
 import { useActions } from "@/lib/actions";
+import { useInlineJob } from "@/lib/inlineJob";
+import { can } from "@/lib/host";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ArrowDown, ArrowUp, ChevronRight, Plus, Trash2, X } from "lucide-react";
 import { BranchPicker } from "./BranchPicker";
 
+/** What a new overlay's editor starts with, such as the branch picked in the compact temporary dialog. */
+export type OverlayPrefill = { name?: string; repos: OverlayRepo[]; temporary?: boolean };
+
 type Props = {
-  trigger: string;
+  /** The button that opens the editor. Left out when `open` is controlled. */
+  trigger?: string;
   title: string;
   overlay?: Overlay;
-  onSaved: () => void;
+  onSaved: (id: string) => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  prefill?: OverlayPrefill;
 };
 
-export function OverlayDialog({ trigger, title, overlay, onSaved }: Props) {
-  const { perform } = useActions();
-  const [open, setOpen] = useState(false);
+export function OverlayDialog({ trigger, title, overlay, onSaved, open: controlledOpen, onOpenChange, prefill }: Props) {
+  const { perform, watchJob } = useActions();
+  const launch = useInlineJob();
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = controlledOpen ?? ownOpen;
+  const setOpen = (next: boolean) => {
+    setOwnOpen(next);
+    onOpenChange?.(next);
+  };
   const [name, setName] = useState(overlay?.id ?? "");
+  const [temporary, setTemporary] = useState(false);
   const [repos, setRepos] = useState(() => new Map<string, OverlayRepo>());
   const [env, setEnv] = useState<EnvRow[]>([]);
   const [repoQuery, setRepoQuery] = useState("");
-  const names = useAsync(() => (open ? api.repoNames() : Promise.resolve([])), open ? "open" : "closed");
+  const editableRepos = !overlay?.active;
+  const names = useAsync(() => (open && editableRepos ? api.repoNames() : Promise.resolve([])), `${open}/${editableRepos}`);
 
   const reset = () => {
-    setName(overlay?.id ?? "");
-    setRepos(new Map((overlay?.repos ?? []).map((r) => [r.repo, r])));
+    setName(overlay?.id ?? prefill?.name ?? "");
+    setRepoQuery("");
+    setTemporary(!overlay && Boolean(prefill?.temporary));
+    setRepos(new Map((overlay?.repos ?? prefill?.repos ?? []).map((r) => [r.repo, r])));
     setEnv(Object.entries(overlay?.env ?? {}).map(([key, value]) => ({ key, value })));
+    launch.reset();
   };
+  // Opening starts from the overlay or prefill, whether the trigger or the parent opened it.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (open && !wasOpen.current) reset();
+    wasOpen.current = open;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  const canStartTemporary = !overlay && can("OverlayService.StartTemporary");
 
   const update = (repo: string, patch: Partial<OverlayRepo>) =>
     setRepos((prev) => {
@@ -52,31 +81,43 @@ export function OverlayDialog({ trigger, title, overlay, onSaved }: Props) {
   const variables = parseEnv(env);
   const envProblem = typeof variables === "string" ? variables : null;
   const canSave =
-    (overlay ? true : name.trim() !== "") &&
+    (overlay || temporary ? true : name.trim() !== "") &&
+    !launch.running &&
     picked.length > 0 &&
     picked.every((r) => r.branch !== "") &&
     envProblem === null;
 
   const save = async () => {
     if (typeof variables === "string") return;
-    if (await perform(api.saveOverlay(overlay?.id ?? "", name.trim(), picked.map(trimScripts), variables))) {
+    if (temporary) {
+      // The same start as the compact dialog's: the name may stay empty.
+      const job = await launch.run(() => api.startTemporaryOverlay(name.trim(), picked.map(trimScripts), variables));
+      if (!job) return;
+      watchJob(job.id, { title: "Temporary overlay", description: "The stack now runs from it. End it when you are done" });
       setOpen(false);
-      onSaved();
+      return;
     }
+    const saved = api.saveOverlay(overlay?.id ?? "", name.trim(), picked.map(trimScripts), variables);
+    await perform(saved.then((id) => {
+      setOpen(false);
+      onSaved(id);
+    }));
   };
 
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
+        if (launch.running) return;
         setOpen(next);
-        if (next) reset();
       }}
     >
-      <DialogTrigger render={<Button variant={overlay ? "outline" : "default"} size={overlay ? "sm" : "default"} />}>
-        {!overlay && <Plus aria-hidden="true" />}
-        {trigger}
-      </DialogTrigger>
+      {trigger && (
+        <DialogTrigger render={<Button variant={overlay ? "outline" : "default"} size={overlay ? "sm" : "default"} />}>
+          {!overlay && <Plus aria-hidden="true" />}
+          {trigger}
+        </DialogTrigger>
+      )}
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -88,45 +129,65 @@ export function OverlayDialog({ trigger, title, overlay, onSaved }: Props) {
               <Input
                 id="overlay-name"
                 value={name}
-                placeholder="For example, new-checkout"
+                placeholder={temporary ? "Optional. Defaults to temp- and the first branch" : "For example, new-checkout"}
                 onChange={(e) => setName(e.target.value)}
               />
             </div>
           )}
-          <fieldset className="flex flex-col gap-4">
+          {canStartTemporary && (
+            <div className="flex items-center gap-3">
+              <Switch id="overlay-temporary" checked={temporary} onCheckedChange={setTemporary} />
+              <Label htmlFor="overlay-temporary" className="flex flex-col items-start gap-0.5">
+                <span>Temporary: removed when you switch away</span>
+                <span className="text-xs font-normal text-muted-foreground">
+                  Runs the stack from it right away. Ending it, or switching to another run, removes its worktrees and the overlay.
+                </span>
+              </Label>
+            </div>
+          )}
+          <fieldset className="flex min-w-0 flex-col gap-4">
             <legend className="mb-1 text-sm font-medium">Repos and branches</legend>
             {names.error && <p className="text-sm text-destructive">{names.error}</p>}
-            <Input
-              aria-label="Search repos"
-              type="search"
-              className="h-8 text-xs"
-              placeholder="Search repos"
-              value={repoQuery}
-              onChange={(e) => setRepoQuery(e.target.value)}
-            />
-            {(names.data ?? [])
+            {editableRepos ? (
+              <Input
+                aria-label="Search repos"
+                type="search"
+                className="h-8 text-xs"
+                placeholder="Search repos"
+                value={repoQuery}
+                onChange={(e) => setRepoQuery(e.target.value)}
+              />
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Use Switch branch to change a running checkout. Deactivate the overlay to add or remove repos.
+              </p>
+            )}
+            {overlay?.worktrees.some((wt) => wt.exists && !repos.has(wt.repo)) && (
+              <p className="text-xs text-muted-foreground">Worktrees for deselected repos stay on disk. You can manage them in Repos.</p>
+            )}
+            {(editableRepos ? names.data ?? [] : [...repos.keys()])
               .filter((repo) => repos.has(repo) || repo.toLowerCase().includes(repoQuery.trim().toLowerCase()))
               .map((repo) => {
               const current = repos.get(repo);
               return (
-                <div key={repo} className="grid grid-cols-[minmax(0,14rem)_1fr] items-start gap-3">
+                <div key={repo} className="grid grid-cols-1 items-start gap-2 sm:grid-cols-[14rem_minmax(0,1fr)] sm:gap-3">
                   <div className="flex min-w-0 items-center gap-2 pt-2">
-                    <Checkbox id={`repo-${repo}`} checked={Boolean(current)} onCheckedChange={(checked) => toggle(repo, checked)} />
+                    <Checkbox id={`repo-${repo}`} checked={Boolean(current)} disabled={!editableRepos} onCheckedChange={(checked) => toggle(repo, checked)} />
                     <Label htmlFor={`repo-${repo}`} className="break-all font-mono text-xs">
                       {repo}
                     </Label>
                   </div>
                   {current ? (
-                    <div className="flex flex-col gap-2">
-                      <BranchPicker
-                        repo={repo}
-                        value={current.branch}
-                        onChange={(branch) => update(repo, { branch })}
-                      />
+                    <div className="flex min-w-0 flex-col gap-2">
+                      {editableRepos ? (
+                        <BranchPicker repo={repo} value={current.branch} onChange={(branch) => update(repo, { branch })} />
+                      ) : (
+                        <span className="break-all pt-2 font-mono text-xs">{current.branch}</span>
+                      )}
                       <Scripts repo={repo} current={current} onChange={(patch) => update(repo, patch)} />
                     </div>
                   ) : (
-                    <span className="pt-2 text-xs text-muted-foreground">Not included</span>
+                    <span className="hidden pt-2 text-xs text-muted-foreground sm:block">Not included</span>
                   )}
                 </div>
               );
@@ -134,12 +195,13 @@ export function OverlayDialog({ trigger, title, overlay, onSaved }: Props) {
           </fieldset>
           <EnvEditor rows={env} repos={picked.map((r) => r.repo)} onChange={setEnv} problem={envProblem} />
         </div>
+        {launch.error && <p role="alert" className="text-sm text-destructive [overflow-wrap:anywhere]">{launch.error}</p>}
         <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)}>
+          <Button variant="outline" disabled={launch.running} onClick={() => setOpen(false)}>
             Cancel
           </Button>
           <Button onClick={save} disabled={!canSave}>
-            {overlay ? "Save overlay" : "Create overlay"}
+            {temporary ? (launch.running ? "Starting…" : "Start temporary overlay") : overlay ? "Save overlay" : "Create overlay"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -306,14 +368,14 @@ function EnvEditor({
     onChange(rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
   const insert = (index: number, token: string) => edit(index, { value: rows[index].value + token });
   return (
-    <fieldset className="flex flex-col gap-2">
+    <fieldset className="flex min-w-0 flex-col gap-2">
       <legend className="mb-1 text-sm font-medium">Environment</legend>
       <p className="text-xs text-muted-foreground">
         Set for this overlay's steps and the services it recreates. Canonical services never see them. Use the buttons for paths in the overlay.
       </p>
       {rows.map((row, index) => (
         <div key={index} className="flex flex-col gap-1.5">
-          <div className="grid grid-cols-[9rem_minmax(0,1fr)_auto] items-center gap-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto] items-center gap-2 sm:grid-cols-[9rem_minmax(0,1fr)_auto]">
             <Input
               aria-label={`Variable ${index + 1} name`}
               className="h-8 font-mono text-xs"
@@ -338,7 +400,7 @@ function EnvEditor({
               <X aria-hidden="true" />
             </Button>
           </div>
-          <div className="flex flex-wrap gap-1.5 pl-[9.5rem]">
+          <div className="flex flex-wrap gap-1.5 sm:pl-[9.5rem]">
             <Button type="button" size="sm" variant="outline" onClick={() => insert(index, "{overlay}")}>
               Overlay folder
             </Button>
@@ -348,6 +410,7 @@ function EnvEditor({
                 type="button"
                 size="sm"
                 variant="outline"
+                className="h-auto max-w-full whitespace-normal py-1 [overflow-wrap:anywhere]"
                 onClick={() => insert(index, `{worktree:${repo}}`)}
               >
                 {repo} worktree

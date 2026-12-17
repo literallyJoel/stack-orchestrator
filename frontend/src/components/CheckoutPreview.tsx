@@ -1,6 +1,8 @@
 import { useId, type ReactElement } from "react";
 import { Tooltip } from "@base-ui/react/tooltip";
 import type { RepoUpdate } from "@/lib/api";
+import { cn } from "@/lib/utils";
+import { surfaceClassName } from "@/components/ui/surface";
 
 export function CheckoutPreview({ trigger, updates }: { trigger: ReactElement; updates: RepoUpdate[] }) {
   const id = useId();
@@ -15,7 +17,7 @@ export function CheckoutPreview({ trigger, updates }: { trigger: ReactElement; u
           <Tooltip.Popup
             id={id}
             role="tooltip"
-            className="surface grid max-h-[var(--available-height)] w-80 max-w-[var(--available-width)] gap-2 overflow-y-auto bg-popover px-3 py-2 text-xs text-popover-foreground"
+            className={cn(surfaceClassName, "grid max-h-[var(--available-height)] w-80 max-w-[var(--available-width)] gap-2 overflow-y-auto px-3 py-2 text-xs")}
           >
             {shown.map(({ repo, ahead, aheadSubjects, behind, subjects, changed, modified, untracked }) => (
               <div key={repo} className="grid min-w-0 gap-1.5 [overflow-wrap:anywhere]">
