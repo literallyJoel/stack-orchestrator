@@ -1,29 +1,50 @@
 // Package server is the Stack Orchestrator server: it holds the workspace, runs
-// the jobs, compose, git and the MCP server for agents, and serves clients over
+// the jobs, compose and git, and serves clients over
 // the rpc package's protocol. It runs on the machine the stack runs on, and has
 // no user interface of its own.
 package server
 
 import (
 	"context"
+	"log"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/literallyJoel/stack-orchestrator/internal/approvals"
+	"github.com/literallyJoel/stack-orchestrator/internal/checks"
+	"github.com/literallyJoel/stack-orchestrator/internal/coreapi"
+	"github.com/literallyJoel/stack-orchestrator/internal/identity"
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
+	"github.com/literallyJoel/stack-orchestrator/internal/plugin/catalogue"
+	"github.com/literallyJoel/stack-orchestrator/internal/plugin/host"
+	"github.com/literallyJoel/stack-orchestrator/internal/plugin/settings"
+	pluginstore "github.com/literallyJoel/stack-orchestrator/internal/plugin/store"
 	"github.com/literallyJoel/stack-orchestrator/internal/rpc"
 )
 
 type Server struct {
 	Deps    *Deps
 	RPC     *rpc.Server
+	tools   *agentTools
+	plugins *host.Supervisor
 	started time.Time
 	stop    func()
+
+	// pluginSettings holds the web plugin's settings, which give users their roles.
+	pluginSettings *settings.Store
+	// installedPlugins gives the manifests that say which plugin methods are reads.
+	installedPlugins *pluginstore.Store
 }
 
 // New creates the services for the app folder appDir. stop is called when a
@@ -31,21 +52,122 @@ type Server struct {
 func New(appDir string, stop func()) *Server {
 	s := &Server{started: time.Now(), stop: stop}
 	s.RPC = rpc.NewServer(s.hello)
-	d := &Deps{AppDir: appDir, Emit: s.RPC.Broadcast}
+	// Plugins that forward web users' calls get the events the clients get.
+	var forward *coreapi.ForwardAPI
+	var pluginEvents *coreapi.EventsAPI
+	d := &Deps{AppDir: appDir, Emit: func(name string, data any) {
+		s.RPC.Broadcast(name, data)
+		if forward != nil {
+			forward.Publish(name, data)
+		}
+		if pluginEvents != nil {
+			pluginEvents.Publish(name, data)
+		}
+	}}
+	d.approvals.Emit = d.Emit
 	d.Jobs = jobs.NewManager(d.Emit)
+	d.Checks = checks.New(d.Jobs)
 	s.Deps = d
+	plugins := pluginstore.Open(appDir)
+	pluginSettings := settings.Open(appDir, plugins, settings.Server)
+	s.pluginSettings = pluginSettings
+	s.installedPlugins = plugins
+	s.plugins = host.New(appDir, host.ServerPart, plugins, pluginSettings, d.pick, d.Emit)
+	s.tools = &agentTools{d: d, core: newCoreTools(d, s.plugins.API()), plugins: s.plugins}
+	approvalService := &ApprovalService{d: d}
+	d.plugins = s.plugins
+	api := coreapi.New(d.Jobs, pluginSettings, d.root, d.OpenURL, d.Emit)
+	d.annotations = api
+	api.Register(s.plugins.API())
+	coreapi.RegisterApprovals(s.plugins.API(), approvalService.request)
+	coreapi.NewAgentTools(api, s.tools.declared, approvalService.forAgent, s.tools.run, s.tools.recentAudit).Register(s.plugins.API())
+	forward = coreapi.NewForward(api, s.forwardCall)
+	forward.Register(s.plugins.API())
+	pluginEvents = coreapi.NewEvents(api)
+	pluginEvents.Register(s.plugins.API())
+	coreapi.NewCompose(api, d.stackProject, d.swaps.Report).Register(s.plugins.API())
+	coreapi.NewStacks(api, pluginStacks{d}).Register(s.plugins.API())
+	statsService := newStatsService(d, api)
+	statsService.plugins.Register(s.plugins.API())
+	s.RPC.ConnContext = connContext
+	s.RPC.Forward(s.plugins.Call)
 	for _, svc := range []any{
 		&SettingsService{d: d},
 		&WorkspaceService{d: d},
 		&StackService{d: d},
 		&OverlayService{d: d},
 		&JobService{d: d},
+		statsService,
 		&FilesService{d: d},
+		approvalService,
+		&PluginService{d: d, store: plugins, host: s.plugins, settings: pluginSettings, catalogueURL: catalogue.URL},
 		&ServerService{s: s},
 	} {
 		s.RPC.Register(reflect.TypeOf(svc).Elem().Name(), svc)
 	}
 	return s
+}
+
+// connContext tells the command line's calls from the app's, as the command
+// line names itself and any other client is the app. It also carries the end of
+// the connection, which ends what the client started, such as watching stats.
+func connContext(ctx context.Context, caller string) context.Context {
+	ctx = context.WithValue(ctx, connDoneKey{}, ctx.Done())
+	if caller == string(identity.CLI) {
+		return identity.WithCaller(ctx, identity.CLI)
+	}
+	return identity.WithCaller(ctx, identity.App)
+}
+
+// forwardCall runs a web user's call, which the plugin forwarded, if the user's
+// role allows it. This is the one place every forwarded call passes, whether
+// it is for a server method or a plugin's. Calls that change something, and
+// refusals of them, go in the audit log; reads would push agents' actions out
+// of the part of it the app shows. The arguments stay out of the log: they may
+// hold secrets.
+func (s *Server) forwardCall(ctx context.Context, plugin, method string, args []json.RawMessage) (json.RawMessage, error) {
+	var result json.RawMessage
+	reads := s.reads()
+	allow, err := s.authorize(plugin, identity.CallerFrom(ctx).WebUser(), method, reads)
+	if err == nil {
+		result, err = s.RPC.Call(context.WithValue(ctx, allowedKey{}, allow), method, args)
+	}
+	if !reads.allows(method) {
+		entry := approvals.AuditEntry{Time: time.Now(), Client: "web", Caller: string(identity.CallerFrom(ctx)), Tool: method, Tier: "web", Result: approvals.ResultOK, Outcome: "ok"}
+		if err != nil {
+			entry.Result, entry.Outcome = approvals.ResultFailed, "failed: "+err.Error()
+		}
+		s.Deps.audit(entry)
+	}
+	return result, err
+}
+
+type connDoneKey struct{}
+
+// connDone closes when the connection a call came on ends.
+func connDone(ctx context.Context) <-chan struct{} {
+	if peer := rpc.PeerFrom(ctx); peer != nil {
+		return peer.Done()
+	}
+	done, _ := ctx.Value(connDoneKey{}).(<-chan struct{})
+	return done
+}
+
+// CoreAPI serves the plugins' calls to the core: the core API.
+func (s *Server) CoreAPI() *rpc.Server { return s.plugins.API() }
+
+func (s *Server) Start() {
+	s.plugins.Start()
+}
+
+// Stop lets jobs shut down while their plugins are still available.
+func (s *Server) Stop() {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := s.Deps.Jobs.Shutdown(ctx); err != nil {
+		log.Printf("Stopping before all jobs finished: %v", err)
+	}
+	s.plugins.Stop()
 }
 
 func (s *Server) hello() rpc.Hello {
@@ -54,6 +176,7 @@ func (s *Server) hello() rpc.Hello {
 	return rpc.Hello{
 		Protocol:          rpc.Protocol,
 		Version:           Version(),
+		Contract:          s.Contract(),
 		Host:              host,
 		PID:               os.Getpid(),
 		Executable:        exe,
@@ -81,8 +204,30 @@ var startedExecutable, startedModTime = func() (string, int64) {
 
 func executable() (string, int64) { return startedExecutable, startedModTime }
 
-// Version is the build's version: its module version, or its commit.
+// Contract fingerprints the methods clients call and the events they receive.
+// A client works with a server that has the same contract.
+func (s *Server) Contract() string {
+	var b strings.Builder
+	b.WriteString(s.RPC.Describe())
+	for _, name := range slices.Sorted(maps.Keys(EventData)) {
+		b.WriteString("event " + name + " " + rpc.DescribeType(reflect.TypeOf(EventData[name])) + "\n")
+	}
+	sum := sha256.Sum256([]byte(b.String()))
+	return hex.EncodeToString(sum[:8])
+}
+
+// releaseVersion is set when a release is built, to its version such as 1.4.0.
+var releaseVersion string
+
+// ReleaseVersion is the release this build was made for, such as 1.4.0, or ""
+// for a development build.
+func ReleaseVersion() string { return releaseVersion }
+
+// Version is the build's version: its release, module version, or commit.
 func Version() string {
+	if releaseVersion != "" {
+		return "v" + releaseVersion
+	}
 	info, ok := debug.ReadBuildInfo()
 	if !ok {
 		return "unknown"
