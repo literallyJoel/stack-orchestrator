@@ -9,5 +9,7 @@ import (
 
 func TestJobs(t *testing.T) {
 	gomega.RegisterFailHandler(ginkgo.Fail)
+	// synctest.Test needs the real *testing.T to run with a virtual clock.
+	describeOutput(t)
 	ginkgo.RunSpecs(t, "Jobs")
 }

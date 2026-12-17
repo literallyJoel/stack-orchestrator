@@ -50,7 +50,7 @@ var loginPath = sync.OnceValue(func() string { return shellPath(LoginShell()) })
 // LoginShell is the user's shell, or the system's default one when SHELL is
 // unset or does not run.
 func LoginShell() string {
-	if shell := os.Getenv("SHELL"); shell != "" && isExecutable(shell) {
+	if shell := os.Getenv("SHELL"); filepath.IsAbs(shell) && isExecutable(shell) {
 		return shell
 	}
 	if runtime.GOOS == "darwin" {
@@ -97,11 +97,11 @@ func env(extra ...string) []string {
 
 // LookPath returns the full path of an executable on the tools' PATH.
 func LookPath(name string) (string, bool) {
-	if strings.Contains(name, "/") {
-		return name, isExecutable(name)
+	if strings.ContainsRune(name, filepath.Separator) {
+		return name, filepath.IsAbs(name) && isExecutable(name)
 	}
 	for _, dir := range filepath.SplitList(path()) {
-		if dir == "" {
+		if !filepath.IsAbs(dir) {
 			continue
 		}
 		if p := filepath.Join(dir, name); isExecutable(p) {
@@ -112,8 +112,8 @@ func LookPath(name string) (string, bool) {
 }
 
 func isExecutable(p string) bool {
-	info, err := os.Stat(p)
-	return err == nil && !info.IsDir() && info.Mode()&0o111 != 0
+	_, err := exec.LookPath(p)
+	return err == nil
 }
 
 // Command prepares name to run in dir with the tools' environment and extra
@@ -124,7 +124,7 @@ func Command(ctx context.Context, dir string, extraEnv []string, name string, ar
 	if p, ok := LookPath(name); ok {
 		bin = p
 	}
-	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd := exec.CommandContext(ctx, bin, args...) // #nosec G204,G702 -- This launcher executes user-configured workspace commands or app-selected tools. Executables and arguments are passed separately.
 	cmd.Dir = dir
 	cmd.Env = env(extraEnv...)
 	return cmd
