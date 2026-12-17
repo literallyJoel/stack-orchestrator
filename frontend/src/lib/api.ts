@@ -78,7 +78,7 @@ export const api = {
   previewWorktreeRemoval: (repo: string, path: string) => sent(Workspace.PreviewWorktreeRemoval(repo, path)),
   removeWorktreeWithMode: (repo: string, path: string, mode: workspace.RemovalMode, reviewId: string) =>
     sent(Workspace.RemoveWorktreeWithMode(repo, path, mode, reviewId)),
-  openInVSCode: (path: string) => Workspace.OpenInVSCode(path),
+  openInEditor: (path: string) => Workspace.OpenInEditor(path),
 
   stackStatus: (id: string) => sent(Stacks.Status(id)),
   stackServices: (id: string) => sent(Stacks.Services(id)),

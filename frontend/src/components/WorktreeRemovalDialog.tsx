@@ -85,7 +85,7 @@ export function WorktreeRemovalDialog({ label, title, icon, disabled, load, remo
                   <div className="flex flex-wrap gap-1">
                     <Button size="sm" variant="ghost" disabled={busy} onClick={() => {
                       setEditorError(null);
-                      void api.openInVSCode(item.path).catch((error: unknown) => setEditorError(errorMessage(error)));
+                      void api.openInEditor(item.path).catch((error: unknown) => setEditorError(errorMessage(error)));
                     }}>
                       Open in VS Code
                     </Button>

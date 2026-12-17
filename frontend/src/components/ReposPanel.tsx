@@ -409,7 +409,7 @@ function OpenInEditorButton({ path, name, onError }: { path: string; name: strin
       title="Open in VS Code"
       onClick={() => {
         onError(null);
-        api.openInVSCode(path).catch((e: unknown) => onError(errorMessage(e)));
+        api.openInEditor(path).catch((e: unknown) => onError(errorMessage(e)));
       }}
     >
       <Code aria-hidden="true" />
