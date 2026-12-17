@@ -1,0 +1,956 @@
+[
+  {
+    "name": "workspace_describe",
+    "description": "Repos, stacks with their services and repo mapping, and existing overlays. Start here.",
+    "tier": "read",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    }
+  },
+  {
+    "name": "stack_describe",
+    "description": "A stack's compose files, profiles, env file and services with the repos each one builds from.",
+    "tier": "read",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "stack": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "stack_config_get",
+    "description": "Read the saved stack definition for editing without running Compose. Defaults to the active stack.",
+    "tier": "read",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "stack": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "tags_get",
+    "description": "Read tags for repos, overlays or checks. Check tags default to the active stack.",
+    "tier": "read",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "kind": {
+          "enum": [
+            "repos",
+            "overlays",
+            "checks"
+          ],
+          "type": "string"
+        },
+        "stack": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "env_requirements",
+    "description": "Environment variables the stack's compose files reference, whether each has a default, and whether a value exists in the env file or an overlay. Names only, never values.",
+    "tier": "read",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "stack": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "repo_dependencies",
+    "description": "Services that build from a repo, the other repos those services use, so dependent branches can be found.",
+    "tier": "read",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "repo": {
+          "type": "string"
+        },
+        "stack": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "overlay_examples",
+    "description": "Existing overlays with their repos, branches, pre and post steps and env names. Use them as examples.",
+    "tier": "read",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    }
+  },
+  {
+    "name": "repo_status",
+    "description": "Branch, ahead and behind, changed and conflicted counts, and worktrees for one repo.",
+    "tier": "read",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "repo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "repo_branches",
+    "description": "Local and remote branches of a repo.",
+    "tier": "read",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "repo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "overlay_list",
+    "description": "Overlays, which is active, and their worktree state.",
+    "tier": "read",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    }
+  },
+  {
+    "name": "overlay_preview",
+    "description": "What activating an overlay would rebuild, add or recreate. Changes nothing.",
+    "tier": "read",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "overlay_changes",
+    "description": "The status and diff summary of an overlay's worktree for one repo.",
+    "tier": "read",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "repo"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "stack_status",
+    "description": "Containers of a stack and their state. Defaults to the active stack.",
+    "tier": "read",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "stack": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "checks_report",
+    "description": "Read the latest stack diagnostic report. Returns counts and actionable findings, with no job logs. Use all=true to include passing checks.",
+    "tier": "read",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "all": {
+          "type": "boolean"
+        },
+        "stack": {
+          "type": "string"
+        },
+        "waitSeconds": {
+          "type": "number"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "job_list",
+    "description": "Recent jobs.",
+    "tier": "read",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    }
+  },
+  {
+    "name": "job_output",
+    "description": "The log of a job.",
+    "tier": "read",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "job_wait",
+    "description": "Wait for a job to finish, instead of polling job_list or sleeping. Returns its final status, any error and the end of its log. A wait is cut short after timeout seconds (default and most 50); if the job is still running, call job_wait again.",
+    "tier": "read",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "timeout": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "repo_fetch",
+    "description": "Fetch origin for a repo. Does not change any checkout.",
+    "tier": "reversible",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "repo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "repo_checkpoint",
+    "description": "Save a restore point of a repo's uncommitted changes in its main checkout. The changes stay where they are.",
+    "tier": "reversible",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "repo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "tags_set",
+    "description": "Replace the tags on one repo, overlay or check. Use slash-separated paths for sub-tags and an empty array to remove all tags.",
+    "tier": "reversible",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "repos",
+            "overlays",
+            "checks"
+          ],
+          "type": "string"
+        },
+        "stack": {
+          "type": "string"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "tags"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "repo_create_branch",
+    "description": "Create a branch in a repo at a base, without checking it out.",
+    "tier": "reversible",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "base": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "branch"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "checks_run",
+    "description": "Run a stack's configured diagnostics and return a compact report. If still running, use checks_report. Defaults to the active stack.",
+    "tier": "reversible",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "all": {
+          "type": "boolean"
+        },
+        "stack": {
+          "type": "string"
+        },
+        "waitSeconds": {
+          "type": "number"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "overlay_create",
+    "description": "Create or replace an overlay with repos and branches, its pre and post steps, and env. Its worktrees are created when it is activated. If a plugin tool can link your thread to the overlay, call it next, so the overlay offers to open your thread.",
+    "tier": "reversible",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "repos": {
+          "items": {
+            "properties": {
+              "branch": {
+                "type": "string"
+              },
+              "post": {
+                "items": {
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "run": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "run"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "pre": {
+                "items": {
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "run": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "run"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "repo": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "repo",
+              "branch"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "update": {
+          "description": "Set when changing an existing overlay the user asked you to change.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "repos"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "overlay_set_branch",
+    "description": "Move one repo in an overlay to another branch.",
+    "tier": "reversible",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "branch": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "repo",
+        "branch"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "job_cancel",
+    "description": "Cancel a job that an agent started.",
+    "tier": "reversible",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "notify",
+    "description": "Show the user a message in the app. Tone is info, success or error.",
+    "tier": "reversible",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "message": {
+          "type": "string"
+        },
+        "tone": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "request_review",
+    "description": "Tell the user an overlay is ready for review, with a summary.",
+    "tier": "reversible",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "overlay": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "overlay",
+        "summary"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "report_progress",
+    "description": "Leave a short note about what you are doing, for the user to read in the audit log.",
+    "tier": "reversible",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "message": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "target",
+        "message"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "workspace_set",
+    "description": "Select the local workspace folder. Its saved stack and overlay definitions will be loaded.",
+    "tier": "interrupting",
+    "asksFirst": true,
+    "inputSchema": {
+      "properties": {
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "stack_select",
+    "description": "Select an existing stack. Deactivate its current overlay before changing stacks.",
+    "tier": "interrupting",
+    "asksFirst": true,
+    "inputSchema": {
+      "properties": {
+        "stack": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "stack"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "stack_config_update",
+    "description": "Patch the saved stack, including its service tags, local checks and Compose hook. Omitted fields are preserved. Set create=true to create a stack.",
+    "tier": "interrupting",
+    "asksFirst": true,
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "checks": {
+          "items": {
+            "properties": {
+              "fixes": {
+                "items": {
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "run": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "label",
+                    "run"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "hint": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "run": {
+                "type": "string"
+              },
+              "warning": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "run"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "composeFiles": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "composeHook": {
+          "description": "Local command that supplies Compose inputs. Use an empty string to clear it.",
+          "type": "string"
+        },
+        "create": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "profiles": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "projectName": {
+          "type": "string"
+        },
+        "serviceRepos": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": "object"
+        },
+        "serviceTags": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": "Tags by service. Use slash-separated paths for sub-tags, such as Platform/Database. Pass an empty object to clear all tags.",
+          "type": "object"
+        },
+        "stack": {
+          "description": "Stack ID. Defaults to the active stack for updates and is derived from the name for creation.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "checks_fix",
+    "description": "Apply one configured fix and recheck it. Pass the finding ID as check, the latest report's job ID as job, and the option ID as fix when there are multiple options.",
+    "tier": "interrupting",
+    "asksFirst": true,
+    "inputSchema": {
+      "properties": {
+        "check": {
+          "type": "string"
+        },
+        "fix": {
+          "type": "string"
+        },
+        "job": {
+          "type": "string"
+        },
+        "stack": {
+          "type": "string"
+        },
+        "waitSeconds": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "check",
+        "job"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "overlay_activate",
+    "description": "Make an overlay active. Its services are recreated from its worktrees.",
+    "tier": "interrupting",
+    "asksFirst": true,
+    "inputSchema": {
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "overlay_deactivate",
+    "description": "Stop using the active overlay. Its services are recreated from the main checkouts.",
+    "tier": "interrupting",
+    "asksFirst": true,
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    }
+  },
+  {
+    "name": "overlay_restore_previous",
+    "description": "Switch back to the overlay that was active before the last switch an agent made.",
+    "tier": "interrupting",
+    "asksFirst": true,
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    }
+  },
+  {
+    "name": "temporary_overlay_start",
+    "description": "Create a temporary overlay and run the stack from it right away: repos on existing branches, with pre and post steps and env as in overlay_create. Remembers what the stack ran from. It is removed with its worktrees when it ends or when the user switches to another run. Starting one switches the user's running stack, so only do it when asked. Returns its id.",
+    "tier": "interrupting",
+    "asksFirst": true,
+    "inputSchema": {
+      "properties": {
+        "env": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "name": {
+          "description": "Optional. Defaults to temp- and the first branch.",
+          "type": "string"
+        },
+        "repos": {
+          "items": {
+            "properties": {
+              "branch": {
+                "type": "string"
+              },
+              "post": {
+                "items": {
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "run": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "run"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "pre": {
+                "items": {
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "run": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "run"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "repo": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "repo",
+              "branch"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "repos"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "temporary_overlay_end",
+    "description": "End a temporary overlay: switch back to what the stack ran from, remove its worktrees and delete it. Ends the running one when id is left out. Refuses while a worktree has uncommitted changes, and never discards them: tell the user to end it from the Overlays tab, where they can stash or discard.",
+    "tier": "interrupting",
+    "asksFirst": true,
+    "inputSchema": {
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "stack_up",
+    "description": "Start a stack. Defaults to the active stack.",
+    "tier": "interrupting",
+    "asksFirst": true,
+    "inputSchema": {
+      "properties": {
+        "stack": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "stack_down",
+    "description": "Stop a stack. Defaults to the active stack.",
+    "tier": "interrupting",
+    "asksFirst": true,
+    "inputSchema": {
+      "properties": {
+        "stack": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "stack_build",
+    "description": "Build a stack's images. Defaults to the active stack.",
+    "tier": "interrupting",
+    "asksFirst": true,
+    "inputSchema": {
+      "properties": {
+        "stack": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "stack_restart",
+    "description": "Restart one service of a stack.",
+    "tier": "interrupting",
+    "asksFirst": true,
+    "inputSchema": {
+      "properties": {
+        "service": {
+          "type": "string"
+        },
+        "stack": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "service"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "repo_update",
+    "description": "Fast-forward a repo's main checkout from upstream. Stash to set aside uncommitted changes first.",
+    "tier": "interrupting",
+    "asksFirst": true,
+    "inputSchema": {
+      "properties": {
+        "repo": {
+          "type": "string"
+        },
+        "stash": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "repo"
+      ],
+      "type": "object"
+    }
+  }
+]
