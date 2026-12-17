@@ -28,7 +28,7 @@ var adminOnly = []string{
 	"ServerService.ReleaseNotes", "ServerService.Stop", "ServerService.Update", "ServerService.Updates",
 	"StatsService.PruneDocker",
 	"SettingsService.DeleteStack", "SettingsService.EditTags", "SettingsService.ExportData", "SettingsService.SaveStack", "SettingsService.SetActiveStack", "SettingsService.SetTags", "SettingsService.SetWorkspaceRoot",
-	"WorkspaceService.Checkpoint", "WorkspaceService.FetchAll", "WorkspaceService.FetchRepo", "WorkspaceService.PruneWorktrees", "WorkspaceService.RemoveWorktree", "WorkspaceService.RemoveWorktreeWithMode", "WorkspaceService.Update",
+	"WorkspaceService.Checkpoint", "WorkspaceService.Clone", "WorkspaceService.FetchAll", "WorkspaceService.FetchRepo", "WorkspaceService.PruneWorktrees", "WorkspaceService.RemoveWorktree", "WorkspaceService.RemoveWorktreeWithMode", "WorkspaceService.Update",
 }
 
 // demoManifest has one plugin method marked readOnly and one not.
