@@ -1,21 +1,22 @@
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Activity, Check, ChevronRight, CircleAlert, CircleMinus, Copy, List, Search, Square, Terminal, TextWrap } from "lucide-react";
-import { Clipboard } from "@wailsio/runtime";
+import { can, copyText } from "@/lib/host";
 import { toast } from "sonner";
 import { api, type JobInfo, type JobStatus } from "@/lib/api";
 import { JobsContext, useJobOutput } from "@/lib/inlineJob";
 import { useActions } from "@/lib/actions";
 import { useMediaQuery, widePanelQuery } from "@/lib/useMediaQuery";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
+import { Surface } from "@/components/ui/surface";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 const statusInfo = {
-  running: { label: "Running", icon: Activity },
-  failed: { label: "Failed", icon: CircleAlert },
-  succeeded: { label: "Succeeded", icon: Check },
-  cancelled: { label: "Cancelled", icon: CircleMinus },
-} satisfies Record<JobStatus, { label: string; icon: typeof Activity }>;
+  running: { label: "Running", icon: Activity, tone: "sun" },
+  failed: { label: "Failed", icon: CircleAlert, tone: "pink" },
+  succeeded: { label: "Succeeded", icon: Check, tone: "teal" },
+  cancelled: { label: "Cancelled", icon: CircleMinus, tone: "neutral" },
+} satisfies Record<JobStatus, { label: string; icon: typeof Activity; tone: StatusTone }>;
 
 type JobFilter = "all" | JobStatus;
 const filterInfo = { all: { label: "All jobs", icon: List }, ...statusInfo };
@@ -47,7 +48,7 @@ export default function JobsPanel({ selectedId, onSelect }: {
 
   return (
     <div className="jobs-workspace">
-      <section className="surface jobs-overview" aria-labelledby="jobs-heading">
+      <Surface render={<section />} className="jobs-overview" aria-labelledby="jobs-heading">
         <header className="jobs-heading">
           <span className="jobs-mark" aria-hidden="true"><Activity size={24} /></span>
           <h1 className="page-title" id="jobs-heading">Jobs</h1>
@@ -66,19 +67,19 @@ export default function JobsPanel({ selectedId, onSelect }: {
             })}
           </div>
         )}
-      </section>
+      </Surface>
 
       {jobs.length === 0 ? (
-        <section className="surface jobs-empty">
+        <Surface render={<section />} className="jobs-empty">
           <Terminal size={22} aria-hidden="true" />
           <div>
             <h2 className="font-bold">No jobs yet</h2>
             <p className="text-sm text-muted-foreground">Operations from Stack, Checks, Overlays and Repos will appear here.</p>
           </div>
-        </section>
+        </Surface>
       ) : (
         <div className="jobs-browser">
-          <section className="surface job-queue" aria-labelledby="job-queue-heading">
+          <Surface render={<section />} className="job-queue" aria-labelledby="job-queue-heading">
             <header className="job-queue-heading">
               <div className="flex flex-wrap items-baseline gap-x-2">
                 <h2 className="section-title" id="job-queue-heading">Activity</h2>
@@ -115,7 +116,7 @@ export default function JobsPanel({ selectedId, onSelect }: {
                 ])}
               </ul>
             )}
-          </section>
+          </Surface>
           {sideBySide && details}
         </div>
       )}
@@ -124,8 +125,8 @@ export default function JobsPanel({ selectedId, onSelect }: {
 }
 
 function JobStatusBadge({ status }: { status: JobStatus }) {
-  const { label, icon: Icon } = statusInfo[status];
-  return <Badge variant="outline" className="job-status-badge" data-status={status}><Icon aria-hidden="true" />{label}</Badge>;
+  const { label, icon: Icon, tone } = statusInfo[status];
+  return <StatusBadge tone={tone}><Icon aria-hidden="true" />{label}</StatusBadge>;
 }
 
 function JobTime({ value }: { value: string }) {
@@ -159,7 +160,7 @@ function JobDetails({ job }: { job: JobInfo }) {
   const running = job.status === "running";
   const [cancelling, setCancelling] = useState(false);
   return (
-    <section className="surface job-detail" aria-label="Selected job" data-status={job.status}>
+    <Surface render={<section />} className="job-detail" aria-label="Selected job" data-status={job.status}>
       <header className="job-detail-header">
         <div className="job-detail-heading">
           <h2 className="section-title">{job.title}</h2>
@@ -167,7 +168,7 @@ function JobDetails({ job }: { job: JobInfo }) {
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <JobTiming job={job} running={running} />
-          {running && (
+          {running && can("JobService.Cancel") && (
             <Button size="sm" variant="outline" disabled={cancelling} onClick={async () => {
               setCancelling(true);
               if (!await perform(api.cancelJob(job.id))) setCancelling(false);
@@ -179,7 +180,7 @@ function JobDetails({ job }: { job: JobInfo }) {
         {job.error && <p className="job-error"><CircleAlert size={16} aria-hidden="true" />{job.error}</p>}
       </header>
       <JobOutput jobId={job.id} running={running} />
-    </section>
+    </Surface>
   );
 }
 
@@ -198,7 +199,7 @@ function JobOutput({ jobId, running }: { jobId: string; running: boolean }) {
 
   const copy = async () => {
     try {
-      await Clipboard.SetText(text);
+      await copyText(text);
       toast.success("Job output copied");
     } catch {
       toast.error("Could not copy job output");

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Events } from "@wailsio/runtime";
+import { onEvent } from "@/lib/host";
 import { api, type JobInfo } from "./api";
 import { createJobNotifications } from "./jobToasts";
 
@@ -11,7 +11,7 @@ export function useJobList() {
 
   useEffect(() => {
     let active = true;
-    const off = Events.On("job:update", (ev) => {
+    const off = onEvent("job:update", (ev) => {
       const job = ev.data as JobInfo;
       setJobs((prev) => [job, ...prev.filter((j) => j.id !== job.id)]);
       if (job.status !== "running") setFinished((n) => n + 1);
