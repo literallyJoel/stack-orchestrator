@@ -163,7 +163,7 @@ func (s *PluginService) installUI(t testing.TB, id, version string, files map[st
 
 func pluginList(t testing.TB, s *PluginService) []PluginInfo {
 	t.Helper()
-	list, err := s.List()
+	list, err := s.List(t.Context())
 	Expect(err).NotTo(HaveOccurred())
 	return list
 }

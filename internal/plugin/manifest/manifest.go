@@ -225,6 +225,9 @@ type Placement struct {
 	Accent string `json:"accent"`
 	// Feature is the plugin's feature the placement belongs to, if any.
 	Feature string `json:"feature,omitempty"`
+	// Method is the method an overlay.source placement calls: the app offers
+	// the source only to roles that may call it.
+	Method string `json:"method,omitempty"`
 }
 
 // Load reads and checks dir/plugin.json.

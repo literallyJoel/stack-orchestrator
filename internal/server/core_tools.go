@@ -70,6 +70,12 @@ func (t *coreTools) handlers() map[string]toolHandler {
 		"overlays.examples":        t.overlayExamples,
 		"repos.status":             t.repoStatus,
 		"repos.branches":           withArgument("repo", workspace.RepoBranches),
+		"repos.overview":           t.repoOverview,
+		"repos.compare":            t.repoCompare,
+		"repos.checkMerge":         t.repoCheckMerge,
+		"repos.stashes":            t.repoStashes,
+		"repos.commitPushed":       t.repoCommitPushed,
+		"overlays.unpushed":        t.overlayUnpushed,
 		"overlays.list":            withoutArguments(overlays.List),
 		"overlays.preview":         withArgument("id", overlays.Preview),
 		"overlays.changes":         t.overlayChanges,
@@ -79,6 +85,8 @@ func (t *coreTools) handlers() map[string]toolHandler {
 		"jobs.output":              withArgument("id", t.d.Jobs.Output),
 		"jobs.wait":                t.jobWait,
 		"repos.fetch":              withArgument("repo", t.agentJob(workspace.FetchRepo)),
+		"repos.fetchAll":           t.repoFetchAll,
+		"repos.fetchPullRequest":   t.repoFetchPullRequest,
 		"repos.checkpoint":         withArgument("repo", t.agentJob(workspace.Checkpoint)),
 		"tags.set":                 t.tagsSet,
 		"repos.createBranch":       t.repoCreateBranch,
@@ -103,6 +111,12 @@ func (t *coreTools) handlers() map[string]toolHandler {
 		"stacks.build":             t.stackJob(stackBuild),
 		"stacks.restart":           t.stackRestart,
 		"repos.update":             t.repoUpdate,
+		"repos.updateAll":          t.repoUpdateAll,
+		"repos.push":               t.repoPush,
+		"overlays.sync":            t.overlaySync,
+		"repos.deleteBranches":     t.repoDeleteBranches,
+		"repos.dropStashes":        t.repoDropStashes,
+		"repos.pruneWorktrees":     t.repoPruneWorktrees,
 	}
 }
 
@@ -114,6 +128,16 @@ func argString(args map[string]any, key string) string {
 func argBool(args map[string]any, key string) bool {
 	b, _ := args[key].(bool)
 	return b
+}
+
+// argList reads a list argument into T. shape describes an item for the error.
+func argList[T any](args map[string]any, key, shape string) ([]T, error) {
+	var list []T
+	raw, _ := json.Marshal(args[key])
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return nil, fmt.Errorf("%s must be a list of %s: %w", key, shape, err)
+	}
+	return list, nil
 }
 
 func requireArg(args map[string]any, key string) (string, error) {

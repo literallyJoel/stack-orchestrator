@@ -312,8 +312,8 @@
           "anyOf": [
             {
               "enum": [
-                "repo.actions", "worktree.actions", "overlay.actions", "service.actions", "stack.actions",
-                "overlay.badges", "settings.category", "settings.section", "setup.step",
+                "repos.actions", "repo.actions", "worktree.actions", "overlay.actions", "service.actions", "stack.actions",
+                "repo.badges", "overlay.badges", "overlay.source", "settings.category", "settings.section", "setup.step",
                 "nav.item", "nav.header", "page", "background", "dashboard.card", "connection.targetForm"
               ]
             },
@@ -348,9 +348,14 @@
           ]
         },
         "accent": { "enum": ["sun", "teal", "pink", "purple", "orange"] },
-        "feature": { "$ref": "#/$defs/featureId" }
+        "feature": { "$ref": "#/$defs/featureId" },
+        "method": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*\\.[A-Z][A-Za-z0-9]*$" }
       },
       "allOf": [
+        {
+          "if": { "properties": { "slot": { "const": "overlay.source" } } },
+          "else": { "not": { "required": ["method"] } }
+        },
         {
           "if": { "properties": { "slot": { "enum": ["settings.category", "nav.item"] } } },
           "else": { "not": { "anyOf": [{ "required": ["icon"] }, { "required": ["accent"] }] } }

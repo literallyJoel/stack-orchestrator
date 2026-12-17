@@ -194,6 +194,16 @@ var _ = ginkgo.Describe("Plugin manifests", func() {
 					map[string]any{"id": "p", "slot": "page", "label": "P", "component": "P", "columns": 2},
 				}}
 			}, "/ui/placements/0"},
+			{"method on a slot that does not use one", func(d map[string]any) {
+				d["ui"] = map[string]any{"placements": []any{
+					map[string]any{"id": "p", "slot": "page", "label": "P", "component": "P", "method": "t3.Status"},
+				}}
+			}, "/ui/placements/0"},
+			{"overlay source needing a method the plugin lacks", func(d map[string]any) {
+				d["ui"] = map[string]any{"placements": []any{
+					map[string]any{"id": "s", "slot": "overlay.source", "label": "S", "component": "S", "method": "t3.Missing"},
+				}}
+			}, `needs method "t3.Missing", which the plugin does not list`},
 			{"gates without contributing core.gate", func(d map[string]any) {
 				d["gates"] = []any{map[string]any{"point": "stack.beforeUp"}}
 			}, "contributes"},
@@ -282,6 +292,9 @@ var _ = ginkgo.Describe("Plugin manifests", func() {
 			map[string]any{"id": "pg", "slot": "page", "label": "P", "component": "P"},
 			map[string]any{"id": "nav", "slot": "nav.item", "label": "N", "page": "pg", "when": "showNav"},
 			map[string]any{"id": "card", "slot": "dashboard.card", "label": "C", "component": "C", "columns": 2},
+			map[string]any{"id": "panel-action", "slot": "repos.actions", "label": "A", "component": "A", "display": "menu"},
+			map[string]any{"id": "repo-badge", "slot": "repo.badges", "label": "B", "component": "B"},
+			map[string]any{"id": "source", "slot": "overlay.source", "label": "From a branch set", "component": "S"},
 			map[string]any{"id": "own", "slot": "t3.panel", "label": "O", "component": "O"},
 			map[string]any{"id": "dep", "slot": "handoff.panel", "label": "H", "component": "H"},
 		}}

@@ -46,6 +46,8 @@ type Deps struct {
 	activity     *activity.Log
 	monitor      *Monitor
 	runningCache runningCache
+	// overviews holds the latest repos.overview.
+	overviews overviewCache
 }
 
 // note adds an item to the activity log, which some tests leave out.

@@ -83,7 +83,7 @@ var desktopAPI string
 
 // provides holds the versions of the contracts this core implements, from the
 // specs in docs/plugins.
-var provides = manifest.Contracts{Protocol: protocol.Version, CoreAPI: "0.1.0", UISDK: "0.1.0", DesktopAPI: strings.TrimSpace(desktopAPI)}
+var provides = manifest.Contracts{Protocol: protocol.Version, CoreAPI: "0.1.3", UISDK: "0.1.0", DesktopAPI: strings.TrimSpace(desktopAPI)}
 
 // provides returns the contracts this part's host offers: the server the core
 // API, and the desktop app the desktop API.
