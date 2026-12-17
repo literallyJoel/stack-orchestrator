@@ -15,7 +15,7 @@ export function StackDialog({ initial, trigger, onSaved }: Props) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button variant="outline" size="sm" />}>{trigger}</DialogTrigger>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] scroll-pb-20 overflow-y-auto pb-0 sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{initial ? "Edit stack" : "Add stack"}</DialogTitle>
         </DialogHeader>

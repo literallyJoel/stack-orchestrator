@@ -106,6 +106,8 @@ describe("StackForm", () => {
 
     expect((await screen.findByRole("alert")).textContent).toContain("services must be a mapping");
     expect(onSaved).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText("Name"), " edited");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("offers the profiles the chosen files define and saves the ticked ones", async () => {
@@ -231,5 +233,86 @@ describe("StackForm", () => {
     await act(async () => saving.resolve());
     expect(onSaved).toHaveBeenCalledOnce();
     expect(screen.getByDisplayValue("Dev revised")).toBeTruthy();
+  });
+
+  describe("endpoints", () => {
+    const stack = {
+      id: "dev", name: "Dev", composeFiles: ["/w/compose.yml"], projectName: "w", profiles: [], serviceRepos: {},
+      endpoints: [{ url: "https://dev.example.com/health", name: "Health", expectedStatus: 204 }],
+    };
+
+    it("shows the stack's endpoints and sends none when they are not edited, so the server keeps them", async () => {
+      vi.mocked(api.saveStack).mockResolvedValue(undefined);
+      render(<StackForm initial={stack} onSaved={vi.fn()} />);
+      expect((screen.getByLabelText("URL of endpoint 1") as HTMLInputElement).value).toBe("https://dev.example.com/health");
+      expect((screen.getByLabelText("Name of endpoint 1") as HTMLInputElement).value).toBe("Health");
+      expect((screen.getByLabelText("Expected status of endpoint 1") as HTMLInputElement).value).toBe("204");
+      await userEvent.click(screen.getByRole("button", { name: "Save stack" }));
+      await waitFor(() => expect(api.saveStack).toHaveBeenCalled());
+      expect(vi.mocked(api.saveStack).mock.calls[0][0]).not.toHaveProperty("endpoints");
+      expect(vi.mocked(api.saveStack).mock.calls[0][0]).not.toHaveProperty("endpointsOnly");
+    });
+
+    it("adds, edits and saves endpoints, leaving out blank rows", async () => {
+      const user = userEvent.setup();
+      vi.mocked(api.saveStack).mockResolvedValue(undefined);
+      render(<StackForm initial={{ ...stack, endpoints: undefined }} onSaved={vi.fn()} />);
+      await user.click(screen.getByRole("button", { name: "Add endpoint" }));
+      await user.type(screen.getByLabelText("URL of endpoint 1"), " http://localhost:3000/ ");
+      await user.type(screen.getByLabelText("Name of endpoint 1"), "App");
+      await user.type(screen.getByLabelText("Expected status of endpoint 1"), "200");
+      await user.click(screen.getByRole("button", { name: "Add endpoint" }));
+      await user.click(screen.getByRole("checkbox", { name: "Check only these endpoints" }));
+      await user.click(screen.getByRole("button", { name: "Save stack" }));
+      await waitFor(() =>
+        expect(api.saveStack).toHaveBeenCalledWith(expect.objectContaining({
+          endpoints: [{ url: "http://localhost:3000/", name: "App", expectedStatus: 200 }],
+          endpointsOnly: true,
+        })),
+      );
+    });
+
+    it("sends an empty list when the last endpoint is removed, which clears them", async () => {
+      const user = userEvent.setup();
+      vi.mocked(api.saveStack).mockResolvedValue(undefined);
+      render(<StackForm initial={stack} onSaved={vi.fn()} />);
+      await user.click(screen.getByRole("button", { name: "Remove endpoint 1" }));
+      await user.click(screen.getByRole("button", { name: "Save stack" }));
+      await waitFor(() => expect(api.saveStack).toHaveBeenCalledWith(expect.objectContaining({ endpoints: [], endpointsOnly: false })));
+    });
+
+    it("explains a URL or status the server would refuse and keeps Save off until it is fixed", async () => {
+      const user = userEvent.setup();
+      render(<StackForm initial={stack} onSaved={vi.fn()} />);
+      const save = screen.getByRole("button", { name: "Save stack" }) as HTMLButtonElement;
+      const url = screen.getByLabelText("URL of endpoint 1");
+      const status = screen.getByLabelText("Expected status of endpoint 1");
+      for (const address of ["ftp://example.com", "http:example.com", "https:///example.com"]) {
+        await user.clear(url);
+        await user.type(url, address);
+        const alert = screen.getByRole("alert");
+        expect(alert.textContent).toContain("starts with http:// or https://");
+        expect(url.getAttribute("aria-invalid")).toBe("true");
+        expect(url.getAttribute("aria-describedby")).toBe(alert.id);
+        expect(status.hasAttribute("aria-invalid")).toBe(false);
+        expect(save.disabled).toBe(true);
+      }
+      await user.clear(url);
+      await user.type(url, "https://user:pass@example.com");
+      expect(screen.getByRole("alert").textContent).toContain("user name or password");
+      await user.clear(url);
+      await user.type(url, "https://example.com/");
+      expect(screen.queryByRole("alert")).toBeNull();
+      await user.clear(status);
+      await user.type(status, "99");
+      expect(screen.getByRole("alert").textContent).toContain("100 to 599");
+      expect(url.hasAttribute("aria-invalid")).toBe(false);
+      expect(status.getAttribute("aria-invalid")).toBe("true");
+      expect(status.getAttribute("aria-describedby")).toBe(screen.getByRole("alert").id);
+      expect(save.disabled).toBe(true);
+      await user.clear(status);
+      expect(status.hasAttribute("aria-describedby")).toBe(false);
+      expect(save.disabled).toBe(false);
+    });
   });
 });
