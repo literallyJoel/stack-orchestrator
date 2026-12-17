@@ -46,23 +46,23 @@ var _ = ginkgo.Describe("Service mapping", func() {
 		repos := []workspace.Repo{
 			{Name: "docker-development-environment", Path: filepath.Join(root, "docker-development-environment")},
 			{Name: "go-application-standards", Path: filepath.Join(root, "go-application-standards")},
-			{Name: "secure", Path: filepath.Join(root, "secure")},
+			{Name: "accounts", Path: filepath.Join(root, "accounts")},
 		}
 		dde := filepath.Join(root, "docker-development-environment")
 		admin := compose.Service{
 			Name:       "admin-backend",
-			Context:    filepath.Join(dde, "secure-admin"),
-			WorkingDir: "/opt/secure/admin",
+			Context:    filepath.Join(dde, "accounts-admin"),
+			WorkingDir: "/opt/accounts/admin",
 			Mounts: []compose.Mount{
 				{Source: filepath.Join(root, "go-application-standards"), Target: "/opt/go-application-standards"},
-				{Source: filepath.Join(root, "secure", "admin"), Target: "/opt/secure/admin"},
-				{Source: filepath.Join(root, "secure"), Target: "/opt/secure"},
-				{Source: filepath.Join(dde, "secure-admin"), Target: "/opt/dev-config"},
+				{Source: filepath.Join(root, "accounts", "admin"), Target: "/opt/accounts/admin"},
+				{Source: filepath.Join(root, "accounts"), Target: "/opt/accounts"},
+				{Source: filepath.Join(dde, "accounts-admin"), Target: "/opt/dev-config"},
 			},
 		}
-		Expect(Candidate(admin, repos)).To(Equal([]string{"secure"}))
+		Expect(Candidate(admin, repos)).To(Equal([]string{"accounts"}))
 
-		built := compose.Service{Name: "tool", Context: filepath.Join(dde, "tool"), WorkingDir: "/srv", Mounts: []compose.Mount{{Source: filepath.Join(root, "secure"), Target: "/opt/secure"}}}
+		built := compose.Service{Name: "tool", Context: filepath.Join(dde, "tool"), WorkingDir: "/srv", Mounts: []compose.Mount{{Source: filepath.Join(root, "accounts"), Target: "/opt/accounts"}}}
 		Expect(Candidate(built, repos)).To(Equal([]string{"docker-development-environment"}))
 
 		image := compose.Service{Name: "cache", Image: "redis:7"}
