@@ -105,8 +105,8 @@ export function groupedTagRows<T extends { name: string; tags: string[] }>(
 }
 
 export function selectTagRow<T extends { name: string }>(rows: TagRow<T>[], name?: string | null, path?: string | null) {
-  const entries = rows.filter((row) => row.kind === "item");
+  const entries = rows.filter((row) => row.kind === "item").filter((row) => !row.hidden);
   return entries.find((row) => row.path === path && row.item.name === name)
-    ?? entries.find((row) => !row.hidden && row.item.name === name)
-    ?? entries.find((row) => !row.hidden);
+    ?? entries.find((row) => row.item.name === name)
+    ?? entries[0];
 }

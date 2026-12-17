@@ -4,7 +4,12 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { api, type RepoStatus } from "@/lib/api";
 import { ActionsContext, useActions } from "@/lib/actions";
+import { ServerContext } from "@/lib/serverConnection";
 import ReposPanel from "./ReposPanel";
+import { asAdmin } from "@/test/permissions";
+import { can } from "@/lib/host";
+
+asAdmin();
 
 vi.mock("@/lib/api", () => ({
   api: { inventory: vi.fn(), updateRepo: vi.fn(), fetchAllRepos: vi.fn() },
@@ -31,6 +36,15 @@ describe("ReposPanel", () => {
     vi.mocked(api.inventory).mockResolvedValue([]);
   });
   afterEach(() => vi.unstubAllGlobals());
+
+  it("lets operators inspect repositories without fetching or changing them", async () => {
+    vi.mocked(can).mockImplementation((method) => method === "WorkspaceService.Inventory" || method.startsWith("StackService."));
+    vi.mocked(api.inventory).mockResolvedValue([{ ...repo("restricted", 2), changed: 1 }]);
+    render(<ReposPanel workspaceRoot="/operator" />);
+    expect((await screen.findAllByText("restricted")).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: /Fetch all|Checkpoint restricted|Update restricted/ })).toBeNull();
+    expect(api.fetchAllRepos).not.toHaveBeenCalled();
+  });
 
   it("offers Update only for repos behind upstream, and shows progress in place", async () => {
     const user = userEvent.setup();
@@ -102,5 +116,10 @@ describe("ReposPanel", () => {
     const third = render(<ReposPanel workspaceRoot="/another" />);
     await waitFor(() => expect(api.fetchAllRepos).toHaveBeenCalledTimes(2));
     third.unmount();
+    const ci = { target: { id: "ci", transport: "ssh", settings: { host: "ci" } }, label: "ci", local: false, status: "connected" };
+    render(<ServerContext.Provider value={ci}>
+      <ReposPanel workspaceRoot="/first" />
+    </ServerContext.Provider>);
+    await waitFor(() => expect(api.fetchAllRepos).toHaveBeenCalledTimes(3));
   });
 });
