@@ -1,6 +1,6 @@
 // version 0.1.0
 export { openDialog } from "@/plugins/dialogs";
-export { navigate } from "@/plugins/navigation";
+export { navigate, useCanNavigate } from "@/plugins/navigation";
 export { DashboardCards } from "@/plugins/DashboardCards";
 export { PluginSlot } from "@/plugins/Slot";
 export { ConfirmButton, InlineStatus, Select } from "@/plugins/parts";
@@ -143,6 +143,178 @@ export type StatsSnapshot = {
 };
 /** The active stack's latest stats, or undefined until the first arrives. Samples stream in while the component is mounted. */
 export declare function useStats(): StatsSnapshot | undefined;
+/** The host's and a stack's samples over a window, as columns: `times[i]` goes with the i-th value of every list. */
+export type StatsHistory = {
+    stackId: string;
+    intervalSeconds: number;
+    times: number[];
+    host: {
+        cpuPercent: (number | null)[];
+        memoryUsedBytes: (number | null)[];
+        diskUsedBytes: (number | null)[];
+    };
+    hostMemoryTotalBytes: number;
+    hostDiskTotalBytes: number;
+    containers: {
+        service: string;
+        container: string;
+        cpuPercent: (number | null)[];
+        memoryBytes: (number | null)[];
+        networkInBytes: (number | null)[];
+        networkOutBytes: (number | null)[];
+        restarts: (number | null)[];
+    }[];
+};
+/**
+ * The server's own history of the host and the stack's containers over the last
+ * windowSeconds (up to a day), which it samples every 10 seconds whether or not
+ * anything watches, so a graph has data when it opens. Refreshed every 15
+ * seconds. stackId defaults to the active stack.
+ */
+export declare function useStatsHistory(windowSeconds?: number, stackId?: string): StatsHistory | undefined;
+/** How a container is doing: its state, health check, uptime, last exit and restarts. */
+export type ContainerHealth = {
+    service: string;
+    container: string;
+    state: "running" | "exited" | "restarting" | "paused" | "created" | "dead" | "removing" | string;
+    health: "healthy" | "unhealthy" | "starting" | "none";
+    startedAt?: string;
+    finishedAt?: string;
+    exitCode: number;
+    oomKilled: boolean;
+    restarts: number;
+    lastRestartAt?: string;
+};
+/** Each container of a stack, as of the server's last sample (at most 10 seconds old). Refreshed every 10 seconds. */
+export declare function useHealth(stackId?: string): ContainerHealth[] | undefined;
+/** Something that needs a person's attention. */
+export type AttentionItem = {
+    id: string;
+    severity: "critical" | "warning" | "info";
+    kind: string;
+    message: string;
+    target: {
+        kind: "service" | "stack" | "job" | "endpoint" | "host" | "docker";
+        id?: string;
+    };
+};
+/** What needs attention now, most severe first; [] when all is well. Refreshed every 10 seconds. */
+export declare function useAttention(): AttentionItem[] | undefined;
+/** One thing that happened, for the timeline. */
+export type ActivityItem = {
+    id: number;
+    time: string;
+    kind: string;
+    severity: "info" | "success" | "warning" | "error";
+    message: string;
+    stack?: string;
+    service?: string;
+    overlay?: string;
+    job?: string;
+    status?: "succeeded" | "failed" | "cancelled";
+    count?: number;
+    since?: string;
+};
+/**
+ * The newest `limit` items of the server's activity log, newest first, kept up to date by the `activity.item`
+ * event. An item the server changes (a container's restart count) is sent again with its ID: it replaces the old one.
+ */
+export declare function useActivity(limit?: number): ActivityItem[] | undefined;
+/** A stack of the workspace and how it is running. */
+export type StackOverview = {
+    id: string;
+    name: string;
+    active: boolean;
+    containers: number;
+    running: number;
+    total: number;
+    unhealthy: number;
+};
+/** Every stack of the workspace. Refreshed every 10 seconds. */
+export declare function useStacksOverview(): StackOverview[] | undefined;
+/** An HTTP endpoint of the active stack and how it has been doing. */
+export type EndpointStatus = {
+    id: string;
+    name: string;
+    service: string;
+    source: "port" | "traefik" | "config";
+    url: string;
+    expectedStatus?: number;
+    checked: boolean;
+    up: boolean;
+    statusCode: number;
+    latencyMs: number;
+    error?: string;
+    checkedAt?: string;
+    since?: string;
+    consecutiveFailures: number;
+    uptimePercent: number | null;
+    checks: number;
+    certExpiresAt?: string;
+    recent: {
+        time: number;
+        up: boolean;
+        latencyMs: number;
+    }[];
+};
+export type EndpointsReport = {
+    stackId: string;
+    probing: boolean;
+    endpoints: EndpointStatus[];
+};
+/** The active stack's endpoints, probed from the server every 30 seconds while it runs. Refreshed every 15 seconds. */
+export declare function useEndpoints(stackId?: string): EndpointsReport | undefined;
+export type DiskKind = {
+    count: number;
+    active: number;
+    sizeBytes: number;
+    reclaimableBytes: number;
+};
+/** What Docker uses on disk, as docker system df reports it. */
+export type DiskUsage = {
+    time: string;
+    images: DiskKind;
+    containers: DiskKind;
+    volumes: DiskKind;
+    buildCache: DiskKind;
+    totalBytes: number;
+    reclaimableBytes: number;
+};
+/** Docker's disk use, measured every 10 minutes: undefined while loading, null until the server has measured it. */
+export declare function useDiskUsage(): DiskUsage | null | undefined;
+/** What a service's code is running from. */
+export type RunningRepo = {
+    repo: string;
+    overlay: string;
+    branch: string;
+    commit: string;
+    subject: string;
+    ahead: number;
+    behind: number;
+    changed: number;
+    error?: string;
+};
+export type RunningInfo = {
+    stackId: string;
+    time: string;
+    run: {
+        kind: "main" | "overlay" | "temporary";
+        overlay: string;
+        returnTo: string;
+    };
+    services: {
+        service: string;
+        image: string;
+        repos: RunningRepo[];
+    }[];
+};
+/**
+ * What the stack runs from: the run, and each service's repos with branch and
+ * commit. The deployed revision is the deploy plugin's: read it with
+ * call("deploy.Status", stackId) and compare its current.commits with `commit`.
+ * Refreshed every 30 seconds.
+ */
+export declare function useRunning(stackId?: string): RunningInfo | undefined;
 export declare function toast(message: string, options?: {
     tone?: "info" | "success" | "error";
 }): void;
