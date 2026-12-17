@@ -10,15 +10,9 @@ import (
 type RepoStatus struct {
 	Name string `json:"name"`
 	Path string `json:"path"`
-	// Branch is the branch checked out, or "" when HEAD is detached.
-	Branch string `json:"branch"`
-	Ahead  int    `json:"ahead"`
-	Behind int    `json:"behind"`
-	// Conflicted counts unmerged paths, which a merge or rebase left for the user.
-	Conflicted int              `json:"conflicted"`
-	Changed    int              `json:"changed"`
-	Preview    *CheckoutPreview `json:"preview,omitempty"`
-	Worktrees  []Worktree       `json:"worktrees"`
+	CheckoutState
+	Preview   *CheckoutPreview `json:"preview,omitempty"`
+	Worktrees []Worktree       `json:"worktrees"`
 	// HasRemote is true when the repo has an origin to fetch from.
 	HasRemote bool `json:"hasRemote"`
 	// FetchedAt is when origin was last fetched, in Unix seconds, or 0 when it
@@ -40,11 +34,38 @@ func Inspect(ctx context.Context, repo Repo) RepoStatus {
 // when the caller also needs the origin and the last fetch time.
 func InspectCheckout(ctx context.Context, repo Repo) RepoStatus {
 	st := RepoStatus{Name: repo.Name, Path: repo.Path, Worktrees: []Worktree{}}
-	out, err := Git(ctx, repo.Path, "status", "--porcelain=v2", "--branch")
+	state, err := readCheckoutState(ctx, repo.Path)
 	if err != nil {
 		st.Error = err.Error()
 		return st
 	}
+	st.CheckoutState = state
+	return st
+}
+
+// CheckoutState is what `git status` says about one checkout.
+type CheckoutState struct {
+	// Branch is the branch checked out, or "" when HEAD is detached.
+	Branch string `json:"branch"`
+	// Upstream is the tracking branch, or "" if none is configured.
+	Upstream string `json:"upstream"`
+	Ahead    int    `json:"ahead"`
+	Behind   int    `json:"behind"`
+	// Conflicted counts unmerged paths, which a merge or rebase left for the user.
+	Conflicted int `json:"conflicted"`
+	Changed    int `json:"changed"`
+	// UpstreamGone is true when the branch tracks an upstream that was deleted
+	// on origin, which usually happens when its pull request is merged.
+	UpstreamGone bool `json:"upstreamGone"`
+}
+
+func readCheckoutState(ctx context.Context, path string) (CheckoutState, error) {
+	out, err := Git(ctx, path, "status", "--porcelain=v2", "--branch")
+	if err != nil {
+		return CheckoutState{}, err
+	}
+	var st CheckoutState
+	var counted bool
 	for line := range strings.Lines(out) {
 		line = strings.TrimSuffix(line, "\n")
 		switch {
@@ -52,7 +73,11 @@ func InspectCheckout(ctx context.Context, repo Repo) RepoStatus {
 			if head := strings.TrimPrefix(line, "# branch.head "); head != "(detached)" {
 				st.Branch = head
 			}
+		case strings.HasPrefix(line, "# branch.upstream "):
+			st.Upstream = strings.TrimPrefix(line, "# branch.upstream ")
 		case strings.HasPrefix(line, "# branch.ab "):
+			// Git leaves the counts out when the upstream no longer exists.
+			counted = true
 			parts := strings.Fields(strings.TrimPrefix(line, "# branch.ab "))
 			if len(parts) == 2 {
 				st.Ahead, _ = strconv.Atoi(strings.TrimPrefix(parts[0], "+"))
@@ -66,7 +91,8 @@ func InspectCheckout(ctx context.Context, repo Repo) RepoStatus {
 			st.Changed++
 		}
 	}
-	return st
+	st.UpstreamGone = st.Upstream != "" && !counted
+	return st, nil
 }
 
 // InspectAll inspects repos concurrently and returns results in input order.

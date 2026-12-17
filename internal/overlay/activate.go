@@ -102,8 +102,10 @@ func Activate(root string, stack config.Stack, o config.Overlay, previous *confi
 
 // Deactivate removes an overlay's override and recreates the services it used
 // from the base configuration. Containers that only the overlay defined are
-// removed. The worktrees are kept.
-func Deactivate(root string, stack config.Stack, o config.Overlay) jobs.Func {
+// removed. The worktrees are kept. It runs the gates at overlay.beforeActivate
+// before it recreates the services, as activating the overlay that replaces
+// this one would.
+func Deactivate(root string, stack config.Stack, o config.Overlay, gate gates.Func) jobs.Func {
 	return func(ctx context.Context, log func(string)) error {
 		if err := o.ValidatePaths(); err != nil {
 			return err
@@ -122,6 +124,9 @@ func Deactivate(root string, stack config.Stack, o config.Overlay) jobs.Func {
 		}
 		defined := keySet(defs)
 		services := keepDefined(RecordedServices(root, stack, o), defined)
+		if err := gate(ctx, stack, gates.OverlayBeforeActivate, services, log); err != nil {
+			return err
+		}
 		if len(services) > 0 {
 			project, err = compose.WithSecrets(ctx, project)
 			if err != nil {

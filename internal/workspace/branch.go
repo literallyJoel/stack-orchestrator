@@ -9,23 +9,6 @@ import (
 	"strings"
 )
 
-// CreateBranch makes a new branch in repoPath at base. It does not check the
-// branch out, so the user's checkout is untouched.
-func CreateBranch(ctx context.Context, repoPath, name, base string) error {
-	name = strings.TrimSpace(name)
-	base = strings.TrimSpace(base)
-	if err := ValidBranchName(ctx, name); err != nil {
-		return err
-	}
-	if base == "" {
-		base = "HEAD"
-	}
-	if _, err := Git(ctx, repoPath, "branch", name, base); err != nil {
-		return fmt.Errorf("could not create %s from %s: %w", name, base, err)
-	}
-	return nil
-}
-
 // ValidBranchName checks a branch name with git's own rules.
 func ValidBranchName(ctx context.Context, name string) error {
 	if name == "" {
@@ -43,30 +26,47 @@ type Branch struct {
 	Snapshot bool `json:"snapshot,omitempty"`
 	// Remote is true when the branch exists only on origin.
 	Remote bool `json:"remote"`
+	// Tip pins cleanup decisions to the local commit, even if origin has moved.
+	Tip string `json:"tip,omitempty"`
 	// Updated is the time of the branch's latest commit, in Unix seconds.
 	Updated int64 `json:"updated"`
 	// CheckedOutIn lists the worktrees the branch is checked out in. A missing
 	// one still holds the branch until it is pruned.
 	CheckedOutIn []Worktree `json:"checkedOutIn"`
+	// Upstream is the ref a local branch tracks, such as refs/remotes/origin/x,
+	// or "" when it tracks none. Ahead and Behind count against it.
+	Upstream     string `json:"upstream,omitempty"`
+	Ahead        int    `json:"ahead,omitempty"`
+	Behind       int    `json:"behind,omitempty"`
+	UpstreamGone bool   `json:"upstreamGone,omitempty"`
+	// Merged is true when a local branch other than the default one has no
+	// commit that is not on the default branch (BaseRef). A new branch with no
+	// commits of its own counts as merged.
+	Merged bool `json:"merged,omitempty"`
 }
 
 // Branches returns a repo's branches, most recently updated first. A branch that
 // exists both locally and on origin is listed once, as local.
 func Branches(ctx context.Context, repoPath string) ([]Branch, error) {
 	out, err := Git(ctx, repoPath, "for-each-ref",
-		"--format=%(refname)%09%(committerdate:unix)",
+		"--format=%(refname)%09%(committerdate:unix)%09%(upstream)%09%(upstream:track)%09%(objectname)",
 		"refs/heads", "refs/remotes/origin")
+	if err != nil {
+		return nil, err
+	}
+	merged, err := mergedBranches(ctx, repoPath)
 	if err != nil {
 		return nil, err
 	}
 	byName := map[string]*Branch{}
 	sc := bufio.NewScanner(strings.NewReader(out))
 	for sc.Scan() {
-		ref, updatedText, ok := strings.Cut(sc.Text(), "\t")
-		if !ok {
+		fields := strings.Split(sc.Text(), "\t")
+		if len(fields) != 5 {
 			continue
 		}
-		updated, _ := strconv.ParseInt(updatedText, 10, 64)
+		ref := fields[0]
+		updated, _ := strconv.ParseInt(fields[1], 10, 64)
 		name, isLocal := strings.CutPrefix(ref, "refs/heads/")
 		if !isLocal {
 			name, _ = strings.CutPrefix(ref, "refs/remotes/origin/")
@@ -81,6 +81,9 @@ func Branches(ctx context.Context, repoPath string) ([]Branch, error) {
 		}
 		if isLocal {
 			b.Remote = false
+			b.Tip = fields[4]
+			b.Upstream, b.Merged = fields[2], merged[name]
+			b.Ahead, b.Behind, b.UpstreamGone = parseTrack(fields[3])
 		}
 		b.Updated = max(b.Updated, updated)
 	}
@@ -108,6 +111,41 @@ func Branches(ctx context.Context, repoPath string) ([]Branch, error) {
 	return result, nil
 }
 
+// parseTrack reads for-each-ref's %(upstream:track), such as "[ahead 1,
+// behind 2]" or "[gone]".
+func parseTrack(track string) (ahead, behind int, gone bool) {
+	if track == "[gone]" {
+		return 0, 0, true
+	}
+	for part := range strings.SplitSeq(strings.Trim(track, "[]"), ", ") {
+		if n, ok := strings.CutPrefix(part, "ahead "); ok {
+			ahead, _ = strconv.Atoi(n)
+		} else if n, ok := strings.CutPrefix(part, "behind "); ok {
+			behind, _ = strconv.Atoi(n)
+		}
+	}
+	return ahead, behind, false
+}
+
+// mergedBranches returns the local branches, other than the default one,
+// whose every commit is on the default branch.
+func mergedBranches(ctx context.Context, repoPath string) (map[string]bool, error) {
+	base := BaseRef(ctx, repoPath)
+	if base == "" {
+		return nil, nil
+	}
+	out, err := Git(ctx, repoPath, "for-each-ref", "--format=%(refname:lstrip=2)", "--merged="+base, "refs/heads")
+	if err != nil {
+		return nil, err
+	}
+	merged := map[string]bool{}
+	for name := range strings.Lines(out) {
+		merged[strings.TrimSpace(name)] = true
+	}
+	delete(merged, DefaultBranch(ctx, repoPath))
+	return merged, nil
+}
+
 func originDefaultBranch(ctx context.Context, repoPath string) string {
 	ref, _ := Git(ctx, repoPath, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")
 	return strings.TrimPrefix(strings.TrimSpace(ref), "refs/remotes/origin/")
@@ -125,6 +163,28 @@ func DefaultBranch(ctx context.Context, repoPath string) string {
 		}
 	}
 	return ""
+}
+
+// BaseRef returns the ref of the repo's default branch that work is compared
+// with and brought up to date from: origin's, which a merged pull request
+// reaches first, or the local branch when origin has none. It is "" when the
+// repo has no default branch.
+func BaseRef(ctx context.Context, repoPath string) string {
+	name := DefaultBranch(ctx, repoPath)
+	if name == "" {
+		return ""
+	}
+	for _, ref := range []string{"refs/remotes/origin/" + name, "refs/heads/" + name} {
+		if refExists(ctx, repoPath, ref) {
+			return ref
+		}
+	}
+	return ""
+}
+
+func refExists(ctx context.Context, repoPath, ref string) bool {
+	_, err := Git(ctx, repoPath, "show-ref", "--verify", "--quiet", ref)
+	return err == nil
 }
 
 func isSnapshotBranch(branch, defaultBranch string) bool {
@@ -145,8 +205,7 @@ func SnapshotRef(ctx context.Context, repoPath, branch string) string {
 
 func branchRef(ctx context.Context, repoPath, branch string) string {
 	for _, prefix := range []string{"refs/heads/", "refs/remotes/origin/"} {
-		ref := prefix + branch
-		if _, err := Git(ctx, repoPath, "show-ref", "--verify", "--quiet", ref); err == nil {
+		if ref := prefix + branch; refExists(ctx, repoPath, ref) {
 			return ref
 		}
 	}
@@ -222,11 +281,6 @@ func BranchLanding(ctx context.Context, repoPath, branch string) Landing {
 	if defaultBranch == "" || upstream == "refs/remotes/origin/"+defaultBranch || upstream == "refs/heads/"+defaultBranch {
 		return Landing{}
 	}
-	// A merged pull request reaches origin before the local default branch.
-	target := "refs/remotes/origin/" + defaultBranch
-	if _, err := Git(ctx, repoPath, "show-ref", "--verify", "--quiet", target); err != nil {
-		target = "refs/heads/" + defaultBranch
-	}
-	_, err = Git(ctx, repoPath, "merge-base", "--is-ancestor", "refs/heads/"+branch, target)
+	_, err = Git(ctx, repoPath, "merge-base", "--is-ancestor", "refs/heads/"+branch, BaseRef(ctx, repoPath))
 	return Landing{Merged: err == nil}
 }

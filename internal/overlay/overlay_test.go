@@ -326,7 +326,14 @@ esac
 		Expect(os.Remove(marker)).To(Succeed())
 		runJob(t, Activate(root, stack, o, active(), noGates))
 		Expect(runningOverride()).NotTo(Equal(first), "expected a fresh override after successful activation")
-		runJob(t, Deactivate(root, stack, *active()))
+		// A gate refusing before deactivation leaves the overlay running.
+		if err := Deactivate(root, stack, *active(), refuse)(ctx, func(string) {}); err == nil || err.Error() != "overlay.beforeActivate refused" {
+			ginkgo.Fail(fmt.Sprintf("deactivation with a refusing gate: %v", err))
+		}
+		Expect(active()).NotTo(BeNil(), "a refused deactivation stopped the overlay")
+		points = nil
+		runJob(t, Deactivate(root, stack, *active(), record))
+		Expect(slices.Equal(points, []string{gates.OverlayBeforeActivate})).To(BeTrue())
 		Expect(active()).To(BeNil())
 	})
 })
