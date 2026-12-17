@@ -15,6 +15,9 @@ type manifest string
 var (
 	//go:embed hello/plugin.json
 	Hello manifest
+
+	//go:embed web/plugin.json
+	Web manifest
 )
 
 // New uses the identity compiled into the executable so the host can
