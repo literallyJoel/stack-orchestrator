@@ -16,6 +16,9 @@ var (
 	//go:embed agents/plugin.json
 	Agents manifest
 
+	//go:embed deploy/plugin.json
+	Deploy manifest
+
 	//go:embed handoff/plugin.json
 	Handoff manifest
 
