@@ -1,0 +1,10 @@
+{
+  "name": "@stack-orchestrator/plugin-ui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./format.js": "./format.js",
+    "./useCall.js": "./useCall.js"
+  }
+}
