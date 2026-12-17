@@ -6,7 +6,7 @@ import { useJobList } from "./useJobList";
 import { useInlineJob, useJobOutput } from "./inlineJob";
 import { emit, deferred } from "@/test/events";
 
-vi.mock("@wailsio/runtime", () => import("@/test/events"));
+vi.mock("@/lib/host", () => import("@/test/events"));
 vi.mock("./api", () => ({ api: { jobs: vi.fn(), jobOutput: vi.fn() } }));
 
 const job = (id: string, status: JobInfo["status"]): JobInfo => ({ id, status, title: id, startedAt: "", endedAt: "" });

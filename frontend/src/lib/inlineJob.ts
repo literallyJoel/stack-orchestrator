@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Events } from "@wailsio/runtime";
+import { onEvent } from "@/lib/host";
 import { api, type JobInfo } from "@/lib/api";
 import { errorMessage } from "@/lib/format";
 
@@ -76,7 +76,7 @@ export function useJobOutput(jobId: string | null | undefined, running: boolean)
         console.error(error);
       }
     };
-    const off = Events.On("job:output", (ev) => ev.data.id === jobId && void load());
+    const off = onEvent("job:output", (ev) => ev.data.id === jobId && void load());
     void load();
     return () => {
       active = false;
