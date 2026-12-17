@@ -5,10 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/desktopapi"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/host"
@@ -38,6 +44,24 @@ func waitForHello(t testing.TB, plugins *clientPlugins) {
 	waitFor("hello to run", func() bool {
 		return plugins.host.States()["hello"].State == host.Running
 	})
+}
+
+// mcpRequest and mcpReply are what the connected server's mcp.Relay takes and
+// returns, as the relay sends them.
+type mcpRequest struct{ Body, Session string }
+
+type mcpReply struct {
+	Status        int
+	Body, Session string
+}
+
+// fakeMcp is the connected server's mcp plugin, which answers the relay with
+// what it was sent.
+type fakeMcp struct{ got chan mcpRequest }
+
+func (m fakeMcp) Relay(req mcpRequest) mcpReply {
+	m.got <- req
+	return mcpReply{Status: http.StatusOK, Body: "from the server: " + req.Body, Session: "server-session"}
 }
 
 // noServer is an app that is not connected to a server.
@@ -82,6 +106,89 @@ var _ = ginkgo.Describe("Desktop plugin host", func() {
 		if _, desktop, _ := plugins.call("hello.Greet", []any{"Ada"}); desktop {
 			ginkgo.Fail("hello.Greet was called on this computer")
 		}
+	})
+
+	ginkgo.It("relays local agent calls through the MCP desktop part", func(specCtx ginkgo.SpecContext) {
+		t := ginkgo.GinkgoTB()
+		appDir := shortTempDir(t)
+		server := fakeMcp{got: make(chan mcpRequest, 1)}
+		plugins := newClientPlugins(appDir, func(string, any) {}, desktopapi.NewPrompts(nil),
+			desktopActions{server: connectToService(t, "mcp", server)})
+		plugintest.InstallBuilt(t, plugins.store, "mcp", "../../plugins/mcp")
+		ginkgo.DeferCleanup(plugins.host.Stop)
+
+		// The part runs with no agent configs and no keychain of the user's, and
+		// starts the relay at launch from the port it saved.
+		plugintest.PrivateKeychain(t)
+		t.Setenv("HOME", t.TempDir())
+		for _, dir := range []string{"CLAUDE_CONFIG_DIR", "CODEX_HOME", "XDG_CONFIG_HOME"} {
+			t.Setenv(dir, "")
+		}
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		Expect(err).NotTo(HaveOccurred())
+		port := l.Addr().(*net.TCPAddr).Port
+		Expect(l.Close()).To(Succeed())
+		data := filepath.Join(clientDir(appDir), "plugin-data", "mcp")
+		Expect(os.MkdirAll(data, 0o700)).To(Succeed())
+		saved := []byte(`{"port": ` + strconv.Itoa(port) + `, "manual": true}`)
+		Expect(os.WriteFile(filepath.Join(data, "relay.json"), saved, 0o600)).To(Succeed())
+		plugins.start(func() {})
+		waitFor("the relay to wait for the server", func() bool {
+			return strings.Contains(plugins.host.States()["mcp"].Message, "agents")
+		})
+		session := &serverSession{}
+		conn := &Conn{plugins: plugins, client: session, serverPlugins: map[string]bool{}}
+		agents := func(state string) {
+			conn.deliver(session, host.StateEvent, json.RawMessage(`{"plugin":"agents","state":"`+state+`"}`))
+		}
+		agents("running")
+		waitFor("the mcp desktop part to run", func() bool { return plugins.host.States()["mcp"].State == host.Running })
+
+		agents("stopped")
+		waitFor("the relay to pause", func() bool { return plugins.host.States()["mcp"].State == host.Stopped })
+		agents("running")
+		waitFor("the relay to resume", func() bool { return plugins.host.States()["mcp"].State == host.Running })
+
+		// Switching away pauses the relay even if the old server sends a late event.
+		conn.mu.Lock()
+		conn.disconnectPlugins()
+		conn.client = &serverSession{}
+		conn.serverPlugins = map[string]bool{}
+		conn.mu.Unlock()
+		waitFor("the relay to pause on disconnect", func() bool { return plugins.host.States()["mcp"].State == host.Stopped })
+		agents("running")
+		Expect(conn.serverPlugins["agents"]).To(BeFalse(), "the previous server re-enabled the relay")
+		session = conn.client
+		agents("running")
+		waitFor("the relay to follow the new server", func() bool { return plugins.host.States()["mcp"].State == host.Running })
+
+		// The user's card copies this token for an agent set up by hand.
+		var token string
+		if out, desktop, err := plugins.call("mcp.RelayToken", nil); err != nil || !desktop {
+			ginkgo.Fail(fmt.Sprintf("mcp.RelayToken = %s, on this computer: %v, %v", out, desktop, err))
+		} else if err := json.Unmarshal(out.(json.RawMessage), &token); err != nil {
+			ginkgo.Fail(fmt.Sprint(err))
+		}
+		ctx, cancel := context.WithTimeout(specCtx, 5*time.Second)
+		defer cancel()
+		request, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://127.0.0.1:"+strconv.Itoa(port)+"/mcp", strings.NewReader(`{"method":"tools/list"}`))
+		Expect(err).NotTo(HaveOccurred())
+		request.Header.Set("Authorization", "Bearer "+token)
+		request.Header.Set("Mcp-Session-Id", "agent-session")
+		resp, err := http.DefaultClient.Do(request)
+		Expect(err).NotTo(HaveOccurred())
+		defer func() { _ = resp.Body.Close() }()
+		body, err := io.ReadAll(resp.Body)
+		Expect(err).NotTo(HaveOccurred())
+		select {
+		case got := <-server.got:
+			Expect(got).To(Equal((mcpRequest{Body: `{"method":"tools/list"}`, Session: "agent-session"})))
+		case <-ctx.Done():
+			ginkgo.Fail("the request did not reach the server")
+		}
+		Expect(resp.StatusCode).To(Equal(http.StatusOK))
+		Expect(string(body)).To(Equal(`from the server: {"method":"tools/list"}`))
+		Expect(resp.Header.Get("Mcp-Session-Id")).To(Equal("server-session"))
 	})
 
 	ginkgo.It("serves a desktop plugin’s bundle locally", func() {
