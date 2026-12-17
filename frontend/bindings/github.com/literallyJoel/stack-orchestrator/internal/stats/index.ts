@@ -3,6 +3,12 @@
 
 export type {
     Container,
+    ContainerSeries,
+    ContainerState,
+    DiskKind,
+    DiskUsage,
     Host,
+    HostSeries,
+    Series,
     Snapshot
 } from "./models.js";

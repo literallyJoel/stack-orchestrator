@@ -4,6 +4,7 @@
 export type {
     Check,
     CheckFix,
+    Endpoint,
     OverlayRepo,
     Stack,
     Step,
