@@ -166,10 +166,10 @@ func Dependents(id string, manifests []*manifest.Manifest) []Dependent {
 	owned := func(name string) bool { return strings.HasPrefix(name, id+".") }
 	out := []Dependent{}
 	for _, m := range manifests {
-		if !dependsOn(m, id) {
+		if !m.Dependencies.Lists(id) {
 			continue
 		}
-		d := Dependent{Plugin: m.ID, Required: slices.Contains(m.Dependencies.Required, id), Contributions: []string{}}
+		d := Dependent{Plugin: m.ID, Required: slices.Contains(manifest.IDs(m.Dependencies.Required), id), Contributions: []string{}}
 		for _, c := range m.Contributes {
 			if owned(c.Point) {
 				d.Contributions = append(d.Contributions, c.Point)

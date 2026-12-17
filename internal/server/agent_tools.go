@@ -9,12 +9,14 @@ import (
 	"github.com/literallyJoel/stack-orchestrator/internal/approvals"
 	"github.com/literallyJoel/stack-orchestrator/internal/coreapi"
 	"github.com/literallyJoel/stack-orchestrator/internal/identity"
+	"github.com/literallyJoel/stack-orchestrator/internal/plugin/host"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
 )
 
 // pluginTools is the plugin host as the agents' tools use it.
 type pluginTools interface {
 	RunningManifests() []*manifest.Manifest
+	FeatureLookup() host.FeatureLookup
 	CallTool(ctx context.Context, tool string, input map[string]any) (json.RawMessage, error)
 }
 
@@ -26,16 +28,25 @@ type agentTools struct {
 	plugins pluginTools
 }
 
-// declared returns the running plugins' tools, each with its effective "Ask
-// first" default. It is read for every listing and call, so a plugin's tools
-// come and go with its state.
+// declared returns the running plugins' tools whose feature, if they have
+// one, is available, each with its effective "Ask first" default. It is read
+// for every listing and call, so a plugin's tools come and go with its state
+// and its features'.
 func (a *agentTools) declared() []manifest.Tool {
 	var out []manifest.Tool
+	features := a.plugins.FeatureLookup()
 	for _, pm := range a.plugins.RunningManifests() {
 		if pm.MCP == nil {
 			continue
 		}
+		on := map[string]bool{}
+		for _, f := range features(pm) {
+			on[f.ID] = f.Available
+		}
 		for _, t := range pm.MCP.Tools {
+			if t.Feature != "" && !on[t.Feature] {
+				continue
+			}
 			asks := t.AsksByDefault()
 			t.AskFirst = &asks
 			out = append(out, t)

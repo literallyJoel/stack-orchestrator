@@ -118,7 +118,7 @@ func (s *Supervisor) run(ctx context.Context, log *slog.Logger, m *manifest.Mani
 	case <-ctx.Done():
 		return ctx.Err()
 	}
-	s.setLive(m.ID, &live{m: m, peer: peer})
+	s.goLive(&live{m: m, peer: peer})
 	defer s.setLive(m.ID, nil)
 	ready()
 

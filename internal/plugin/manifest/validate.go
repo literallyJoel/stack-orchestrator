@@ -2,8 +2,10 @@ package manifest
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -69,7 +71,7 @@ func (m *Manifest) Validate() error {
 	// dependency; a plugin's own names and the core's need no listing.
 	listed := func(name string) bool {
 		owner, _, _ := strings.Cut(name, ".")
-		return owner == m.ID || owner == "core" || slices.Contains(m.Dependencies.Required, owner) || slices.Contains(m.Dependencies.Optional, owner)
+		return owner == m.ID || owner == "core" || m.Dependencies.Lists(owner)
 	}
 
 	// One namespace for both parts' methods, so a UI call names one part.
@@ -116,6 +118,11 @@ func (m *Manifest) Validate() error {
 		gatePoints[g.Point] = true
 	}
 
+	for d := range m.Dependencies.all() {
+		checkRange(&errs, "dependency "+d.ID, d.Version)
+	}
+	m.validateFeatures(&errs)
+
 	for _, c := range m.Contracts.requirements(Contracts{}) {
 		checkRange(&errs, "contracts."+c.name, c.want)
 	}
@@ -148,6 +155,65 @@ func (m *Manifest) validatePlacements(errs *[]error, listed func(string) bool) {
 		case p.Slot == "settings.section" && p.Category != pluginCategory && !slices.Contains(appCategories, p.Category) && slotsByID[p.Category] != "settings.category":
 			add("placement %q has category %q, which is neither an app category, %q nor a settings.category placement", p.ID, p.Category, pluginCategory)
 		}
+	}
+}
+
+// validateFeatures checks that each feature names only dependencies, and that
+// each feature a tool, placement or settings property names is declared.
+func (m *Manifest) validateFeatures(errs *[]error) {
+	add := func(format string, args ...any) { *errs = append(*errs, fmt.Errorf(format, args...)) }
+	declared := map[string]bool{}
+	for _, f := range m.Features {
+		if declared[f.ID] {
+			add("feature %q is declared twice", f.ID)
+		}
+		declared[f.ID] = true
+		for _, p := range f.Plugins {
+			if !m.Dependencies.Lists(p.ID) {
+				add("feature %q needs %q, which is not in dependencies", f.ID, p.ID)
+			}
+			checkRange(errs, "feature "+f.ID+" plugin "+p.ID, p.Version)
+		}
+	}
+	check := func(kind, name, feature string) {
+		if feature != "" && !declared[feature] {
+			add("%s %q names feature %q, which is not declared", kind, name, feature)
+		}
+	}
+	if m.MCP != nil {
+		for _, t := range m.MCP.Tools {
+			check("tool", t.Name, t.Feature)
+		}
+	}
+	if m.UI != nil {
+		for _, p := range m.UI.Placements {
+			check("placement", p.ID, p.Feature)
+		}
+	}
+	if len(m.Settings) == 0 {
+		return
+	}
+	var settings struct {
+		Properties map[string]json.RawMessage `json:"properties"`
+	}
+	if err := json.Unmarshal(m.Settings, &settings); err != nil {
+		add("invalid settings: %v", err)
+		return
+	}
+	for _, key := range slices.Sorted(maps.Keys(settings.Properties)) {
+		// A boolean JSON Schema is valid and cannot name a feature.
+		raw := settings.Properties[key]
+		if string(raw) == "false" || string(raw) == "true" {
+			continue
+		}
+		var property struct {
+			Feature string `json:"feature"`
+		}
+		if err := json.Unmarshal(raw, &property); err != nil {
+			add("setting %q: %v", key, err)
+			continue
+		}
+		check("setting", key, property.Feature)
 	}
 }
 
@@ -204,7 +270,7 @@ func (m *Manifest) Compatible(have Contracts) []string {
 func CheckSet(manifests []*Manifest) error {
 	required := map[string][]string{}
 	for _, m := range manifests {
-		required[m.ID] = m.Dependencies.Required
+		required[m.ID] = IDs(m.Dependencies.Required)
 	}
 	const (
 		visiting = iota + 1

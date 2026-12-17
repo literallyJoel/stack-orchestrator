@@ -23,7 +23,11 @@ explains the fields and the rules the schema cannot check.
   "description": "Hand repo work to T3 Code threads.",
   "contracts": { "protocol": "^0.1.0", "coreApi": "^0.1.0", "uiSdk": "^0.1.0" },
   "capabilities": ["annotations", "secrets"],
-  "dependencies": { "optional": ["handoff", "mcp"] },
+  "dependencies": { "optional": ["handoff", { "id": "mcp", "version": "^0.1.0" }] },
+  "features": [
+    { "id": "handoffs", "label": "Handoffs to T3 threads", "plugins": ["handoff"] },
+    { "id": "agentLink", "label": "Agents link their threads", "plugins": ["mcp"] }
+  ],
   "server": { "command": ["bin/t3"] },
   "methods": [
     { "name": "t3.Status", "description": "The connection as the UI shows it.", "readOnly": true },
@@ -52,7 +56,8 @@ explains the fields and the rules the schema cannot check.
           "properties": { "overlayId": { "type": "string" }, "threadLink": { "type": "string" } },
           "required": ["overlayId", "threadLink"]
         },
-        "badge": "reversible"
+        "badge": "reversible",
+        "feature": "agentLink"
       }
     ]
   },
@@ -60,7 +65,8 @@ explains the fields and the rules the schema cannot check.
   "ui": {
     "placements": [
       { "id": "connection", "slot": "settings.section", "category": "agents", "label": "T3 Code", "component": "ConnectionCard" },
-      { "id": "thread", "slot": "overlay.actions", "label": "Open thread", "component": "OpenThread" }
+      { "id": "thread", "slot": "overlay.actions", "label": "Open thread", "component": "OpenThread" },
+      { "id": "handoffFields", "slot": "handoff.providerOptions", "label": "T3 Code", "component": "HandoffFields", "feature": "handoffs" }
     ]
   }
 }
@@ -70,13 +76,14 @@ explains the fields and the rules the schema cannot check.
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `id` | Yes | Lowercase letters, digits and single hyphens, up to 32 characters. Every name the plugin defines starts with it. It may not be a core API namespace (`annotations`, `approvals`, `checks`, `clients`, `compose`, `env`, `events`, `forward`, `jobs`, `messages`, `overlays`, `points`, `repos`, `secrets`, `settings`, `stacks`, `stats`, `swap`, `tags`, `tools`, `workspace`), a desktop API namespace (`keychain`, `menu`, `notifications`, `open`, `prompt`, `server`), or `core` or `plugin`. |
+| `id` | Yes | Lowercase letters, digits and single hyphens, up to 32 characters. Every name the plugin defines starts with it. It may not be a core API namespace (`annotations`, `approvals`, `checks`, `clients`, `compose`, `env`, `events`, `forward`, `jobs`, `messages`, `overlays`, `plugins`, `points`, `repos`, `secrets`, `settings`, `stacks`, `stats`, `swap`, `tags`, `tools`, `workspace`), a desktop API namespace (`keychain`, `menu`, `notifications`, `open`, `prompt`, `server`), or `core` or `plugin`. |
 | `name` | Yes | Shown in Settings |
 | `version` | Yes | The plugin's semver version, without a leading `v` |
 | `description` | No | One sentence, shown in Settings |
 | `contracts` | Yes | A semver range for each contract the plugin uses: `protocol` always, `coreApi` when it has a server part, `desktopApi` when it has a desktop part, `uiSdk` when it has `ui` |
 | `capabilities` | No | Core API namespaces the plugin needs beyond the base set (see below) |
-| `dependencies` | No | `required` and `optional` lists of plugin IDs |
+| `dependencies` | No | `required` and `optional` lists of plugins: each a plugin ID, or `{id, version}` with a semver range |
+| `features` | No | Parts of the plugin that work only while optional dependencies run (see "Features") |
 | `server` | With a server part | `command`: the program and its arguments. The program's path is relative to the plugin's root; on Windows the core adds `.exe` when the path has no extension. |
 | `desktop` | With a desktop part | `command`, as for `server`: the program the desktop app runs on the user's computer; `methods`, the desktop part's methods (see "Desktop part") |
 | `methods` | No | The server part's methods, which apps and the CLI may call |
@@ -127,6 +134,33 @@ Optional dependencies add features when available. A plugin may call methods of,
 to points of, and fill slots of only the plugins it lists. Required
 dependencies may not form a cycle across the installed plugins. An optional
 dependency may name a plugin that is not installed, or does not exist yet.
+
+An entry with `version` accepts only versions of that plugin in its semver
+range, such as `{ "id": "agents", "version": "^0.2.0" }`. A required
+dependency installed at a version outside its range keeps the plugin from
+being enabled or started, and the Plugins page says why. An optional one
+outside its range leaves the features that need it off.
+
+### Features
+
+A feature names a part of the plugin that works only while other plugins
+run, so the app and agents see it only then. Each has an `id` (camelCase,
+such as `agentAssist`), a `label` and optional `description` for the Plugins
+page, and `plugins`: the plugins it needs, each a plugin ID or
+`{id, version}`, every one of them in `dependencies`.
+
+A feature is available while every plugin it needs is installed, enabled and
+running, at a version in each range its feature entry and its dependency
+entry give. An MCP tool, a UI placement or a settings property that belongs
+to a feature names it in its own `feature`; it is offered only while the
+feature is available, and comes back without a restart when it is. The
+example above has two: `handoffs`, which needs the Handoff plugin, and
+`agentLink`, which needs the MCP plugin.
+
+Methods are always routed. A method whose feature is off returns error 5,
+unavailable (`protocol.md`, "Errors"); the plugin reads its features with
+`plugins.features` and is sent `plugin.features` when one turns on or off
+(`core-api.md`, "Plugins").
 
 ### Desktop part
 
@@ -185,6 +219,9 @@ settings against it and fills in each property's `default`.
     first appears in; fields without one come first.
   - `when`: the name of a boolean property; the field shows only while it is
     on, as for placements.
+  - `feature`: the plugin's feature the field belongs to; while it is off the
+    form shows the field's label with what it needs, such as "Needs Agents",
+    in place of the field.
   - `restart`: `plugin` when a change applies only once the plugin restarts,
     such as a port it listens on, or `app` when it applies only once the app
     reloads plugins' UI, such as a setting a placement's `when` names. After
@@ -205,6 +242,7 @@ annotations attach to overlays only.
 | `input` | A JSON Schema with `"type": "object"` for the tool's arguments |
 | `badge` | `read` (no badge), `reversible` ("Changes state") or `interrupting` ("Interrupts your work"), the tiers core tools use |
 | `askFirst` | The default for the tool's "Ask first" switch. Missing means the same as core tools: on for `interrupting`, off otherwise. The user's own choice, saved by tool name, always wins. |
+| `feature` | The plugin's feature the tool belongs to: agents see it only while the feature is available |
 
 A call reaches the plugin as described in `protocol.md`, "Calls and routing".
 
@@ -281,6 +319,7 @@ Each placement puts one component of the plugin's UI bundle into a slot.
 | `when` | The name of a boolean setting of the plugin: the placement is drawn only while it is on (read when the app connects) |
 | `hosts` | Where it appears: `desktop`, `web` or both (default) |
 | `requires` | Host capabilities it needs (`editor`, `terminal`, `keychain`, `transports`, `nativeMenus`); hidden where one is missing |
+| `feature` | The plugin's feature the placement belongs to: drawn only while the feature is available, and redrawn as it turns on or off |
 | `category` | `settings.section` only: an app category (`appearance`, `workspace`, `editor`, `handoffs`, `agents`), `plugin` for the plugin's own card on the Plugins page, where it replaces the generic settings form, or the `id` of one of the plugin's own `settings.category` placements |
 | `page` | `nav.item` only: the `id` of the plugin's `page` placement it opens |
 | `icon` | `nav.item` and `settings.category` only: the icon drawn beside the label, one of the [Lucide](https://lucide.dev/icons/) icon names listed under `icon` in `manifest.schema.json` (such as `rocket`, `layout-dashboard` or `git-branch`). Default and fallback: `puzzle`. The list is fixed, so the app ships only those icons; a name outside it fails the schema. |
@@ -303,5 +342,9 @@ The manifest package checks these after the schema:
   placement. A `settings.category` placement's `id` is neither an app category
   nor `plugin`.
 - No two `gates` have the same `point`.
-- Each contract range parses as a semver constraint.
+- Each contract range, and each dependency's and feature plugin's `version`,
+  parses as a semver constraint.
+- Feature `id`s are unique, every plugin a feature needs is in
+  `dependencies`, and every `feature` a tool, placement or settings property
+  names is declared in `features`.
 - Required dependencies form no cycle across all installed manifests.

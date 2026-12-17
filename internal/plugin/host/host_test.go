@@ -92,6 +92,7 @@ func newPartHarness(t testing.TB, part Part, mode string) *harness {
 			"methods": [{"name": "fake.Echo", "description": "Returns its argument.", "params": [{"name": "value", "schema": {}}], "result": {}}],
 			"mcp": {"tools": [{"name": "fake.echo_tool", "description": "Returns its input.", "input": {"type": "object"}, "badge": "read"}]},
 			"dependencies": {"optional": ["owner"]},
+			"features": [{"id": "withOwner", "label": "With owner", "plugins": ["owner"]}],
 			"contributes": [{"point": "owner.point", "version": "^1.0.0"}, {"point": "core.gate", "version": "^0.1.0"}, {"point": "core.swapStrategy", "version": "^0.1.0"}],
 			"gates": [{"point": "stack.beforeUp"}, {"point": "swap.healthy", "timeout": 1}, {"point": "swap.beforeSwitch"}],
 			"strategy": {"name": "Fake swap", "requires": {"healthcheck": true}},
@@ -469,8 +470,8 @@ var _ = ginkgo.Describe("Plugin supervisor", func() {
 		h.Start()
 		h.expect(t, Starting, Running)
 		h.setLive("undeclared", &live{m: &manifest.Manifest{}})
-		h.setLive("optional", &live{m: &manifest.Manifest{Dependencies: manifest.Dependencies{Optional: []string{"fake"}}}})
-		h.setLive("required", &live{m: &manifest.Manifest{Dependencies: manifest.Dependencies{Required: []string{"fake"}}}})
+		h.setLive("optional", &live{m: &manifest.Manifest{Dependencies: manifest.Dependencies{Optional: []manifest.Dependency{{ID: "fake"}}}}})
+		h.setLive("required", &live{m: &manifest.Manifest{Dependencies: manifest.Dependencies{Required: []manifest.Dependency{{ID: "fake"}}}}})
 		args := []json.RawMessage{json.RawMessage(`"hi"`)}
 
 		call := func(caller string) (json.RawMessage, error) {

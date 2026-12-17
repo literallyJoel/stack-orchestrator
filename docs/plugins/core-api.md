@@ -291,6 +291,42 @@ otherwise gets error 3.
   `<point>.<Call>`, to a plugin that `points.contributors` lists, with `args`
   as its parameters.
 
+### Plugins
+
+Base set. What the plugin's dependencies and features are doing
+(manifest.md, "Features"), for a plugin that works with or without its
+optional dependencies. Both answer once the plugin is ready.
+
+| Method | Arguments | Result | Errors |
+| --- | --- | --- | --- |
+| `plugins.state` | `ids: string[]` | `PluginState[]` | 3 when an ID is not in the caller's `dependencies` |
+| `plugins.features` | none | `Feature[]` | — |
+
+- `plugins.state` returns the state of each plugin named, in order, as the
+  `plugin.state` event gives it. One that is not installed or not enabled is
+  `stopped`, with `message` `"not installed"` or `"disabled"`.
+- `plugins.features` returns the caller's own features, in manifest order. A
+  feature is available while every plugin it needs is installed, enabled and
+  running, at a version in each range it and the dependency give; otherwise
+  `missing` says which are not, and why. The core also sends them as
+  `plugin.features` when the plugin becomes ready and whenever one turns on or
+  off, so a plugin rarely needs to ask.
+- A method of a feature that is off still reaches the plugin, which returns
+  error 5, unavailable, with `data.plugin` the plugin it is missing
+  (`protocol.md`, "Errors").
+
+```ts
+type PluginState = { plugin: string; state: "starting" | "running" | "crashed" | "stopped" | "incompatible"; message?: string };
+type Feature = {
+  id: string;
+  label: string;
+  description: string;
+  available: boolean;
+  // Reason is "not installed", "disabled", "stopped", or a version: "version ^0.2.0 needed, 0.1.0 installed".
+  missing: { plugin: string; reason: string }[];
+};
+```
+
 ### Forward
 
 Capability `forwardCalls`. For a plugin that brings users to the server in
@@ -765,9 +801,11 @@ that needs `agentCalls` also needs `tools` to list the core's tools.
 | `tools.audit` | `limit: number` | `AuditEntry[]` | 3 without the capability |
 
 - `tools.plugins` returns the tools the running plugins declare in
-  `mcp.tools` (manifest.md), each with its `askFirst` default filled in. The
-  core's own tools come from `tools.list`. A plugin offering both reads both
-  again whenever it receives the `plugin.state` event (`events.watch`).
+  `mcp.tools` (manifest.md), each with its `askFirst` default filled in,
+  leaving out those whose `feature` is off. The core's own tools come from
+  `tools.list`. A plugin offering both reads both again whenever it receives
+  the `plugin.state` event (`events.watch`), which also comes before any
+  feature turns on or off, and tells its clients when the list changed.
 - `tools.approve` asks the user to allow `client`'s call of `tool` in the way
   `approvals.request` does, with the agent named as the client in the app's
   toast, menu and notifications. It returns `false` when the user declines, the
@@ -786,6 +824,7 @@ type ManifestTool = {
   input: object;
   badge: "read" | "reversible" | "interrupting";
   askFirst: boolean;
+  feature?: string;
 };
 ```
 
@@ -803,6 +842,7 @@ the stats and forwarded events it watches, and the broadcasts it names with
 | `forward.event` | `{name: string, data: any}` | Each plugin watching with `forward.watch` |
 | `overlay.created` | `{id: string, caller: string}` | Each plugin watching it with `events.watch` |
 | `plugin.state` | `{plugin: string, state: string, message?: string}` | Each plugin watching it with `events.watch` |
+| `plugin.features` | `Feature[]` (see "Plugins") | A plugin with features, as it becomes ready and whenever one of them turns on or off |
 
 `overlay.created` is sent when an overlay is saved as new or adopted. `caller`
 is who made that call, such as `agent:claude-code` or `app`. Parking branches
