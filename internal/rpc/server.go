@@ -26,28 +26,64 @@ var errorType = reflect.TypeFor[error]()
 // "Service.Method", and sends events to every connected client.
 type Server struct {
 	hello   func() Hello
-	methods map[string]reflect.Value
+	methods map[string]handler
+	forward Forwarder
+
+	// ConnContext, when set, gives the context a connection's calls run in,
+	// from the caller its client names with Client.SetCaller, or "" until it
+	// names one. It works like http.Server's, so methods can tell who called.
+	ConnContext func(ctx context.Context, caller string) context.Context
 
 	mu    sync.Mutex
-	conns map[*serverConn]struct{}
+	conns map[*stream]struct{}
 }
 
 func NewServer(hello func() Hello) *Server {
-	return &Server{hello: hello, methods: map[string]reflect.Value{}, conns: map[*serverConn]struct{}{}}
+	return &Server{hello: hello, methods: map[string]handler{}, conns: map[*stream]struct{}{}}
 }
 
-// Register serves svc's exported methods under name. Each method's results
-// must be nothing, a value, an error, or a value and an error.
+// Register serves svc's exported methods under name, as "name.Method".
 func (s *Server) Register(name string, svc any) {
 	v := reflect.ValueOf(svc)
-	t := v.Type()
-	for i := range t.NumMethod() {
-		m := t.Method(i)
-		if err := checkResults(m.Type); err != nil {
-			panic(fmt.Sprintf("rpc: %s.%s: %v", name, m.Name, err))
-		}
-		s.methods[name+"."+m.Name] = v.Method(i)
+	for i := range v.NumMethod() {
+		s.Handle(name+"."+v.Type().Method(i).Name, v.Method(i).Interface())
 	}
+}
+
+// Handle serves the function fn as method, for names that are not a Go
+// service's, such as the core API's "jobs.start". Its arguments may start
+// with a context, and its results must be nothing, a value, an error, or a
+// value and an error.
+func (s *Server) Handle(method string, fn any) {
+	v := reflect.ValueOf(fn)
+	if err := checkResults(v.Type()); err != nil {
+		panic(fmt.Sprintf("rpc: %s: %v", method, err))
+	}
+	s.methods[method] = describeHandler(v)
+}
+
+// Forwarder serves a call to a method the server has no handler for, such as
+// a plugin's "<id>.<Method>", from its arguments as they arrived. Its result
+// goes back as it is, and an *Error it returns keeps its code and data.
+type Forwarder func(ctx context.Context, method string, args []json.RawMessage) (json.RawMessage, error)
+
+// Forward serves the methods that are not registered with fn. They are not
+// listed by Methods, so they stay out of the server's contract.
+func (s *Server) Forward(fn Forwarder) { s.forward = fn }
+
+// Call runs a method as a client's request would, in ctx, with its arguments
+// as they arrived, so code inside the server can call the services on behalf
+// of a client it serves. A failure is an *Error.
+func (s *Server) Call(ctx context.Context, method string, args []json.RawMessage) (json.RawMessage, error) {
+	params, err := json.Marshal(args)
+	if err != nil {
+		return nil, err
+	}
+	resp := s.call(ctx, message{Method: method, Params: params})
+	if resp.Error != nil {
+		return nil, resp.Error
+	}
+	return resp.Result, nil
 }
 
 func (s *Server) Methods() []string {
@@ -89,13 +125,11 @@ func (s *Server) Serve(l net.Listener) error {
 
 // Broadcast sends an event to every connected client.
 func (s *Server) Broadcast(name string, data any) {
-	raw, err := json.Marshal(data)
+	msg, err := newEvent(name, data)
 	if err != nil {
 		log.Printf("rpc: event %s: %v", name, err)
 		return
 	}
-	params, _ := json.Marshal(event{Name: name, Data: raw})
-	msg := message{JSONRPC: "2.0", Method: eventMethod, Params: params}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for c := range s.conns {
@@ -109,11 +143,17 @@ func (s *Server) Clients() int {
 	return len(s.conns)
 }
 
-type serverConn struct {
+// stream writes a connection's messages from a queue, so that sending an event
+// never waits on a slow reader.
+type stream struct {
 	rw   io.ReadWriteCloser
 	out  chan outgoing
 	once sync.Once
 	done chan struct{}
+}
+
+func newStream(rw io.ReadWriteCloser) *stream {
+	return &stream{rw: rw, out: make(chan outgoing, outbox), done: make(chan struct{})}
 }
 
 type outgoing struct {
@@ -121,7 +161,7 @@ type outgoing struct {
 	written chan struct{}
 }
 
-func (c *serverConn) writeReply(m message) {
+func (c *stream) writeReply(m message) {
 	written := make(chan struct{})
 	c.send(outgoing{msg: m, written: written})
 	select {
@@ -143,7 +183,7 @@ func AfterReply(ctx context.Context, fn func()) {
 	}
 }
 
-func (c *serverConn) send(m outgoing) {
+func (c *stream) send(m outgoing) {
 	select {
 	case <-c.done:
 	case c.out <- m:
@@ -153,16 +193,34 @@ func (c *serverConn) send(m outgoing) {
 	}
 }
 
-func (c *serverConn) close() {
+func (c *stream) close() {
 	c.once.Do(func() {
 		close(c.done)
 		_ = c.rw.Close()
 	})
 }
 
+// writeQueued writes the queued messages until the stream closes.
+func (c *stream) writeQueued(enc *json.Encoder) {
+	for {
+		select {
+		case <-c.done:
+			return
+		case m := <-c.out:
+			if err := enc.Encode(m.msg); err != nil {
+				c.close()
+				return
+			}
+			if m.written != nil {
+				close(m.written)
+			}
+		}
+	}
+}
+
 // ServeConn serves one client until its stream ends.
 func (s *Server) ServeConn(rw io.ReadWriteCloser) {
-	c := &serverConn{rw: rw, out: make(chan outgoing, outbox), done: make(chan struct{})}
+	c := newStream(rw)
 	defer c.close()
 
 	s.mu.Lock()
@@ -179,27 +237,11 @@ func (s *Server) ServeConn(rw io.ReadWriteCloser) {
 	if err := enc.Encode(message{JSONRPC: "2.0", Method: helloMethod, Params: hello}); err != nil {
 		return
 	}
-
-	go func() {
-		for {
-			select {
-			case <-c.done:
-				return
-			case m := <-c.out:
-				if err := enc.Encode(m.msg); err != nil {
-					c.close()
-					return
-				}
-				if m.written != nil {
-					close(m.written)
-				}
-			}
-		}
-	}()
+	go c.writeQueued(enc)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	var active sync.Map // request ID -> context.CancelFunc
+	reqs := &requests{srv: s, stream: c, ctx: s.connContext(ctx, "")}
 	dec := json.NewDecoder(bufio.NewReader(rw))
 	for {
 		var req message
@@ -210,73 +252,85 @@ func (s *Server) ServeConn(rw io.ReadWriteCloser) {
 			}
 			return
 		}
-		if req.ID == nil {
-			if req.Method == cancelMethod {
-				var ref cancelRequest
-				if json.Unmarshal(req.Params, &ref) == nil {
-					if cancel, ok := active.Load(ref.ID); ok {
-						cancel.(context.CancelFunc)()
-					}
-				}
+		switch {
+		case req.ID != nil:
+			if !reqs.start(req) {
+				return
 			}
-			continue
-		}
-		callCtx, finish := context.WithCancel(ctx)
-		id := *req.ID
-		if _, exists := active.LoadOrStore(id, finish); exists {
-			finish()
-			c.writeReply(message{JSONRPC: "2.0", Error: errorf(codeInvalidRequest, "duplicate request ID %d", id)})
-			return
-		}
-		go func() {
-			defer finish()
-			defer active.Delete(id)
-			hook := &replyHook{}
-			resp := s.call(context.WithValue(callCtx, replyKey{}, hook), req)
-			c.writeReply(resp)
-			if hook.finish != nil {
-				hook.finish()
+		case req.Method == cancelMethod:
+			reqs.cancel(req.Params)
+		case req.Method == callerMethod:
+			var p callerParams
+			if json.Unmarshal(req.Params, &p) == nil {
+				reqs.ctx = s.connContext(ctx, p.Caller)
 			}
-		}()
+		}
+	}
+}
+
+func (s *Server) connContext(ctx context.Context, caller string) context.Context {
+	if s.ConnContext == nil {
+		return ctx
+	}
+	return s.ConnContext(ctx, caller)
+}
+
+// requests runs the requests a stream receives on srv, each on a goroutine of
+// its own, until the other side cancels them or ctx ends.
+type requests struct {
+	srv    *Server
+	stream *stream
+	ctx    context.Context
+	active sync.Map // request ID -> context.CancelFunc
+}
+
+// start runs req and queues its reply. A request whose ID is still running
+// gets an error, and start reports false so the stream can be ended.
+func (r *requests) start(req message) bool {
+	callCtx, finish := context.WithCancel(r.ctx)
+	id := *req.ID
+	if _, exists := r.active.LoadOrStore(id, finish); exists {
+		finish()
+		r.stream.writeReply(message{JSONRPC: "2.0", Error: errorf(codeInvalidRequest, "duplicate request ID %d", id)})
+		return false
+	}
+	go func() {
+		defer finish()
+		defer r.active.Delete(id)
+		hook := &replyHook{}
+		resp := r.srv.call(context.WithValue(callCtx, replyKey{}, hook), req)
+		r.stream.writeReply(resp)
+		if hook.finish != nil {
+			hook.finish()
+		}
+	}()
+	return true
+}
+
+// cancel handles $/cancelRequest.
+func (r *requests) cancel(params json.RawMessage) {
+	var ref cancelRequest
+	if json.Unmarshal(params, &ref) == nil {
+		if cancel, ok := r.active.Load(ref.ID); ok {
+			cancel.(context.CancelFunc)()
+		}
 	}
 }
 
 func (s *Server) call(ctx context.Context, req message) (resp message) {
 	resp = message{JSONRPC: "2.0", ID: req.ID}
 	method, ok := s.methods[req.Method]
-	if !ok {
+	if !ok && s.forward == nil {
 		resp.Error = errorf(CodeMethodNotFound, "the server has no method %s", req.Method)
 		return resp
 	}
-	t := method.Type()
 	var raw []json.RawMessage
 	if len(req.Params) > 0 && string(req.Params) != "null" {
 		if err := json.Unmarshal(req.Params, &raw); err != nil {
-			resp.Error = errorf(codeInvalidParams, "%s takes its arguments as an array", req.Method)
+			resp.Error = errorf(CodeInvalidParams, "%s takes its arguments as an array", req.Method)
 			return resp
 		}
 	}
-	offset := 0
-	if t.NumIn() > 0 && t.In(0) == reflect.TypeFor[context.Context]() {
-		offset = 1
-	}
-	if len(raw) != t.NumIn()-offset {
-		resp.Error = errorf(codeInvalidParams, "%s takes %d arguments, not %d", req.Method, t.NumIn()-offset, len(raw))
-		return resp
-	}
-	args := make([]reflect.Value, t.NumIn())
-	if offset != 0 {
-		args[0] = reflect.ValueOf(ctx)
-	}
-	for i := range raw {
-		arg := reflect.New(t.In(i + offset))
-		if err := json.Unmarshal(raw[i], arg.Interface()); err != nil {
-			resp.Error = errorf(codeInvalidParams, "%s argument %d: %v", req.Method, i+1, err)
-			return resp
-		}
-		args[i+offset] = arg.Elem()
-	}
-
 	defer func() {
 		if p := recover(); p != nil {
 			log.Printf("rpc: %s panicked: %v\n%s", req.Method, p, debug.Stack())
@@ -284,12 +338,39 @@ func (s *Server) call(ctx context.Context, req message) (resp message) {
 			resp.Error = errorf(codeInternal, "the server failed while running %s: %v", req.Method, p)
 		}
 	}()
-	out := method.Call(args)
+	if !ok {
+		result, err := s.forward(ctx, req.Method, raw)
+		if err != nil {
+			resp.Error = serviceError(err)
+		} else {
+			resp.Result = result
+		}
+		return resp
+	}
+	params := method.signature.Params
+	if len(raw) != len(params) {
+		resp.Error = errorf(CodeInvalidParams, "%s takes %d arguments, not %d", req.Method, len(params), len(raw))
+		return resp
+	}
+	args := make([]reflect.Value, 0, method.fn.Type().NumIn())
+	if method.withContext {
+		args = append(args, reflect.ValueOf(ctx))
+	}
+	for i, param := range params {
+		arg := reflect.New(param)
+		if err := json.Unmarshal(raw[i], arg.Interface()); err != nil {
+			resp.Error = errorf(CodeInvalidParams, "%s argument %d: %v", req.Method, i+1, err)
+			return resp
+		}
+		args = append(args, arg.Elem())
+	}
+
+	out := method.fn.Call(args)
 	var result any
 	for _, v := range out {
 		if v.Type() == errorType {
 			if !v.IsNil() {
-				resp.Error = &Error{Code: codeService, Message: v.Interface().(error).Error()}
+				resp.Error = serviceError(v.Interface().(error))
 				return resp
 			}
 			continue
@@ -303,4 +384,13 @@ func (s *Server) call(ctx context.Context, req message) (resp message) {
 	}
 	resp.Result = b
 	return resp
+}
+
+// serviceError is the reply to a method that failed with err. An *Error in
+// err's chain, such as one a forwarded call returned, keeps its code and data.
+func serviceError(err error) *Error {
+	if e, ok := errors.AsType[*Error](err); ok {
+		return &Error{Code: e.Code, Message: err.Error(), Data: e.Data}
+	}
+	return &Error{Code: codeService, Message: err.Error()}
 }
