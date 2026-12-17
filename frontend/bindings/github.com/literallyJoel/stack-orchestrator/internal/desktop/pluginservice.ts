@@ -23,6 +23,15 @@ export function Bundle(id: string): $CancellablePromise<{ [_ in string]?: string
     return $Call.ByID(2580125513, id);
 }
 
+/**
+ * Call calls a plugin method, <id>.<Method>, for the UI SDK's call: on this
+ * computer when it is a method of the plugin's desktop part here, and on the
+ * server otherwise, which routes it to the plugin.
+ */
+export function Call(method: string, args: any[] | null): $CancellablePromise<any> {
+    return $Call.ByID(48191701, method, args);
+}
+
 export function Chunk(id: string, hash: string): $CancellablePromise<string | null> {
     return $Call.ByID(3489513222, id, hash);
 }
@@ -57,6 +66,15 @@ export function List(): $CancellablePromise<server$0.PluginInfo[] | null> {
 
 export function Logs(id: string, lines: number): $CancellablePromise<string[] | null> {
     return $Call.ByID(876376986, id, lines);
+}
+
+/**
+ * OpenTerminal opens a terminal window running a shell command line on the
+ * server, through its transport when the server is remote, for the UI SDK's
+ * openTerminal.
+ */
+export function OpenTerminal(command: string): $CancellablePromise<void> {
+    return $Call.ByID(1647862825, command);
 }
 
 export function Pick(point: string, plugin: string): $CancellablePromise<void> {
