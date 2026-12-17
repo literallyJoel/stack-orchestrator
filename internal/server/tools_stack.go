@@ -12,7 +12,7 @@ import (
 func (t *coreTools) selectedStack(args map[string]any) (string, config.Settings, config.Stack, error) {
 	id := argString(args, "stack")
 	root, set, stack, err := t.d.stackOrActive(id)
-	if root != "" && id == "" && set.ActiveStackID == "" {
+	if errors.Is(err, errNoActiveStack) {
 		return root, set, stack, errors.New("no stack is active; name one with the stack argument")
 	}
 	return root, set, stack, err
