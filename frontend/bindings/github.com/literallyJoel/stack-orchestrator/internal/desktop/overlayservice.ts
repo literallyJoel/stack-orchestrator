@@ -45,6 +45,10 @@ export function EndTemporary(id: string, mode: workspace$0.RemovalMode, reviewID
     return $Call.ByID(780460840, id, mode, reviewIDs);
 }
 
+export function Import(text: string, name: string, acceptSteps: boolean, activate: boolean): $CancellablePromise<jobs$0.Info> {
+    return $Call.ByID(384986649, text, name, acceptSteps, activate);
+}
+
 export function KeepTemporary(id: string): $CancellablePromise<void> {
     return $Call.ByID(3758299884, id);
 }
@@ -65,6 +69,10 @@ export function Preview(id: string): $CancellablePromise<overlay$0.Preview> {
     return $Call.ByID(4218281744, id);
 }
 
+export function PreviewImport(text: string): $CancellablePromise<server$0.OverlayImport> {
+    return $Call.ByID(2447927853, text);
+}
+
 export function PreviewTeardown(id: string, repos: string[] | null): $CancellablePromise<workspace$0.Removal[] | null> {
     return $Call.ByID(2591122512, id, repos);
 }
@@ -79,6 +87,10 @@ export function Save(id: string, name: string, repos: config$0.OverlayRepo[] | n
 
 export function SetBranch(id: string, repo: string, branch: string): $CancellablePromise<jobs$0.Info> {
     return $Call.ByID(2916325892, id, repo, branch);
+}
+
+export function Share(id: string, includeSteps: boolean): $CancellablePromise<server$0.OverlayShare> {
+    return $Call.ByID(2345978255, id, includeSteps);
 }
 
 export function StartTemporary(name: string, repos: config$0.OverlayRepo[] | null, env: { [_ in string]?: string } | null): $CancellablePromise<jobs$0.Info> {

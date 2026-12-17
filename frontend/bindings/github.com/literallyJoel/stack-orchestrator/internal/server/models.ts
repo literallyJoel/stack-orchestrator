@@ -73,6 +73,49 @@ export interface GatePoint {
 }
 
 /**
+ * ImportRepo is a repo of a shared overlay, and the workspace repo it matched.
+ */
+export interface ImportRepo {
+    /**
+     * Origin is its origin URL, "" when the sharer's repo had none. SharedAs
+     * is its folder name on the sharer's computer.
+     */
+    "origin": string;
+    "sharedAs": string;
+    "branch": string;
+    "pre"?: config$0.Steps;
+    "post"?: config$0.Steps;
+
+    /**
+     * Repo is the workspace repo it matched, "" when there is none. MatchedBy
+     * says how: "origin", the same origin in any URL form, or "name", the same
+     * folder name when either repo has no origin to compare.
+     */
+    "repo": string;
+    "matchedBy"?: string;
+
+    /**
+     * BranchSource is where the matched repo has the branch: "local", "origin"
+     * when only origin's copy has been fetched, or "" when it must be fetched.
+     */
+    "branchSource"?: string;
+
+    /**
+     * ApplyProblem blocks activation but still allows saving the overlay.
+     */
+    "applyProblem"?: string;
+
+    /**
+     * For a repo the workspace lacks, CloneFolder is the folder a clone goes
+     * in, and CloneProblem why it cannot be cloned, "" when it can.
+     * RemoteHasBranch is whether its origin has the branch.
+     */
+    "cloneFolder"?: string;
+    "cloneProblem"?: string;
+    "remoteHasBranch"?: boolean;
+}
+
+/**
  * JobDone is a finished job the user asked to hear about, and the title its
  * notification has when it succeeded.
  */
@@ -101,6 +144,41 @@ export interface Listing {
 export interface Notice {
     "message": string;
     "tone": Tone;
+}
+
+/**
+ * OverlayImport is what importing a shared overlay would add.
+ */
+export interface OverlayImport {
+    /**
+     * Name is the shared overlay's name, as an overlay ID.
+     */
+    "name": string;
+
+    /**
+     * FreeName is Name when no overlay or leftover folder has it, and otherwise
+     * Name with a number added.
+     */
+    "freeName": string;
+
+    /**
+     * Same is true when the overlay called Name has the same repos and branches.
+     */
+    "same"?: boolean;
+    "repos": ImportRepo[] | null;
+}
+
+/**
+ * OverlayShare is an overlay as text to paste into a chat.
+ */
+export interface OverlayShare {
+    "text": string;
+
+    /**
+     * NoOrigin lists the overlay's repos that have no origin remote, which the
+     * person importing it can match only by folder name.
+     */
+    "noOrigin": string[] | null;
 }
 
 /**

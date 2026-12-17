@@ -23,7 +23,7 @@ import (
 )
 
 // serverContract is the contract of the server these proxies were made for.
-const serverContract = "f8e61b85788b944a"
+const serverContract = "29cd16cca35040d9"
 
 // serviceProxies are the Wails services that call the server's services.
 func serviceProxies(c *Conn) []application.Service {
@@ -122,6 +122,12 @@ func (p *OverlayService) EndTemporary(id string, mode workspace.RemovalMode, rev
 	return out, err
 }
 
+func (p *OverlayService) Import(text string, name string, acceptSteps bool, activate bool) (jobs.Info, error) {
+	var out jobs.Info
+	err := callServer(p.c, "OverlayService.Import", &out, text, name, acceptSteps, activate)
+	return out, err
+}
+
 func (p *OverlayService) KeepTemporary(id string) error {
 	return callServer(p.c, "OverlayService.KeepTemporary", nil, id)
 }
@@ -150,6 +156,12 @@ func (p *OverlayService) Preview(id string) (overlay.Preview, error) {
 	return out, err
 }
 
+func (p *OverlayService) PreviewImport(text string) (server.OverlayImport, error) {
+	var out server.OverlayImport
+	err := callServer(p.c, "OverlayService.PreviewImport", &out, text)
+	return out, err
+}
+
 func (p *OverlayService) PreviewTeardown(id string, repos []string) ([]workspace.Removal, error) {
 	var out []workspace.Removal
 	err := callServer(p.c, "OverlayService.PreviewTeardown", &out, id, repos)
@@ -171,6 +183,12 @@ func (p *OverlayService) Save(id string, name string, repos []config.OverlayRepo
 func (p *OverlayService) SetBranch(id string, repo string, branch string) (jobs.Info, error) {
 	var out jobs.Info
 	err := callServer(p.c, "OverlayService.SetBranch", &out, id, repo, branch)
+	return out, err
+}
+
+func (p *OverlayService) Share(id string, includeSteps bool) (server.OverlayShare, error) {
+	var out server.OverlayShare
+	err := callServer(p.c, "OverlayService.Share", &out, id, includeSteps)
 	return out, err
 }
 
@@ -601,6 +619,12 @@ type WorkspaceService struct{ c endpoint }
 func (p *WorkspaceService) Checkpoint(repo string) (jobs.Info, error) {
 	var out jobs.Info
 	err := callServer(p.c, "WorkspaceService.Checkpoint", &out, repo)
+	return out, err
+}
+
+func (p *WorkspaceService) Clone(remote string) (jobs.Info, error) {
+	var out jobs.Info
+	err := callServer(p.c, "WorkspaceService.Clone", &out, remote)
 	return out, err
 }
 

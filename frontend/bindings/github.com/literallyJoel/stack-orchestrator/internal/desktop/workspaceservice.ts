@@ -16,6 +16,10 @@ export function Checkpoint(repo: string): $CancellablePromise<jobs$0.Info> {
     return $Call.ByID(3067950967, repo);
 }
 
+export function Clone(remote: string): $CancellablePromise<jobs$0.Info> {
+    return $Call.ByID(3477186954, remote);
+}
+
 export function EditorPath(path: string): $CancellablePromise<string> {
     return $Call.ByID(2962892391, path);
 }
