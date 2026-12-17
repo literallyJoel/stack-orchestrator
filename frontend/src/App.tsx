@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode, useEffect, useState } from "react";
+import { lazy, Suspense, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { accessProblem, can, dashboardOnly, kind, onEvent, type AccessProblem } from "@/lib/host";
 import DashboardApp from "@/components/DashboardApp";
 import { readPreference, writePreference } from "@/lib/preferences";
@@ -8,7 +8,9 @@ import { accentOf, iconOf } from "@/lib/pluginIcons";
 import { SidebarTabList, useSidebarNav, type NavTab } from "@/components/SidebarTabs";
 import { Button } from "@/components/ui/button";
 import { Surface } from "@/components/ui/surface";
-import { api, clientPluginApi, type ConnectionState } from "@/lib/api";
+import { ErrorDetails } from "@/components/ErrorDetails";
+import { api, type ConnectionState } from "@/lib/api";
+import { usePluginUpdates } from "@/lib/pluginUpdates";
 import { ServerContext, useServerConnection, useServerKey } from "@/lib/serverConnection";
 import { errorMessage } from "@/lib/format";
 import { ActionsContext, type Perform, type StartJob } from "@/lib/actions";
@@ -22,13 +24,18 @@ import { StackPanel } from "@/components/StackPanel";
 import { RunSwitcher } from "@/components/RunSwitcher";
 import { JobsContext } from "@/lib/inlineJob";
 import { Toaster } from "@/components/ui/sonner";
+import { ApprovalRequests } from "@/components/ApprovalRequests";
 import { listenForAgentEvents } from "@/lib/agentEvents";
 import { ServerConnection, ServerConnectionTrigger } from "@/components/ServerConnection";
-import { ServerUpdate } from "@/components/ServerUpdate";
+import { ServerUpdate, ServerUpdateDialog, ServerVersionNotice } from "@/components/ServerUpdate";
 import { Prompts } from "@/components/Prompts";
 import { RestartReminder } from "@/components/RestartReminder";
+import { ServerUpdateNotice } from "@/components/ServerUpdateNotice";
+import { AppUpdateNotice } from "@/components/AppUpdate";
+import { PluginUpdateNotice } from "@/components/PluginUpdates";
+import { LocalRestartNotice } from "@/components/LocalRestartNotice";
 import { RestartsProvider } from "@/lib/restarts";
-import { PlacementsContext, PluginsContext, placementKey, useLivePlugins, usePluginPlacements, type Placed } from "@/plugins/placements";
+import { PlacementsContext, PluginsContext, placementKey, usePluginPlacements, type Placed } from "@/plugins/placements";
 import { Placement } from "@/plugins/Slot";
 import { displayRequested } from "@/plugins/DashboardCards";
 import { PluginDialogs } from "@/plugins/dialogs";
@@ -59,7 +66,11 @@ const sections: NavTab[] = [
   { key: "jobs", value: "jobs", name: "Jobs", icon: Activity, section: "jobs" },
 ];
 
-function WorkspaceIdentity({ path, connection }: { path?: string; connection?: ConnectionState }) {
+function WorkspaceIdentity({ path, connection, onManageTransports }: {
+  path?: string;
+  connection?: ConnectionState;
+  onManageTransports?: () => void;
+}) {
   return (
     <header className="workspace-identity">
       <div className="app-brand">
@@ -72,7 +83,7 @@ function WorkspaceIdentity({ path, connection }: { path?: string; connection?: C
           <span className="truncate">{path}</span>
         </p>
       )}
-      <ServerConnectionTrigger state={connection} />
+      <ServerConnectionTrigger state={connection} onManageTransports={onManageTransports} />
     </header>
   );
 }
@@ -114,7 +125,8 @@ function FullApp() {
   return (
     <ServerConnection state={state}>
       <Prompts />
-      {state?.status === "connected" && state.update ? (
+      <ServerUpdateDialog />
+      {state?.status === "connected" && state.update?.required ? (
         <div className="app-shell">
           <WorkspaceIdentity connection={state} />
           <main><ServerUpdate state={state} update={state.update} /></main>
@@ -127,7 +139,13 @@ function FullApp() {
         <div className="app-shell">
           <WorkspaceIdentity connection={state} />
           <main>
-            {problem ? <p role="alert" className="text-sm text-destructive">{problem}</p> :
+            {problem ? (
+              <Surface className="mx-auto grid max-w-lg grid-cols-1 gap-3 p-5">
+                <ErrorDetails message={state ? `Couldn’t connect to ${state.label}.` : "Couldn’t check the server connection."} error={problem} />
+                {state?.status === "disconnected" && <p role="status" className="text-sm">Trying again automatically…</p>}
+                <ServerConnectionTrigger state={state}>Reconnect or switch servers</ServerConnectionTrigger>
+              </Surface>
+            ) :
               <p role="status" className="text-sm text-muted-foreground">Connecting to the server…</p>}
           </main>
         </div>
@@ -138,6 +156,8 @@ function FullApp() {
 
 function WorkspaceApp({ connection, appearance }: { connection: ConnectionState; appearance: ReturnType<typeof useTheme> }) {
   const { theme, preference, selectTheme } = appearance;
+  const [disconnected, setDisconnected] = useState(false);
+  useEffect(() => kind === "web" ? onEvent("connection:lost", () => setDisconnected(true)) : undefined, []);
   const { jobs, finished, watchJob } = useJobList();
   useEffect(() => listenForAgentEvents(), []);
   const [changes, setChanges] = useState(0);
@@ -145,10 +165,38 @@ function WorkspaceApp({ connection, appearance }: { connection: ConnectionState;
   useEffect(() => onEvent("annotations.changed", () => setChanges((c) => c + 1)), []);
   const refreshKey = finished + changes;
   const settings = useAsync(api.settings, refreshKey);
-  const plugins = useLivePlugins();
-  const clientPlugins = useAsync(() => kind === "desktop" ? clientPluginApi.list() : Promise.resolve([]));
-  const { known, placements } = usePluginPlacements(plugins, { data: clientPlugins.data, atConnect: clientPlugins.data });
-  const [chosenTab, setTab] = useState<string>();
+  // Plugins with UI take effect when the app next connects; a placement's feature turns it on and off as it goes.
+  const pluginUpdates = usePluginUpdates();
+  const plugins = pluginUpdates.server.plugins;
+  const clientPlugins = pluginUpdates.client.plugins;
+  const { known, placements, uiChanges } = usePluginPlacements(plugins, clientPlugins);
+  const content = useRef<HTMLElement>(null);
+  const [chosenTab, setChosenTab] = useState<string>();
+  const setTab = useCallback((value: string) => {
+    // Reset the shared pane before the destination can focus a specific job, overlay or update.
+    if (content.current) content.current.scrollTop = 0;
+    setChosenTab(value);
+  }, []);
+  const [settingsSection, setSettingsSection] = useState("appearance");
+  const [transportsOnly, setTransportsOnly] = useState(false);
+  const showTransports = () => {
+    setTransportsOnly(true);
+    setSettingsSection("plugins");
+    setTab("settings");
+  };
+  const [focusUpdates, setFocusUpdates] = useState(false);
+  const reviewPluginUpdates = () => {
+    setSettingsSection("updates");
+    setTab("settings");
+    setFocusUpdates(true);
+  };
+  // The Settings chunk may still be loading, or the panel may already be open.
+  const focusUpdateList = (panel: HTMLDivElement | null) => {
+    if (!panel) return;
+    panel.focus({ preventScroll: true });
+    panel.scrollIntoView({ block: "start" });
+    setFocusUpdates(false);
+  };
   const [pageParams, setPageParams] = useState<Record<string, string>>({});
   useEffect(() => handleNavigation(({ page, params }) => {
     setPageParams(params ?? {});
@@ -162,7 +210,7 @@ function WorkspaceApp({ connection, appearance }: { connection: ConnectionState;
       return;
     }
     setTab(`page:${page}`);
-  }), []);
+  }), [setTab]);
   const headerKey = useServerKey("nav-header");
   const [headerChoice, setHeaderChoice] = useState(() => readPreference(headerKey) ?? "");
   const chooseHeader = (key: string) => {
@@ -208,7 +256,7 @@ function WorkspaceApp({ connection, appearance }: { connection: ConnectionState;
 
   const identity = (path?: string) => pluginHeader
     ? <Placement placement={pluginHeader} props={{ server: { label: connection.label } }} />
-    : <WorkspaceIdentity path={path} connection={connection} />;
+    : <WorkspaceIdentity path={path} connection={connection} onManageTransports={configured ? showTransports : undefined} />;
   const defaultTabs: NavTab[] = [
     ...sections,
     ...placements.filter((p) => p.slot === "nav.item").map((item): NavTab => ({
@@ -220,7 +268,16 @@ function WorkspaceApp({ connection, appearance }: { connection: ConnectionState;
   // A browser lands on the web plugin's dashboard, once its placements are loaded.
   const tab = chosenTab ?? (kind === "web" && pages.some((p) => placementKey(p) === "web.dashboard") ? "page:web.dashboard" : "stack");
 
-  const alert = (error || settings.error) && (
+  const approvals = !disconnected && can("ApprovalService.Decide") && <ApprovalRequests />;
+  const alert = disconnected ? (
+    <Surface role="alert" className="sticky top-0 z-10 mb-4 flex flex-wrap items-center justify-between gap-2 p-3">
+      <div className="text-sm">
+        <strong>Connection lost</strong>
+        <p>Updates have stopped. Reloading clears unsaved changes.</p>
+      </div>
+      <Button size="sm" onClick={() => window.location.reload()}>Reload to reconnect</Button>
+    </Surface>
+  ) : (error || settings.error) && (
     <div role="alert" className="mb-4 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
       {error ?? settings.error}
     </div>
@@ -232,7 +289,7 @@ function WorkspaceApp({ connection, appearance }: { connection: ConnectionState;
       <ActionsContext.Provider value={{ perform, startJob, watchJob, refreshKey, onChanged, openOverlay }}>
         <PluginsContext.Provider value={known}>
         <PlacementsContext.Provider value={placements}>
-        <EditorProvider>
+        <EditorProvider workspaceRoot={data?.workspaceRoot}>
         <Toaster theme={theme} />
         <PluginDialogs />
         <BackgroundPlacements placements={placements} />
@@ -241,6 +298,7 @@ function WorkspaceApp({ connection, appearance }: { connection: ConnectionState;
             <>
               {identity(data?.workspaceRoot)}
               <main>
+                {approvals}
                 {alert}
                 {data ? <SetupView settings={data} /> : settings.loading && <p className="text-sm text-muted-foreground">Loading…</p>}
               </main>
@@ -254,10 +312,16 @@ function WorkspaceApp({ connection, appearance }: { connection: ConnectionState;
               <div className="workspace-rail">
                 {identity(data.workspaceRoot)}
                 {activeStack && can("OverlayService.Use") && <RunSwitcher settings={data} onShowOverlays={() => openOverlay(data.activeOverlayId)} />}
-                <SidebarTabList nav={nav} running={running} />
-                <RestartReminder />
+                <SidebarTabList nav={nav} running={running} pluginUpdates={pluginUpdates.count} />
+                <RestartReminder uiChanges={uiChanges} />
+                <AppUpdateNotice />
+                <LocalRestartNotice connection={connection} />
+                <ServerVersionNotice state={connection} />
+                <ServerUpdateNotice />
+                <PluginUpdateNotice updates={pluginUpdates} onReview={reviewPluginUpdates} />
               </div>
-              <main className="workspace-content">
+              <main className="workspace-content" ref={content}>
+                {approvals}
                 {alert}
                 <TabsContent value="stack">
                   {activeStack ? (
@@ -293,6 +357,9 @@ function WorkspaceApp({ connection, appearance }: { connection: ConnectionState;
                 </WorkspacePanel>
                 <WorkspacePanel value="settings">
                   <SettingsPanel settings={data} theme={preference} onThemeChange={selectTheme}
+                    section={settingsSection} onSectionChange={setSettingsSection} pluginUpdates={pluginUpdates}
+                    transportsOnly={transportsOnly} onTransportsOnlyChange={setTransportsOnly}
+                    updatesPanel={focusUpdates ? focusUpdateList : undefined}
                     header={headerChoice} onHeaderChange={chooseHeader}
                     navigation={{ tabs: nav.ordered, onMove: nav.moveTo, onReset: nav.reset, custom: nav.custom }} />
                 </WorkspacePanel>

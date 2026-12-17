@@ -1,4 +1,5 @@
 import * as Activity from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/activityservice";
+import * as AppUpdate from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/appupdateservice";
 import * as ClientPlugins from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/clientpluginservice";
 import * as Connection from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/connectionservice";
 import * as Files from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/filesservice";
@@ -7,6 +8,7 @@ import * as Jobs from "../../bindings/github.com/literallyJoel/stack-orchestrato
 import * as Overlays from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/overlayservice";
 import * as Plugins from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/pluginservice";
 import * as Prompts from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/promptservice";
+import * as Server from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/serverservice";
 import * as Settings from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/settingsservice";
 import * as Stats from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/statsservice";
 import * as Stacks from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/stackservice";
@@ -73,6 +75,9 @@ export type EditorInfo = Sent<editor.Editor>;
 export type EditorChoice = Sent<desktop.EditorChoice>;
 /** A placement as its manifest has it, where order, hosts and requires may be left out. */
 export type PluginPlacement = manifest.Placement;
+/** Whether a release newer than the server has been published. */
+export type ServerUpdates = Sent<server.UpdateInfo>;
+export type PluginOffer = Sent<server.PluginOffer>;
 export type PluginInfo = Omit<Sent<server.PluginInfo>, "placements"> & { placements: PluginPlacement[] };
 
 export { Tone } from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/server/models";
@@ -196,6 +201,30 @@ export const statsApi = {
   stacksOverview: () => sent(Stats.StacksOverview()),
 };
 
+// Moving from a hover card to its dialog should reuse even an in-flight
+// request. Keep only the most recent range and let failed requests retry.
+function notesReader(read: typeof Server.ReleaseNotes) {
+  let last: { key: string; expires: number; request: ReturnType<typeof load> } | undefined;
+  const load = (plugin: string, from: string, to: string) => sent(read(plugin, from, to));
+  return (plugin: string, from: string, to: string) => {
+    const key = JSON.stringify([plugin, from, to]);
+    if (last?.key === key && Date.now() < last.expires) return last.request;
+    const request = load(plugin, from, to);
+    last = { key, expires: Date.now() + 60_000, request };
+    request.catch(() => { if (last?.request === request) last = undefined; });
+    return request;
+  };
+}
+
+export const serverApi = {
+  info: () => sent(Server.Info()),
+  /** Only admins may ask. */
+  updates: () => sent(Server.Updates()),
+  notes: notesReader(Server.ReleaseNotes),
+  /** Installs the latest release in place of the server, which restarts on it once it has answered. Only admins may. */
+  update: () => sent(Server.Update()),
+};
+
 export const activityApi = {
   recent: (limit: number) => sent(Activity.Recent(limit)),
 };
@@ -208,9 +237,8 @@ export const pluginApi = {
   openTerminal: (command: string) => Plugins.OpenTerminal(command),
   enable: (id: string) => Plugins.Enable(id),
   disable: (id: string) => Plugins.Disable(id),
-  /** The catalogue's versions of each plugin, oldest first. */
-  available: () => sent(Plugins.Available()),
-  /** Installs a version from the catalogue, which stays off until it is enabled. */
+  /** Compatible new installs and updates, keyed by plugin ID. */
+  offers: () => sent(Plugins.Offers()),
   install: (id: string, version: string) => Plugins.Install(id, version),
   /** Stops an enabled plugin and starts it again, which applies settings it reads only as it starts. */
   restart: (id: string) => Plugins.Restart(id),
@@ -223,7 +251,7 @@ export const pluginApi = {
 };
 
 /** The calls the Plugins page makes for a group of plugins: the server's, or this computer's. */
-export type PluginGroupApi = Pick<typeof pluginApi, "list" | "enable" | "disable" | "restart" | "dependents" | "logs" | "settings" | "setSettings">;
+export type PluginGroupApi = Pick<typeof pluginApi, "list" | "offers" | "install" | "enable" | "disable" | "restart" | "dependents" | "logs" | "settings" | "setSettings">;
 
 /** The plugins installed on this computer, whose desktop parts the app runs. */
 export const clientPluginApi = {
@@ -237,14 +265,29 @@ export const clientPluginApi = {
   setSettings: (id: string, values: Record<string, unknown>) => ClientPlugins.SetSettings(id, values),
   /** The catalogue's versions, oldest first, of the plugins with a desktop part built for this computer. */
   available: () => sent(ClientPlugins.Available()),
+  offers: () => sent(ClientPlugins.Offers()),
   install: (id: string, version: string) => ClientPlugins.Install(id, version),
   /** Installs the newest version this app supports and turns it on: Install and Update for a server that needs the plugin. */
   installCompatible: (id: string) => ClientPlugins.InstallCompatible(id),
-  /** What the latest app release would stop working, or null when nothing. */
-  appUpdate: () => ClientPlugins.AppUpdate(),
+  /** What updating the app to a release would stop working, or null when nothing. */
+  appUpdate: (version: string) => ClientPlugins.AppUpdate(version),
+};
+
+/** Whether a release newer than this app has been published. */
+export type AppUpdates = desktop.AppUpdates;
+
+export const appUpdateApi = {
+  /** What the last check, at start and every 6 hours, found. */
+  state: () => AppUpdate.State(),
+  notes: notesReader(AppUpdate.ReleaseNotes),
+  check: () => AppUpdate.Check(),
+  /** Replaces the app with a release, such as 1.4.0, then starts it again. */
+  install: (version: string) => AppUpdate.Install(version),
 };
 
 export type ConnectionState = desktop.ConnectionState;
+/** Each step of updating the connected server, as it goes. */
+export type ServerUpdateProgress = Sent<desktop.ServerUpdateProgress>;
 /** A saved server: the transport that reaches it, and that transport's own settings for it. */
 export type Target = desktop.Target;
 
@@ -257,8 +300,8 @@ export const connectionApi = {
   useServer: (id: string): Promise<void> => Connection.UseServer(id),
   deleteServer: (id: string) => Connection.DeleteServer(id),
   cancelConnect: () => Connection.CancelConnect(),
-  /** Makes the connected server run this app's build, then reconnects. */
-  updateServer: () => Connection.UpdateServer(),
+  /** Makes the connected server run this app's build, then reconnects, sending server-update:progress at each step. */
+  updateServer: () => sent(Connection.UpdateServer()),
   listFiles: (path: string) => sent(Files.List(path)),
 };
 

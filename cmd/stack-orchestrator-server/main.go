@@ -11,5 +11,5 @@ import (
 )
 
 func main() {
-	os.Exit(server.Main("stack-orchestrator-server", os.Args[1:]))
+	os.Exit(server.Main(server.Program, os.Args[1:]))
 }

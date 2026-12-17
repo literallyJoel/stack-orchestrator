@@ -4,6 +4,7 @@ import { Settings2 } from "lucide-react";
 import { TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useNavOrder } from "@/lib/navOrder";
 import { useTabReorder } from "@/lib/useTabReorder";
+import { PluginUpdateCount } from "./PluginUpdates";
 
 /** A tab of the sidebar: `key` identifies it in the saved order; `value` is what selecting it shows. */
 export type NavTab = { key: string; value: string; name: string; icon: LucideIcon; section?: string; accent?: string };
@@ -34,7 +35,9 @@ export function useSidebarNav(defaultTabs: NavTab[]) {
  * The sidebar's tab list: the tabs the user can drag, or move with Alt and an
  * arrow key, then Settings. It belongs inside the sidebar's `Tabs`.
  */
-export function SidebarTabList({ nav, running }: { nav: ReturnType<typeof useSidebarNav>; running: number }) {
+export function SidebarTabList({ nav, running, pluginUpdates = 0 }: {
+  nav: ReturnType<typeof useSidebarNav>; running: number; pluginUpdates?: number;
+}) {
   const hint = useId();
   const { reorder } = nav;
   return (
@@ -50,6 +53,7 @@ export function SidebarTabList({ nav, running }: { nav: ReturnType<typeof useSid
             {key === "jobs" && running > 0 && (
               <span className="job-count" aria-label={`${running} running`}>{running}</span>
             )}
+            {key === settingsTab.key && <PluginUpdateCount count={pluginUpdates} />}
             {key !== settingsTab.key && <span className="app-tab-grip" aria-hidden="true" />}
           </TabsTrigger>
         ))}

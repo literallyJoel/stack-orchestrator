@@ -18,6 +18,11 @@ export function copyText(text: string) {
 
 export const kind: "desktop" | "web" = "desktop";
 
+// A browser calls the server on a new connection once its own is lost, as
+// after the server restarted (host.web.ts). The app reconnects by itself.
+export const callAfresh = (_method: string, _params?: unknown[]): Promise<unknown> =>
+  Promise.reject(new Error("The app reconnects to the server by itself"));
+
 // The desktop's user may call every method. The browser's may not (host.web.ts).
 export const can = (_method: string) => true;
 export async function loadPermissions() {}
@@ -37,4 +42,6 @@ export const capabilities = {
   keychain: true,
   transports: true,
   nativeMenus: true,
+  /** The app updates itself from its releases. */
+  updates: true,
 };

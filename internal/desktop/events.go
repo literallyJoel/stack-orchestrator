@@ -9,4 +9,6 @@ import (
 func init() {
 	application.RegisterEvent[ConnectionState](connectionEvent)
 	application.RegisterEvent[[]desktopapi.Pending](promptsEvent)
+	application.RegisterEvent[AppUpdates](appUpdateEvent)
+	application.RegisterEvent[ServerUpdateProgress](serverUpdateEvent)
 }

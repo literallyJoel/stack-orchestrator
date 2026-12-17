@@ -1,9 +1,11 @@
 // lib/host for the web build: the browser stands in for the Wails runtime.
 import type * as desktop from "@/lib/host";
-import { call, onEvent as onServerEvent } from "./rpc";
+import { call, callAfresh as callServerAfresh, onEvent as onServerEvent } from "./rpc";
 
 // Events come from the server over the web client's socket.
 export const onEvent: (...args: Parameters<typeof desktop.onEvent>) => () => void = onServerEvent;
+
+export const callAfresh: typeof desktop.callAfresh = callServerAfresh;
 
 export async function openURL(url: string) {
   window.open(url, "_blank", "noopener");
@@ -22,6 +24,7 @@ export const capabilities: typeof desktop.capabilities = {
   keychain: false,
   transports: false,
   nativeMenus: false,
+  updates: false,
 };
 
 // The methods the signed-in user's role allows, as patterns of the server's
