@@ -1,0 +1,18 @@
+{
+  "name": "@stack-orchestrator/plugin-t3",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "vite build ui && node ../../scripts/plugin-chunks.mjs"
+  },
+  "dependencies": {
+    "@stack-orchestrator/plugin-ui": "^0.1.0",
+    "lucide-react": "^1.77.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.2.4"
+  }
+}
