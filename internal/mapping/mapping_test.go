@@ -41,6 +41,18 @@ var _ = ginkgo.Describe("Service mapping", func() {
 		}
 	})
 
+	ginkgo.It("requires an unambiguous mount when the image has no working directory", func() {
+		repos := []workspace.Repo{{Name: "shop", Path: "/work/shop"}, {Name: "api", Path: "/work/api"}}
+		service := compose.Service{Image: "nginx", Mounts: []compose.Mount{
+			{Source: "/etc/localtime", Target: "/etc/localtime"},
+			{Source: "/work/shop/public", Target: "/usr/share/nginx/html"},
+			{Source: "/work/shop/config", Target: "/etc/nginx/conf.d"},
+		}}
+		Expect(Candidate(service, repos)).To(Equal([]string{"shop"}))
+		service.Mounts = append(service.Mounts, compose.Mount{Source: "/work/api", Target: "/api"})
+		Expect(Candidate(service, repos)).To(BeEmpty())
+	})
+
 	ginkgo.It("chooses the repository at the working directory", func() {
 		root := filepath.Join(string(filepath.Separator), "sr")
 		repos := []workspace.Repo{

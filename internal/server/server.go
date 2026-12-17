@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/literallyJoel/stack-orchestrator/internal/activity"
 	"github.com/literallyJoel/stack-orchestrator/internal/approvals"
 	"github.com/literallyJoel/stack-orchestrator/internal/checks"
 	"github.com/literallyJoel/stack-orchestrator/internal/coreapi"
@@ -64,6 +65,30 @@ func New(appDir string, stop func()) *Server {
 			pluginEvents.Publish(name, data)
 		}
 	}}
+	// The activity log follows the jobs, and sends each item to the clients.
+	d.activity = activity.New()
+	d.activity.OnAdd = func(it activity.Item) { d.emit(activity.Event, it) }
+	d.monitor = newMonitor(d)
+	broadcast := d.Emit
+	d.Emit = func(name string, data any) {
+		// A checkout can change even when the subsequent build or swap fails.
+		// Drop the cached commits before dashboards react to the event.
+		info, job := data.(jobs.Info)
+		job = job && name == jobs.UpdateEvent
+		if name == ConfigChangedEvent || (job && info.Status != jobs.Running) {
+			d.runningCache.invalidate()
+		}
+		broadcast(name, data)
+		if name == ConfigChangedEvent {
+			// The stack's services may have changed, and so what its hook says.
+			d.monitor.invalidate()
+		}
+		if job {
+			if it, ok := activity.FromJob(info); ok {
+				d.activity.Add(it)
+			}
+		}
+	}
 	d.approvals.Emit = d.Emit
 	d.Jobs = jobs.NewManager(d.Emit)
 	d.Checks = checks.New(d.Jobs)
@@ -98,6 +123,7 @@ func New(appDir string, stop func()) *Server {
 		&OverlayService{d: d},
 		&JobService{d: d},
 		statsService,
+		&ActivityService{d: d},
 		&FilesService{d: d},
 		approvalService,
 		&PluginService{d: d, store: plugins, host: s.plugins, settings: pluginSettings, catalogueURL: catalogue.URL},
@@ -128,7 +154,7 @@ func connContext(ctx context.Context, caller string) context.Context {
 func (s *Server) forwardCall(ctx context.Context, plugin, method string, args []json.RawMessage) (json.RawMessage, error) {
 	var result json.RawMessage
 	reads := s.reads()
-	allow, err := s.authorize(plugin, identity.CallerFrom(ctx).WebUser(), method, reads)
+	allow, err := s.authorize(plugin, identity.CallerFrom(ctx).WebUser(), method, args, reads)
 	if err == nil {
 		result, err = s.RPC.Call(context.WithValue(ctx, allowedKey{}, allow), method, args)
 	}
@@ -156,8 +182,10 @@ func connDone(ctx context.Context) <-chan struct{} {
 // CoreAPI serves the plugins' calls to the core: the core API.
 func (s *Server) CoreAPI() *rpc.Server { return s.plugins.API() }
 
+// Start starts the plugins and the monitor's background sampling.
 func (s *Server) Start() {
 	s.plugins.Start()
+	s.Deps.monitor.Start()
 }
 
 // Stop lets jobs shut down while their plugins are still available.
@@ -167,6 +195,7 @@ func (s *Server) Stop() {
 	if err := s.Deps.Jobs.Shutdown(ctx); err != nil {
 		log.Printf("Stopping before all jobs finished: %v", err)
 	}
+	s.Deps.monitor.Stop()
 	s.plugins.Stop()
 }
 
