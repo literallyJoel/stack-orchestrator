@@ -36,6 +36,8 @@ export type OverlayItem = {
   repos: { repo: string; branch: string }[];
   annotations: Annotations;
 };
+/** What an overlay.source placement hands the New overlay dialogs to fill in. */
+export type OverlaySource = { name?: string; repos: { repo: string; branch: string }[] };
 export type ServiceItem = { stackId: string; name: string };
 export type StackItem = { id: string; name: string; active: boolean };
 export type SavedServer = {
@@ -47,12 +49,15 @@ export type SavedServer = {
 
 /** The props each slot passes to its placements' components. */
 export type SlotProps = {
+  "repos.actions": {};
   "repo.actions": { repo: RepoItem };
   "worktree.actions": { worktree: WorktreeItem };
   "overlay.actions": { overlay: OverlayItem };
   "service.actions": { service: ServiceItem };
   "stack.actions": { stack: StackItem };
+  "repo.badges": { repo: RepoItem };
   "overlay.badges": { overlay: OverlayItem };
+  "overlay.source": { onPick: (source: OverlaySource) => void };
   "dashboard.card": { stack: StackItem };
   "settings.section": {};
   "setup.step": {};
