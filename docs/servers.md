@@ -52,6 +52,29 @@ or launchd. Use `uninstall-service` to remove that registration. To diagnose a
 startup problem, use `status` to check for an existing server and `serve` to
 run one in the foreground.
 
+## Connect over Tailscale SSH
+
+Use this for desktop access to an existing [server](#install-the-server-by-hand).
+The connection uses the Tailscale client on each machine. It works independently
+of browser access and the plugins installed on the server.
+
+1. Sign in to Tailscale on this computer. The [Tailscale CLI](https://tailscale.com/docs/reference/tailscale-cli)
+   and OpenSSH must be available on your PATH.
+2. Enable [Tailscale SSH](https://tailscale.com/docs/features/tailscale-ssh)
+   on the remote machine. Its tailnet policy must allow you to reach port 22
+   and sign in as the account running Stack Orchestrator.
+3. Install and enable **Tailscale** in **Manage Transports**
+   or choose **Install Tailscale** in the initial server picker.
+4. Choose **Add Tailscale server** or **Add server → Tailscale server**.
+   Select the device, enter the remote
+   account name and save. Set **Advanced → Server executable path** if the
+   remote shell can’t find the executable.
+5. Choose **Connect** and complete any browser check. If a background
+   connection or update needs verification, reconnect from the picker first.
+
+The picker remembers the device ID. If you replace a machine, edit the saved
+server and select its replacement even if you reused the hostname.
+
 ## Add a plugin
 
 **Settings → Plugins** distinguishes plugins on the selected server from
@@ -133,6 +156,17 @@ users, replace any incoming user header with the verified username
 (default `X-Forwarded-User`), and forward WebSocket upgrades for `/rpc`.
 Once loopback is trusted as a proxy, direct requests without the header
 are rejected. Use this setup only on a host where local clients are trusted.
+
+For HTTPS on a tailnet, enable **Web access** and **Tailscale** on the
+**server**. Enable MagicDNS and HTTPS in your tailnet. In the Tailscale
+plugin’s settings, choose a hostname, enter an auth key and restart the
+plugin. Approve the new device if your tailnet requires it. This service
+has its own device identity. Once it has joined, you can clear the key.
+
+Open the service’s full HTTPS address from a device on your tailnet. Under
+**Web access → Access**, use each person’s Tailscale login. Tagged devices
+have no individual login. Requests from the tailnet use a private socket,
+so leave **Trusted proxies** alone unless you also run a reverse proxy.
 
 Assign usernames under **Access**. Unlisted users are denied. **View logs**
 shows viewers the latest 300 lines. Operators and admins can follow live
