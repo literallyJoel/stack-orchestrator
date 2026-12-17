@@ -1,0 +1,350 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/literallyJoel/stack-orchestrator/docs/plugins/manifest.schema.json",
+  "title": "Stack Orchestrator plugin manifest",
+  "description": "plugin.json at a plugin's root. Plugin protocol 0.1.0; see manifest.md.",
+  "type": "object",
+  "required": ["id", "name", "version", "contracts"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "id": { "$ref": "#/$defs/pluginId" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "version": { "$ref": "#/$defs/version" },
+    "description": { "type": "string" },
+    "contracts": {
+      "type": "object",
+      "required": ["protocol"],
+      "additionalProperties": false,
+      "properties": {
+        "protocol": { "$ref": "#/$defs/range" },
+        "coreApi": { "$ref": "#/$defs/range" },
+        "uiSdk": { "$ref": "#/$defs/range" },
+        "desktopApi": { "$ref": "#/$defs/range" }
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "enum": ["annotations", "secrets", "stats", "forwardCalls", "events", "tools", "compose", "stacks", "agentCalls"] }
+    },
+    "dependencies": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "required": { "$ref": "#/$defs/pluginIds" },
+        "optional": { "$ref": "#/$defs/pluginIds" }
+      }
+    },
+    "server": { "$ref": "#/$defs/part" },
+    "desktop": {
+      "type": "object",
+      "required": ["command"],
+      "additionalProperties": false,
+      "properties": {
+        "command": { "$ref": "#/$defs/command" },
+        "methods": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/method" }
+        }
+      }
+    },
+    "methods": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/method" }
+    },
+    "settings": { "$ref": "#/$defs/objectSchema" },
+    "annotations": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*\\.[a-z][A-Za-z0-9]*$" },
+      "additionalProperties": { "$ref": "#/$defs/schema" }
+    },
+    "mcp": {
+      "type": "object",
+      "required": ["tools"],
+      "additionalProperties": false,
+      "properties": {
+        "tools": { "type": "array", "items": { "$ref": "#/$defs/tool" } }
+      }
+    },
+    "extensionPoints": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/extensionPoint" }
+    },
+    "contributes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["point", "version"],
+        "additionalProperties": false,
+        "properties": {
+          "point": { "$ref": "#/$defs/pointName" },
+          "version": { "$ref": "#/$defs/range" }
+        }
+      }
+    },
+    "gates": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/gate" }
+    },
+    "strategy": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "requires": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "healthcheck": { "type": "boolean" },
+            "label": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    },
+    "transport": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "encryption": { "type": "string", "minLength": 1 },
+        "authentication": { "type": "string", "minLength": 1 }
+      }
+    },
+    "ui": {
+      "type": "object",
+      "required": ["placements"],
+      "additionalProperties": false,
+      "properties": {
+        "placements": { "type": "array", "items": { "$ref": "#/$defs/placement" } }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "anyOf": [
+          { "required": ["server"] },
+          { "required": ["methods"] },
+          { "required": ["mcp"] },
+          { "required": ["extensionPoints"] },
+          { "required": ["contributes"], "properties": { "contributes": { "contains": { "properties": { "point": { "not": { "const": "core.transport" } } } } } } }
+        ]
+      },
+      "then": { "required": ["server"], "properties": { "contracts": { "required": ["coreApi"] } } }
+    },
+    {
+      "if": { "required": ["contributes"], "properties": { "contributes": { "contains": { "properties": { "point": { "const": "core.transport" } } } } } },
+      "then": { "required": ["desktop"] }
+    },
+    {
+      "if": { "required": ["transport"] },
+      "then": {
+        "required": ["contributes"],
+        "properties": { "contributes": { "contains": { "properties": { "point": { "const": "core.transport" } } } } }
+      }
+    },
+    {
+      "if": { "required": ["gates"] },
+      "then": {
+        "required": ["contributes"],
+        "properties": { "contributes": { "contains": { "properties": { "point": { "const": "core.gate" } } } } }
+      }
+    },
+    {
+      "if": { "required": ["strategy"] },
+      "then": {
+        "required": ["contributes"],
+        "properties": { "contributes": { "contains": { "properties": { "point": { "const": "core.swapStrategy" } } } } }
+      }
+    },
+    {
+      "if": { "required": ["desktop"] },
+      "then": { "properties": { "contracts": { "required": ["desktopApi"] } } }
+    },
+    {
+      "if": { "required": ["ui"] },
+      "then": { "properties": { "contracts": { "required": ["uiSdk"] } } }
+    }
+  ],
+  "$defs": {
+    "part": {
+      "type": "object",
+      "required": ["command"],
+      "additionalProperties": false,
+      "properties": {
+        "command": { "$ref": "#/$defs/command" }
+      }
+    },
+    "command": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "pluginId": {
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+      "not": { "enum": ["annotations", "clients", "compose", "forward", "jobs", "points", "secrets", "settings", "stacks", "stats", "swap", "keychain", "menu", "notifications", "open", "prompt", "server", "core", "plugin"] }
+    },
+    "pluginIds": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/pluginId" }
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$"
+    },
+    "range": { "type": "string", "minLength": 1 },
+    "schema": { "$ref": "https://json-schema.org/draft/2020-12/schema" },
+    "objectSchema": {
+      "allOf": [
+        { "$ref": "#/$defs/schema" },
+        { "type": "object", "required": ["type"], "properties": { "type": { "const": "object" } } }
+      ]
+    },
+    "method": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*\\.[A-Z][A-Za-z0-9]*$" },
+        "description": { "type": "string" },
+        "readOnly": { "type": "boolean" },
+        "params": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "schema"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
+              "schema": { "$ref": "#/$defs/schema" }
+            }
+          }
+        },
+        "result": { "$ref": "#/$defs/schema" }
+      }
+    },
+    "tool": {
+      "type": "object",
+      "required": ["name", "description", "input", "badge"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "maxLength": 64, "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*\\.[a-z][a-z0-9_]*$" },
+        "description": { "type": "string", "minLength": 1 },
+        "input": { "$ref": "#/$defs/objectSchema" },
+        "badge": { "enum": ["read", "reversible", "interrupting"] },
+        "askFirst": { "type": "boolean" }
+      }
+    },
+    "pointName": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*\\.[a-z][A-Za-z0-9]*$"
+    },
+    "extensionPoint": {
+      "type": "object",
+      "required": ["name", "kind", "version"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "$ref": "#/$defs/pointName" },
+        "kind": { "enum": ["additive", "exclusive"] },
+        "version": { "$ref": "#/$defs/version" },
+        "description": { "type": "string" }
+      }
+    },
+    "gate": {
+      "type": "object",
+      "required": ["point"],
+      "additionalProperties": false,
+      "properties": {
+        "point": {
+          "enum": [
+            "stack.beforeUp", "stack.afterUp", "overlay.beforeActivate", "overlay.afterActivate",
+            "swap.started", "swap.healthy", "swap.beforeSwitch", "swap.afterSwitch", "swap.stopped"
+          ]
+        },
+        "timeout": { "type": "integer", "minimum": 1, "default": 600 },
+        "before": { "$ref": "#/$defs/pluginIds" },
+        "after": { "$ref": "#/$defs/pluginIds" }
+      }
+    },
+    "hostCapability": { "enum": ["editor", "terminal", "keychain", "transports", "nativeMenus"] },
+    "placement": {
+      "type": "object",
+      "required": ["id", "slot", "label"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][A-Za-z0-9-]*$" },
+        "slot": {
+          "anyOf": [
+            {
+              "enum": [
+                "repo.actions", "worktree.actions", "overlay.actions", "service.actions", "stack.actions",
+                "overlay.badges", "settings.category", "settings.section", "setup.step",
+                "nav.item", "nav.header", "page", "background", "dashboard.card", "connection.targetForm"
+              ]
+            },
+            { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*\\.[a-z][A-Za-z0-9]*$" }
+          ]
+        },
+        "component": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$" },
+        "label": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "order": { "type": "integer", "default": 100 },
+        "display": { "enum": ["inline", "menu"], "default": "inline" },
+        "columns": { "enum": [1, 2], "default": 1 },
+        "when": { "type": "string", "minLength": 1 },
+        "hosts": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["desktop", "web"] },
+          "default": ["desktop", "web"]
+        },
+        "requires": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/hostCapability" } },
+        "category": { "type": "string", "minLength": 1 },
+        "page": { "type": "string", "pattern": "^[a-z][A-Za-z0-9-]*$" },
+        "icon": {
+          "enum": [
+            "activity", "bell", "bot", "box", "boxes", "bug", "calendar", "chart-bar", "check", "circle-dot",
+            "cloud", "code", "cog", "container", "cpu", "database", "file-text", "flask-conical", "folder",
+            "gauge", "git-branch", "git-merge", "globe", "hard-drive", "history", "house", "key-round", "layers",
+            "layout-dashboard", "link", "list", "lock", "mail", "message-square", "monitor", "network", "package",
+            "plug", "puzzle", "radio", "rocket", "route", "search", "send", "server", "settings", "shield",
+            "sparkles", "terminal", "timer", "upload", "users", "workflow", "wrench", "zap"
+          ]
+        },
+        "accent": { "enum": ["sun", "teal", "pink", "purple", "orange"] }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "slot": { "enum": ["settings.category", "nav.item"] } } },
+          "else": { "not": { "anyOf": [{ "required": ["icon"] }, { "required": ["accent"] }] } }
+        },
+        {
+          "if": { "properties": { "slot": { "enum": ["settings.category", "nav.item"] } } },
+          "then": { "not": { "required": ["component"] } },
+          "else": { "required": ["component"] }
+        },
+        {
+          "if": { "properties": { "slot": { "const": "settings.section" } } },
+          "then": { "required": ["category"] }
+        },
+        {
+          "if": { "properties": { "slot": { "const": "nav.item" } } },
+          "then": { "required": ["page"] }
+        },
+        {
+          "if": { "properties": { "slot": { "pattern": "\\.actions$" } } },
+          "else": { "not": { "required": ["display"] } }
+        },
+        {
+          "if": { "properties": { "slot": { "const": "dashboard.card" } } },
+          "else": { "not": { "required": ["columns"] } }
+        }
+      ]
+    }
+  }
+}
