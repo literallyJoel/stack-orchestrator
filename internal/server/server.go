@@ -6,11 +6,11 @@ package server
 
 import (
 	"context"
-	"log"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log"
 	"maps"
 	"os"
 	"path/filepath"
@@ -19,6 +19,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/activity"
@@ -31,6 +32,7 @@ import (
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/host"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/settings"
 	pluginstore "github.com/literallyJoel/stack-orchestrator/internal/plugin/store"
+	"github.com/literallyJoel/stack-orchestrator/internal/release"
 	"github.com/literallyJoel/stack-orchestrator/internal/rpc"
 )
 
@@ -41,6 +43,16 @@ type Server struct {
 	plugins *host.Supervisor
 	started time.Time
 	stop    func()
+	updates *UpdateChecker
+
+	// program is the standalone server's executable, which ServerService.Update
+	// replaces, or "" for the app's own server, which updates with the app.
+	program string
+	// restartOnUpdate restarts the server on the build Update installed; tests
+	// replace it. reexec is set when the server stops to run that build in its
+	// own place.
+	restartOnUpdate func() (string, func())
+	reexec          atomic.Bool
 
 	// pluginSettings holds the web plugin's settings, which give users their roles.
 	pluginSettings *settings.Store
@@ -93,6 +105,8 @@ func New(appDir string, stop func()) *Server {
 	d.Jobs = jobs.NewManager(d.Emit)
 	d.Checks = checks.New(d.Jobs)
 	s.Deps = d
+	s.updates = NewUpdateChecker(release.GitHub, func(info UpdateInfo) { d.Emit(UpdateEvent, info) })
+	s.restartOnUpdate = s.restartUpdated
 	plugins := pluginstore.Open(appDir)
 	pluginSettings := settings.Open(appDir, plugins, settings.Server)
 	s.pluginSettings = pluginSettings
@@ -182,10 +196,12 @@ func connDone(ctx context.Context) <-chan struct{} {
 // CoreAPI serves the plugins' calls to the core: the core API.
 func (s *Server) CoreAPI() *rpc.Server { return s.plugins.API() }
 
-// Start starts the plugins and the monitor's background sampling.
+// Start starts the plugins, the monitor's background sampling and the check for
+// updates.
 func (s *Server) Start() {
 	s.plugins.Start()
 	s.Deps.monitor.Start()
+	s.updates.Start()
 }
 
 // Stop lets jobs shut down while their plugins are still available.
@@ -195,6 +211,7 @@ func (s *Server) Stop() {
 	if err := s.Deps.Jobs.Shutdown(ctx); err != nil {
 		log.Printf("Stopping before all jobs finished: %v", err)
 	}
+	s.updates.Stop()
 	s.Deps.monitor.Stop()
 	s.plugins.Stop()
 }
@@ -305,6 +322,16 @@ func (s *ServerService) Info() ServerInfo {
 		Clients:     s.s.RPC.Clients(),
 		RunningJobs: s.runningJobs(),
 	}
+}
+
+// Updates says whether a newer release than this server has been published, as
+// the server last found out. Only admins may ask, as they are the ones who can
+// update the server.
+func (s *ServerService) Updates() UpdateInfo { return s.s.updates.Info() }
+
+// ReleaseNotes reads the changes a browser's admin can preview before updating.
+func (s *ServerService) ReleaseNotes(ctx context.Context, plugin, from, to string) ([]release.Note, error) {
+	return s.s.updates.client.Notes(ctx, plugin, from, to)
 }
 
 func (s *ServerService) runningJobs() int {

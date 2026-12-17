@@ -48,20 +48,34 @@ func SocketPath(appDir string) string { return filepath.Join(appDir, "server.soc
 func logPath(appDir string) string { return filepath.Join(appDir, "server.log") }
 
 // Serve runs the server for appDir in the foreground until it is stopped by a
-// signal or a client.
-func Serve(appDir string) error {
-	if err := os.MkdirAll(appDir, 0o700); err != nil {
+// signal or a client. program is the standalone server's executable, or "" for
+// the app's own server (see Server.program). When ServerService.Update
+// restarts the server itself, Serve then runs the new build in its place, with
+// the same arguments.
+func Serve(appDir, program string) error {
+	reexec, err := serve(appDir, program)
+	if err != nil || !reexec {
 		return err
+	}
+	log.Printf("Restarting on the new build")
+	return syscall.Exec(program, os.Args, os.Environ()) // #nosec G204 G702 -- program is this server's own executable, which Update replaced.
+}
+
+// serve runs the server until it stops, and says whether to run the new build
+// Update installed in its place.
+func serve(appDir, program string) (reexec bool, err error) {
+	if err := os.MkdirAll(appDir, 0o700); err != nil {
+		return false, err
 	}
 	lock, err := lockDaemon(appDir)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer func() { _ = lock.Close() }()
 
 	sock := SocketPath(appDir)
 	if len(sock) > maxSocketPath {
-		return fmt.Errorf("the socket path %s is too long for the system. Set STACK_ORCHESTRATOR_DIR to a shorter folder", sock)
+		return false, fmt.Errorf("the socket path %s is too long for the system. Set STACK_ORCHESTRATOR_DIR to a shorter folder", sock)
 	}
 	// Holding the lock means no server is using a socket left behind.
 	_ = os.Remove(sock)
@@ -69,11 +83,11 @@ func Serve(appDir string) error {
 	l, err := net.Listen("unix", sock)
 	syscall.Umask(old)
 	if err != nil {
-		return fmt.Errorf("listen on %s: %w", sock, err)
+		return false, fmt.Errorf("listen on %s: %w", sock, err)
 	}
 	if err := os.Chmod(sock, 0o600); err != nil {
 		_ = l.Close()
-		return err
+		return false, err
 	}
 
 	stopped := make(chan struct{})
@@ -82,6 +96,7 @@ func Serve(appDir string) error {
 		_ = l.Close()
 	})
 	srv := New(appDir, stop)
+	srv.program = program
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
 	defer signal.Stop(signals)
@@ -97,7 +112,8 @@ func Serve(appDir string) error {
 	log.Printf("Stack Orchestrator server %s listening on %s", Version(), sock)
 	srv.Start()
 	defer srv.Stop()
-	return srv.RPC.Serve(l)
+	err = srv.RPC.Serve(l)
+	return srv.reexec.Load(), err
 }
 
 // Dial connects to the server for appDir.
@@ -251,6 +267,10 @@ Commands:
   install-service    Run the server at login, with systemd or launchd.
   uninstall-service  Stop running the server at login.
   version            Print the version.
+  update [--check] [--version X.Y.Z]
+                     Install the latest release, or X.Y.Z, in place of this
+                     program and restart the server. --check only says if one
+                     is available. Run update --help for the steps the app runs.
   contract           Print the fingerprint of the API the app uses, which an
                      update checks against the app.
   methods            List the server's methods, with their arguments and results.
@@ -274,6 +294,18 @@ Set STACK_ORCHESTRATOR_DIR to use another folder.
 		usage()
 		return 2
 	}
+	force := args[0] == "stop" && len(args) == 2 && args[1] == "--force"
+	switch args[0] {
+	case "serve", "dial", "status", "stop", "install-service", "uninstall-service", "version", "contract", "methods":
+		if len(args) == 2 && (args[1] == "--help" || args[1] == "-h") {
+			usage()
+			return 0
+		}
+		if len(args) > 1 && !force {
+			fmt.Fprintf(os.Stderr, "%s %s: unexpected arguments %q\n", name, args[0], args[1:])
+			return 2
+		}
+	}
 	appDir, err := DefaultAppDir()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -285,7 +317,13 @@ Set STACK_ORCHESTRATOR_DIR to use another folder.
 	}
 	switch args[0] {
 	case "serve":
-		if err := Serve(appDir); err != nil {
+		program := ""
+		if name == Program {
+			if program, err = programPath(); err != nil {
+				return fail(err)
+			}
+		}
+		if err := Serve(appDir, program); err != nil {
 			if errors.Is(err, ErrRunning) {
 				fmt.Fprintln(os.Stderr, err)
 				return 0
@@ -319,7 +357,6 @@ Set STACK_ORCHESTRATOR_DIR to use another folder.
 			info.Version, info.Clients, info.RunningJobs, info.StartedAt.Format(time.RFC1123), info.AppDir)
 		return 0
 	case "stop":
-		force := len(args) > 1 && args[1] == "--force"
 		if err := callLocal(appDir, "ServerService.Stop", nil, force); err != nil {
 			return fail(err)
 		}
@@ -346,6 +383,15 @@ Set STACK_ORCHESTRATOR_DIR to use another folder.
 	case "version":
 		fmt.Println(Version())
 		return 0
+	case "update":
+		if name != Program {
+			return fail(errors.New("update is for the standalone server. The app is not updated here"))
+		}
+		exe, err := programPath()
+		if err != nil {
+			return fail(err)
+		}
+		return newUpdater(appDir, exe).run(args[1:])
 	case "contract":
 		fmt.Println(New("", nil).Contract())
 		return 0
@@ -381,6 +427,19 @@ Set STACK_ORCHESTRATOR_DIR to use another folder.
 	}
 }
 
+// programPath is this program's executable, the file an update replaces
+// rather than a link to it.
+func programPath() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	if real, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = real
+	}
+	return exe, nil
+}
+
 func defaultDirForHelp() string {
 	dir, err := DefaultAppDir()
 	if err != nil {
@@ -389,15 +448,18 @@ func defaultDirForHelp() string {
 	return dir
 }
 
-// callLocal calls a server method on this machine, for the command line.
-func callLocal(appDir, method string, result any, args ...any) error {
+func localClient(ctx context.Context, appDir string) (*rpc.Client, error) {
 	conn, err := Dial(appDir)
 	if err != nil {
-		return fmt.Errorf("no server is running: %w", err)
+		return nil, fmt.Errorf("no server is running: %w", err)
 	}
+	return rpc.NewClient(ctx, conn, nil)
+}
+
+func callLocal(appDir, method string, result any, args ...any) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	c, err := rpc.NewClient(ctx, conn, nil)
+	c, err := localClient(ctx, appDir)
 	if err != nil {
 		return err
 	}
