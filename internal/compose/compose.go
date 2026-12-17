@@ -105,11 +105,13 @@ func commandWithSecrets(st Project, args ...string) jobs.Func {
 }
 
 // Up starts the stack in the background.
-// Containers for services that are no longer enabled, for example after a
-// profile is switched off, are removed.
 func Up(st Project) jobs.Func { return commandWithSecrets(st, "up", "-d", "--remove-orphans") }
 
-func Down(st Project) jobs.Func { return Command(st, "down") }
+// Down also stops services whose profiles were deselected since the last start.
+func Down(st Project) jobs.Func {
+	st.Profiles = []string{"*"}
+	return Command(st, "down")
+}
 
 func Build(st Project) jobs.Func { return commandWithSecrets(st, "build") }
 
@@ -117,8 +119,12 @@ func Restart(st Project, service string) jobs.Func {
 	return Command(st, "restart", service)
 }
 
-func Logs(st Project, service string) jobs.Func {
-	return Command(st, "logs", "--follow", "--tail", "300", service)
+func Logs(st Project, service string, follow bool) jobs.Func {
+	args := []string{"logs", "--tail", "300"}
+	if follow {
+		args = append(args, "--follow")
+	}
+	return Command(st, append(args, "--", service)...)
 }
 
 type Service struct {
@@ -129,6 +135,9 @@ type Service struct {
 	// container.
 	WorkingDir string  `json:"workingDir,omitempty"`
 	Mounts     []Mount `json:"mounts,omitempty"`
+	// Healthcheck is whether the service defines a health check that is on.
+	Healthcheck bool              `json:"healthcheck,omitempty"`
+	Labels      map[string]string `json:"labels,omitempty"`
 }
 
 type Mount struct {
@@ -156,6 +165,11 @@ func ParseServices(out []byte) ([]Service, error) {
 			Build      *struct {
 				Context string `json:"context"`
 			} `json:"build"`
+			Healthcheck *struct {
+				Test    []string `json:"test"`
+				Disable bool     `json:"disable"`
+			} `json:"healthcheck"`
+			Labels  map[string]string `json:"labels"`
 			Volumes []struct {
 				Type   string `json:"type"`
 				Source string `json:"source"`
@@ -168,7 +182,11 @@ func ParseServices(out []byte) ([]Service, error) {
 	}
 	services := make([]Service, 0, len(parsed.Services))
 	for name, svc := range parsed.Services {
-		sv := Service{Name: name, Image: svc.Image, WorkingDir: svc.WorkingDir}
+		sv := Service{Name: name, Image: svc.Image, WorkingDir: svc.WorkingDir, Labels: svc.Labels}
+		// Compose writes a check that is off as disable, or as the test NONE.
+		if hc := svc.Healthcheck; hc != nil && !hc.Disable && len(hc.Test) > 0 && hc.Test[0] != "NONE" {
+			sv.Healthcheck = true
+		}
 		if svc.Build != nil {
 			sv.Context = svc.Build.Context
 		}
@@ -246,13 +264,13 @@ func parseContainers(out []byte) ([]Container, error) {
 }
 
 func run(ctx context.Context, st Project, args ...string) ([]byte, error) {
-	out, err := st.docker(ctx, append(baseArgs(st), args...)...)
+	out, err := st.Docker(ctx, append(baseArgs(st), args...)...)
 	return []byte(out), err
 }
 
-// docker runs the docker CLI. A failure reads "docker compose: <reason>", without
+// Docker runs the docker CLI. A failure reads "docker compose: <reason>", without
 // the long list of arguments.
-func (st Project) docker(ctx context.Context, args ...string) (string, error) {
+func (st Project) Docker(ctx context.Context, args ...string) (string, error) {
 	if len(st.Files) == 0 {
 		return "", errors.New("the stack has no compose files")
 	}
@@ -270,13 +288,20 @@ func Resolved(ctx context.Context, st Project) ([]byte, error) {
 	return run(ctx, st, "config", "--format", "json")
 }
 
-// RemoveStrays force-removes the stack's containers whose service is not in
-// keep. These are left behind when a service stops being defined, for example
-// one that only an overlay's branch defined.
+// servicePS excludes one-off commands such as a migration, which Compose ps
+// reports as replicas even though they cannot serve traffic.
+func (st Project) servicePS(ctx context.Context, args ...string) (string, error) {
+	filters := []string{"ps", "--no-trunc",
+		"--filter", "label=com.docker.compose.project=" + st.Name,
+		"--filter", "label=com.docker.compose.oneoff=False",
+	}
+	return st.Docker(ctx, append(filters, args...)...)
+}
+
+// RemoveStrays stops and removes services left behind when a profile was
+// disabled or an overlay stopped defining them.
 func RemoveStrays(ctx context.Context, st Project, keep []string, log func(string)) error {
-	out, err := st.docker(ctx, "ps", "-a",
-		"--filter", "label=com.docker.compose.project="+st.Name,
-		"--format", `{{.Names}}`+"\t"+`{{.Label "com.docker.compose.service"}}`)
+	out, err := st.servicePS(ctx, "-a", "--format", `{{.ID}}`+"\t"+`{{.Label "com.docker.compose.service"}}`)
 	if err != nil {
 		return fmt.Errorf("list containers: %w", err)
 	}
@@ -284,19 +309,20 @@ func RemoveStrays(ctx context.Context, st Project, keep []string, log func(strin
 	for _, k := range keep {
 		kept[k] = true
 	}
-	var strays []string
+	var strays, services []string
 	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-		name, svc, ok := strings.Cut(line, "\t")
-		if !ok || name == "" || kept[svc] {
+		id, svc, ok := strings.Cut(line, "\t")
+		if !ok || id == "" || kept[svc] {
 			continue
 		}
-		strays = append(strays, name)
+		strays = append(strays, id)
+		services = append(services, svc)
 	}
 	if len(strays) == 0 {
 		return nil
 	}
-	log("== removing containers no longer in the stack: " + strings.Join(strays, ", "))
-	return st.dockerJob(append([]string{"rm", "-f"}, strays...)...)(ctx, log)
+	log("== removing containers no longer in the stack: " + strings.Join(services, ", "))
+	return stopContainers(ctx, st, strays, log)
 }
 
 // ContainerLogs returns the last lines of a container's log, for reporting why

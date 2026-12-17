@@ -27,7 +27,7 @@ var reference = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)([^}]*)\}|\$([A-
 func Variables(st Project) []Variable {
 	found := map[string]*Variable{}
 	for _, f := range st.Files {
-		b, err := os.ReadFile(f)
+		b, err := os.ReadFile(f) // #nosec G304 -- Compose files are explicitly selected in the stack settings and may live outside the workspace.
 		if err != nil {
 			continue
 		}
@@ -59,7 +59,7 @@ func Variables(st Project) []Variable {
 
 func envFileNames(path string) map[string]bool {
 	names := map[string]bool{}
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) // #nosec G304 -- The env file belongs to the selected Compose project; only variable names are returned.
 	if path == "" || err != nil {
 		return names
 	}
