@@ -286,4 +286,15 @@ var _ = ginkgo.Describe("RPC server", func() {
 		}
 		Expect(srv.Describe()).To(Equal(before), "forwarded methods changed what the server describes, so its contract")
 	})
+
+	ginkgo.It("rejects duplicate method registrations", func() {
+		srv := NewServer(nil)
+		srv.Handle("jobs.start", func() {})
+		defer func() {
+			if r := recover(); r == nil || !strings.Contains(fmt.Sprint(r), "jobs.start") {
+				ginkgo.Fail(fmt.Sprintf("serving jobs.start twice panicked with %v, want a message naming it", r))
+			}
+		}()
+		srv.Handle("jobs.start", func() {})
+	})
 })
