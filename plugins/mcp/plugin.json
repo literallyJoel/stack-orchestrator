@@ -1,0 +1,178 @@
+{
+  "id": "mcp",
+  "name": "Agent connection",
+  "version": "0.1.0",
+  "description": "Lets Claude Code, Codex and OpenCode use Stack Orchestrator's tools, and those of the plugins that offer some.",
+  "contracts": {"protocol": "^0.1.0", "coreApi": "^0.1.0", "uiSdk": "^0.1.0", "desktopApi": "^0.1.0"},
+  "capabilities": ["events", "tools", "agentCalls"],
+  "dependencies": {"required": ["agents"]},
+  "server": {"command": ["bin/mcp"]},
+  "desktop": {
+    "command": ["bin/mcp-desktop"],
+    "methods": [
+      {
+        "name": "mcp.RelayStatus",
+        "description": "Whether the relay on this computer is running, its address, and whether each agent here lists it.",
+        "readOnly": true,
+        "result": {
+          "type": "object",
+          "properties": {
+            "manual": {"type": "boolean"},
+            "running": {"type": "boolean"},
+            "url": {"type": "string"},
+            "problem": {"type": "string"},
+            "agents": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {"type": "string"},
+                  "name": {"type": "string"},
+                  "path": {"type": "string"},
+                  "state": {"enum": ["missing", "current", "stale"]},
+                  "selected": {"type": "boolean"},
+                  "problem": {"type": "string"}
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "mcp.RelayApply",
+        "description": "Connects exactly these agents on this computer to the relay, writing it into their configs and removing it from the others'. The relay runs while an agent is connected or manual connections are allowed.",
+        "params": [
+          {"name": "agents", "schema": {"type": "array", "items": {"type": "string"}}},
+          {"name": "manual", "schema": {"type": "boolean"}}
+        ]
+      },
+      {
+        "name": "mcp.RelayToken",
+        "description": "The relay's token, for connecting an agent by hand. It fails while the relay is off.",
+        "result": {"type": "string"}
+      }
+    ]
+  },
+  "methods": [
+    {
+      "name": "mcp.Status",
+      "description": "Whether the connection is on, its address, and whether each agent lists the server.",
+      "readOnly": true,
+      "result": {
+        "type": "object",
+        "properties": {
+          "enabled": {"type": "boolean"},
+          "running": {"type": "boolean"},
+          "url": {"type": "string"},
+          "hasToken": {"type": "boolean"},
+          "targets": {"type": "object", "properties": {"agents": {"type": "array", "items": {"type": "string"}}}},
+          "agents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {"type": "string"},
+                "name": {"type": "string"},
+                "path": {"type": "string"},
+                "state": {"enum": ["missing", "current", "stale"]},
+                "problem": {"type": "string"}
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "mcp.Enable",
+      "description": "Creates the access token if needed and starts the server."
+    },
+    {
+      "name": "mcp.Disable",
+      "description": "Stops the server and removes it from every agent config it was written into."
+    },
+    {
+      "name": "mcp.Relay",
+      "description": "Serves an MCP request that an app received from an agent on its own computer.",
+      "params": [
+        {
+          "name": "request",
+          "schema": {
+            "type": "object",
+            "properties": {"body": {"type": "string"}, "session": {"type": "string"}, "endSession": {"type": "boolean"}}
+          }
+        }
+      ],
+      "result": {
+        "type": "object",
+        "properties": {"status": {"type": "integer"}, "body": {"type": "string"}, "session": {"type": "string"}}
+      }
+    },
+    {
+      "name": "mcp.Preview",
+      "description": "What connecting these agents would write into their configs, without writing it.",
+      "params": [{"name": "targets", "schema": {"type": "object", "properties": {"agents": {"type": "array", "items": {"type": "string"}}}}}]
+    },
+    {
+      "name": "mcp.Apply",
+      "description": "Connects exactly these agents, writing the server into their configs and removing it from the others'.",
+      "params": [{"name": "targets", "schema": {"type": "object", "properties": {"agents": {"type": "array", "items": {"type": "string"}}}}}]
+    },
+    {
+      "name": "mcp.Connect",
+      "description": "Connects one agent, turning the connection on first if it is off. The other agents stay as they are.",
+      "params": [{"name": "agent", "schema": {"type": "string"}}]
+    },
+    {
+      "name": "mcp.Actions",
+      "description": "The tools an agent can use that are not read-only, with whether each asks first.",
+      "readOnly": true,
+      "result": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {"type": "string"},
+            "description": {"type": "string"},
+            "interrupts": {"type": "boolean"},
+            "ask": {"type": "boolean"}
+          }
+        }
+      }
+    },
+    {
+      "name": "mcp.SetConfirmation",
+      "description": "Chooses whether a tool asks the user before it runs.",
+      "params": [
+        {"name": "name", "schema": {"type": "string"}},
+        {"name": "ask", "schema": {"type": "boolean"}}
+      ]
+    },
+    {
+      "name": "mcp.Audit",
+      "description": "The most recent tool calls agents made, newest first.",
+      "readOnly": true,
+      "params": [{"name": "limit", "schema": {"type": "integer"}}]
+    }
+  ],
+  "ui": {
+    "placements": [
+      {
+        "id": "relay",
+        "slot": "settings.section",
+        "category": "agents",
+        "component": "Relay",
+        "label": "Agents on this computer",
+        "description": "Connect local agents, including those in agent apps using these configurations, to the selected server through this app.",
+        "hosts": ["desktop"]
+      },
+      {
+        "id": "settings",
+        "slot": "settings.section",
+        "category": "agents",
+        "component": "Settings",
+        "label": "Agents on the server",
+        "description": "Manage MCP connections, confirmations and activity for the selected server."
+      }
+    ]
+  }
+}
