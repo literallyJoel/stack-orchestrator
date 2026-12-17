@@ -105,6 +105,17 @@ it("ends a clean temporary overlay with one confirmation", async () => {
   expect(api.endTemporaryOverlay).toHaveBeenCalledWith("temp-feature-a", RemovalMode.RemoveClean, { "/w/.worktrees/q/alpha": "r" });
 });
 
+it("can end a temporary overlay even when its worktrees are already gone", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.previewTemporaryEnd).mockResolvedValue([]);
+  vi.mocked(api.endTemporaryOverlay).mockResolvedValue(job);
+  render(<EndTemporaryOverlayButton id="leftover" returnTo="" active={false} />);
+  await user.click(screen.getByRole("button", { name: "End temporary overlay" }));
+  await screen.findByText("There are no worktrees on disk.");
+  await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "End temporary overlay" }));
+  expect(api.endTemporaryOverlay).toHaveBeenCalledWith("leftover", RemovalMode.RemoveClean, {});
+});
+
 it("asks before discarding local changes when ending", async () => {
   const user = userEvent.setup();
   vi.mocked(api.endTemporaryOverlay).mockClear();

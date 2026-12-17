@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { BranchPicker } from "./BranchPicker";
 import { OverlayDialog } from "./OverlayDialog";
+import { OverlaySources } from "./OverlaySources";
 import { WorktreeRemovalDialog } from "./WorktreeRemovalDialog";
 
 type Row = { repo: string; branch: string };
@@ -68,6 +69,7 @@ export function TemporaryOverlayDialog({ open, onOpenChange }: { open: boolean; 
             </DialogDescription>
           </DialogHeader>
           {names.error && <p className="text-sm text-destructive">{names.error}</p>}
+          <OverlaySources onPick={(source) => setRows(source.repos)} />
           <div className="flex flex-col gap-3">
             {rows.map((row, index) => (
               <div key={index} className="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)_auto] items-start gap-2">
@@ -134,6 +136,7 @@ export function EndTemporaryOverlayButton({ id, returnTo, active }: { id: string
       title={`End ${id}?`}
       description={`${back} this temporary overlay's worktrees and the overlay. The Git branches stay in the repository.`}
       confirmLabel="End temporary overlay"
+      allowEmpty
       cancelLabel={active ? "Keep running" : "Cancel"}
       load={() => api.previewTemporaryEnd(id)}
       remove={(mode, reviews) => api.endTemporaryOverlay(id, mode, reviews)}

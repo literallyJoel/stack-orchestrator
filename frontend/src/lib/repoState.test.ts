@@ -6,6 +6,8 @@ const repo = (over: Partial<RepoStatus>): RepoStatus => ({
   name: "api",
   path: "/w/api",
   branch: "main",
+  upstream: "origin/main",
+  upstreamGone: false,
   ahead: 0,
   behind: 0,
   changed: 0,
@@ -19,6 +21,8 @@ const repo = (over: Partial<RepoStatus>): RepoStatus => ({
 describe("repoState", () => {
   it("names the one state a repo is in", () => {
     expect(repoState(repo({})).label).toBe("Up to date");
+    expect(repoState(repo({ upstream: "" })).label).toBe("No upstream");
+    expect(repoState(repo({ branch: "", conflicted: 2, changed: 2 })).label).toBe("2 conflicts");
     expect(repoState(repo({ behind: 3 })).label).toBe("3 behind");
     expect(repoState(repo({ changed: 2, behind: 1 })).label).toBe("2 changed · 1 behind");
     expect(repoState(repo({ ahead: 1, behind: 1 })).label).toBe("Diverged");
