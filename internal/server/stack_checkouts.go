@@ -23,6 +23,13 @@ type StackCheckout struct {
 	Error     string `json:"error,omitempty"`
 }
 
+func (r running) checkout(name string) StackCheckout {
+	if r.overlay != nil && r.overlay.HasRepo(name) {
+		return StackCheckout{Repo: name, Overlay: r.overlay.ID, Path: overlay.WorktreePath(r.root, r.overlay.ID, name)}
+	}
+	return StackCheckout{Repo: name, Path: workspace.RepoPath(r.root, name)}
+}
+
 // Checkouts lists the checkout each repo mapped to the stack's services runs
 // from, by repo name.
 func (s *StackService) Checkouts(id string) ([]StackCheckout, error) {
@@ -43,10 +50,7 @@ func (s *StackService) Checkouts(id string) ([]StackCheckout, error) {
 	out := make([]StackCheckout, len(names))
 	workspace.ReadRepos(len(names), func(i int) {
 		name := names[i]
-		checkout := StackCheckout{Repo: name, Path: workspace.RepoPath(r.root, name)}
-		if r.overlay != nil && r.overlay.HasRepo(name) {
-			checkout.Overlay, checkout.Path = r.overlay.ID, overlay.WorktreePath(r.root, r.overlay.ID, name)
-		}
+		checkout := r.checkout(name)
 		repo, ok := canonical[name]
 		if !ok {
 			checkout.Error = fmt.Sprintf("%s is not a repo in the workspace", name)

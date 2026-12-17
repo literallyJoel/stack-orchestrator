@@ -1,6 +1,7 @@
 package server
 
 import (
+	"github.com/literallyJoel/stack-orchestrator/internal/activity"
 	"github.com/literallyJoel/stack-orchestrator/internal/approvals"
 	"github.com/literallyJoel/stack-orchestrator/internal/coreapi"
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
@@ -39,6 +40,7 @@ var EventData = map[string]any{
 	JobDoneEvent:                    JobDone{},
 	coreapi.AnnotationsChangedEvent: coreapi.AnnotationChange{},
 	stats.SampleEvent:               stats.Snapshot{},
+	activity.Event:                  activity.Item{},
 }
 
 // Notice is a message an agent shows the user.

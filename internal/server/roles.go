@@ -2,9 +2,11 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 
+	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
 	"github.com/literallyJoel/stack-orchestrator/internal/rpc"
 	"github.com/literallyJoel/stack-orchestrator/internal/webaccess"
 )
@@ -22,6 +24,7 @@ import (
 // nothing but shows any folder on the server, so it is left to admins, who
 // pick the workspace and Compose files with it.
 var readMethods = allowList{
+	"ActivityService.Recent",
 	"JobService.List",
 	"JobService.Output",
 	"ApprovalService.Pending",
@@ -52,7 +55,14 @@ var readMethods = allowList{
 	"StackService.Status",
 	"StackService.Strategies",
 	"StackService.UnavailableStrategies",
+	"StatsService.Attention",
+	"StatsService.DiskUsage",
+	"StatsService.Endpoints",
+	"StatsService.Health",
+	"StatsService.History",
+	"StatsService.Running",
 	"StatsService.Snapshot",
+	"StatsService.StacksOverview",
 	"StatsService.Watch",
 	"WorkspaceService.EditorPath",
 	"WorkspaceService.Inventory",
@@ -86,6 +96,50 @@ func (s *Server) reads() allowList {
 	return reads
 }
 
+// dashboardAllowed returns what a web user may call while the web plugin is in
+// dashboard-only mode: webaccess.DashboardMethods, and the readOnly methods of
+// the enabled plugins that put a card on the dashboard (the dashboard.card
+// slot), which are what those cards call. It does not depend on the role.
+func (s *Server) dashboardAllowed() allowList {
+	allow := slices.Clone(webaccess.DashboardMethods)
+	for _, m := range s.dashboardCards() {
+		for _, method := range m.Methods {
+			if method.ReadOnly {
+				allow = append(allow, method.Name)
+			}
+		}
+	}
+	return allow
+}
+
+// dashboardCards returns the manifests of the enabled plugins that put a card
+// on the dashboard (the dashboard.card slot).
+func (s *Server) dashboardCards() []*manifest.Manifest {
+	installed, _ := s.installedPlugins.State()
+	var cards []*manifest.Manifest
+	for id, p := range installed {
+		if !p.Enabled {
+			continue
+		}
+		m, err := s.installedPlugins.Manifest(id, p.Version)
+		if err == nil && m.UI != nil && slices.ContainsFunc(m.UI.Placements, func(pl manifest.Placement) bool { return pl.Slot == "dashboard.card" }) {
+			cards = append(cards, m)
+		}
+	}
+	return cards
+}
+
+// dashboardBundle reports whether a browser in dashboard-only mode may load
+// the UI of the plugin a PluginService.Bundle or Chunk call names: the
+// forwarding plugin's own, which draws the dashboard, or a card's plugin.
+func (s *Server) dashboardBundle(forwarder string, args []json.RawMessage) bool {
+	var id string
+	if len(args) == 0 || json.Unmarshal(args[0], &id) != nil {
+		return false
+	}
+	return id == forwarder || slices.ContainsFunc(s.dashboardCards(), func(m *manifest.Manifest) bool { return m.ID == id })
+}
+
 // allowedTo returns the methods a role allows. An admin may call anything,
 // including approvals and plugin management.
 func allowedTo(role string, reads allowList) allowList {
@@ -102,7 +156,7 @@ func allowedTo(role string, reads allowList) allowList {
 
 // authorize checks that the web user, whose call a plugin forwarded, may make
 // it. It returns the methods the user may call, for the call's context.
-func (s *Server) authorize(plugin, user, method string, reads allowList) (allowList, error) {
+func (s *Server) authorize(plugin, user, method string, args []json.RawMessage, reads allowList) (allowList, error) {
 	values, err := s.pluginSettings.Get(plugin)
 	if err != nil {
 		return nil, err
@@ -111,6 +165,15 @@ func (s *Server) authorize(plugin, user, method string, reads allowList) (allowL
 	role := roles.Role(user)
 	// A nil list allows everything, so a user with no role is refused first.
 	allow := allowedTo(role, reads)
+	// Dashboard-only mode narrows every role, an admin's too, to the dashboard.
+	if dashboardOnly, _ := values["dashboardOnly"].(bool); dashboardOnly && role != "" {
+		allow = s.dashboardAllowed()
+		bundle := method == "PluginService.Bundle" || method == "PluginService.Chunk"
+		if !allow.allows(method) || bundle && !s.dashboardBundle(plugin, args) {
+			return nil, &rpc.Error{Code: rpc.CodeNotAllowed, Message: fmt.Sprintf("Browsers get only the dashboard, so %s may not call %s", user, method)}
+		}
+		return allow, nil
+	}
 	if role == "" || !allow.allows(method) {
 		who := user + " is a " + role
 		if role == "" {
