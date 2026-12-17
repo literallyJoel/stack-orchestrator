@@ -24,16 +24,20 @@ const (
 var mu sync.Mutex
 
 type Settings struct {
-	ActiveOverlayRun *OverlayActivation  `json:"activeOverlayRun,omitempty"`
-	ActiveStackID    string              `json:"activeStackId"`
-	Stacks           []Stack             `json:"stacks"`
-	Overlays         []Overlay           `json:"overlays"`
-	ActiveOverlayID  string              `json:"activeOverlayId"`
-	RepoTags         map[string][]string `json:"repoTags,omitempty"`
-	OverlayTags      map[string][]string `json:"overlayTags,omitempty"`
+	ActiveOverlayRun *OverlayActivation             `json:"activeOverlayRun,omitempty"`
+	ActiveStackID    string                         `json:"activeStackId"`
+	Stacks           []Stack                        `json:"stacks"`
+	Overlays         []Overlay                      `json:"overlays"`
+	ActiveOverlayID  string                         `json:"activeOverlayId"`
+	RepoTags         map[string][]string            `json:"repoTags,omitempty"`
+	OverlayTags      map[string][]string            `json:"overlayTags,omitempty"`
+	CheckTags        map[string]map[string][]string `json:"checkTags,omitempty"`
 	// OverlayLastActive is when each overlay was last running, in Unix seconds.
 	OverlayLastActive map[string]int64 `json:"overlayLastActive,omitempty"`
 	PreviousRun       *PreviousRun     `json:"previousRun,omitempty"`
+	// Picks holds the plugin the user picked for each exclusive extension
+	// point, by point name.
+	Picks map[string]string `json:"picks,omitempty"`
 }
 
 // PreviousRun names what a stack ran from before an overlay switch.
@@ -149,6 +153,7 @@ func (s *Settings) PutOverlay(o Overlay) {
 }
 
 func (s *Settings) RemoveStack(id string) {
+	delete(s.CheckTags, id)
 	if s.PreviousRun != nil && s.PreviousRun.StackID == id {
 		s.PreviousRun = nil
 	}
@@ -192,7 +197,7 @@ func LoadSettings(root string) (Settings, error) {
 	mu.Lock()
 	defer mu.Unlock()
 	var set Settings
-	err := store.ReadJSON(settingsPath(root), &set)
+	err := store.ReadJSON(SettingsPath(root), &set)
 	if set.Stacks == nil {
 		set.Stacks = []Stack{}
 	}
@@ -203,19 +208,20 @@ func UpdateSettings(root string, fn func(*Settings) error) error {
 	mu.Lock()
 	defer mu.Unlock()
 	var set Settings
-	if err := store.ReadJSON(settingsPath(root), &set); err != nil {
+	if err := store.ReadJSON(SettingsPath(root), &set); err != nil {
 		return err
 	}
 	if err := fn(&set); err != nil {
 		return err
 	}
-	return store.WriteJSON(settingsPath(root), set)
+	return store.WriteJSON(SettingsPath(root), set)
 }
 
 // StateDir is the workspace folder, outside every repo, that holds the
 // orchestrator's settings and overlay state.
 func StateDir(root string) string { return filepath.Join(root, stateDirName) }
 
-func settingsPath(root string) string {
+// SettingsPath is the file that holds the workspace's settings.
+func SettingsPath(root string) string {
 	return filepath.Join(StateDir(root), settingsName)
 }
