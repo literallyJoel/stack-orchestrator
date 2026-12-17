@@ -1,0 +1,47 @@
+@import "tailwindcss/theme.css" theme(reference inline);
+@import "tailwindcss/utilities.css" layer(utilities) source("./");
+@custom-variant dark (&:where(.dark, .dark *));
+@theme inline reference {
+  --color-border: var(--border);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-destructive: var(--destructive);
+  --font-mono: var(--font-mono);
+}
+
+.git-checkouts {
+  container-type: inline-size;
+}
+
+.git-checkouts td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@container (width > 44rem) {
+  .git-checkouts td:first-child {
+    min-width: 8rem;
+  }
+}
+
+@container (max-width: 44rem) {
+  .git-checkouts thead {
+    @apply sr-only;
+  }
+  .git-checkouts tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+    padding: 0.75rem;
+  }
+  .git-checkouts td {
+    min-width: 0;
+    padding: 0;
+  }
+  .git-checkouts td:empty {
+    display: none;
+  }
+  .git-checkouts td:last-child {
+    flex-basis: 100%;
+  }
+}
