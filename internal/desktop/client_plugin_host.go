@@ -205,20 +205,12 @@ func (s *ClientPluginService) SetSettings(id string, values map[string]any) erro
 // Available lists the catalogue's plugin versions that have a desktop part
 // built for this computer.
 func (s *ClientPluginService) Available(ctx context.Context) (catalogue.Catalogue, error) {
-	c, err := s.p.service.Available(ctx)
-	if err != nil {
-		return c, err
-	}
-	for id, versions := range c.Plugins {
-		c.Plugins[id] = slices.DeleteFunc(versions, func(v catalogue.Version) bool {
-			_, built := v.Archives[catalogue.Platform]
-			return !v.Desktop || !built
-		})
-		if len(c.Plugins[id]) == 0 {
-			delete(c.Plugins, id)
-		}
-	}
-	return c, nil
+	return s.p.service.Available(ctx)
+}
+
+// Offers lists the compatible installs and updates for this computer.
+func (s *ClientPluginService) Offers(ctx context.Context) (map[string]server.PluginOffer, error) {
+	return s.p.service.Offers(ctx)
 }
 
 // Install downloads a plugin version built for this computer, checks it

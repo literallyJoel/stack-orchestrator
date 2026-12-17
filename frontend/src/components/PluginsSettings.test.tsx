@@ -1,12 +1,20 @@
 // @vitest-environment jsdom
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { asAdmin } from "@/test/permissions";
 
 asAdmin();
 
+// Exercise both plugin installations even when Vitest selects the web host.
+vi.mock("@/lib/host", async (original) => {
+  const host = await original<typeof import("@/lib/host")>();
+  return { ...host, kind: "desktop", capabilities: { ...host.capabilities, transports: true } };
+});
+
 vi.mock("@/lib/api", () => ({
+  appUpdateApi: { notes: vi.fn() },
+  serverApi: { notes: vi.fn() },
   pluginApi: {
     list: vi.fn(),
     enable: vi.fn(),
@@ -16,7 +24,7 @@ vi.mock("@/lib/api", () => ({
     logs: vi.fn(),
     settings: vi.fn(),
     setSettings: vi.fn(),
-    available: vi.fn(),
+    offers: vi.fn(),
     install: vi.fn(),
   },
   clientPluginApi: {
@@ -28,16 +36,27 @@ vi.mock("@/lib/api", () => ({
     logs: vi.fn(),
     settings: vi.fn(),
     setSettings: vi.fn(),
-    available: vi.fn(),
+    offers: vi.fn(),
     install: vi.fn(),
-    appUpdate: vi.fn(),
   },
 }));
 
-import { clientPluginApi, pluginApi, type PluginInfo } from "@/lib/api";
-import { ClientPluginsSettings, PluginsSettings } from "./PluginsSettings";
+import { appUpdateApi, clientPluginApi, pluginApi, serverApi, type PluginInfo } from "@/lib/api";
+import { PluginsSettings as PluginList } from "./PluginsSettings";
+import { usePluginGroup } from "@/lib/pluginUpdates";
+import { usePluginPlacements } from "@/plugins/placements";
 import { RestartReminder } from "./RestartReminder";
 import { RestartsProvider } from "@/lib/restarts";
+
+function PluginsSettings() {
+  const group = usePluginGroup("server");
+  const { uiChanges } = usePluginPlacements(group.plugins);
+  return <><PluginList group={group} /><RestartReminder uiChanges={uiChanges} /></>;
+}
+
+function ClientPluginsSettings() {
+  return <PluginList group={usePluginGroup("client")} />;
+}
 
 const plugin = (over: Partial<PluginInfo> = {}): PluginInfo => ({
   id: "hello", name: "Hello", version: "1.2.0", description: "Says hello.", enabled: false, state: "stopped" as PluginInfo["state"],
@@ -47,7 +66,7 @@ const plugin = (over: Partial<PluginInfo> = {}): PluginInfo => ({
 
 const show = async (...plugins: PluginInfo[]) => {
   vi.mocked(pluginApi.list).mockResolvedValue(plugins);
-  render(<RestartsProvider><PluginsSettings /><RestartReminder /></RestartsProvider>);
+  render(<RestartsProvider><PluginsSettings /></RestartsProvider>);
   await screen.findByText(plugins[0].name);
 };
 const toggle = (name: string) => screen.getByRole("switch", { name: `Enable ${name}` });
@@ -55,6 +74,8 @@ const toggle = (name: string) => screen.getByRole("switch", { name: `Enable ${na
 describe("PluginsSettings", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(pluginApi.offers).mockResolvedValue({});
+    vi.mocked(clientPluginApi.offers).mockResolvedValue({});
     localStorage.clear();
     vi.mocked(pluginApi.enable).mockResolvedValue();
     vi.mocked(pluginApi.disable).mockResolvedValue();
@@ -68,8 +89,6 @@ describe("PluginsSettings", () => {
       token: { type: "string", title: "Auth key", writeOnly: true, target: "server" },
     } } });
     vi.mocked(clientPluginApi.list).mockResolvedValue([dual]);
-    vi.mocked(clientPluginApi.available).mockResolvedValue({ plugins: {} });
-    vi.mocked(clientPluginApi.appUpdate).mockResolvedValue(null);
     const client = render(<RestartsProvider><ClientPluginsSettings /></RestartsProvider>);
     await screen.findByText("Hello");
     expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
@@ -107,12 +126,30 @@ describe("PluginsSettings", () => {
     expect(toggle("Hello").hasAttribute("data-disabled")).toBe(true);
   });
 
+  it("keeps a running plugin enabled and shows its warning", async () => {
+    const message = "Waiting for the network";
+    await show(plugin({ enabled: true, state: "running" as PluginInfo["state"], message }));
+    expect(screen.getByText("Limited")).toBeTruthy();
+    expect(screen.getByText(message).getAttribute("role")).toBe("status");
+    expect(toggle("Hello").getAttribute("aria-checked")).toBe("true");
+  });
+
   it("shows why a plugin crashed with its last log lines", async () => {
     vi.mocked(pluginApi.logs).mockResolvedValue(["starting", "panic: boom"]);
     await show(plugin({ enabled: true, state: "crashed" as PluginInfo["state"], message: "exited with status 2" }));
     expect(screen.getByText("Crashed")).toBeTruthy();
     expect(screen.getByText("exited with status 2")).toBeTruthy();
     expect((await screen.findByLabelText("Last log lines")).textContent).toBe("starting\npanic: boom");
+  });
+
+  it("only shows a feature as on when its plugin is running, even if all requirements are met", async () => {
+    const user = userEvent.setup();
+    const ready = plugin({ features: [{ id: "status", label: "Status badges", description: "", available: true, missing: [] }] });
+    await show(ready);
+    expect(screen.getByText("Off")).toBeTruthy();
+    vi.mocked(pluginApi.list).mockResolvedValue([{ ...ready, enabled: true, state: "running" as PluginInfo["state"] }]);
+    await user.click(toggle("Hello"));
+    expect(await screen.findByText("On")).toBeTruthy();
   });
 
   it("lists each feature as on or off, with what one that is off needs and a way to get it", async () => {
@@ -139,10 +176,25 @@ describe("PluginsSettings", () => {
     await user.click(row("Pull requests").getByRole("button", { name: "Enable" }));
     expect(pluginApi.enable).toHaveBeenCalledWith("forge");
 
-    vi.mocked(pluginApi.available).mockResolvedValue({ plugins: { agents: [{ version: "0.1.0" }, { version: "0.2.0" }] } } as never);
+    vi.mocked(pluginApi.offers).mockResolvedValue({
+      agents: { name: "Agents", version: "0.2.0", description: "", from: "", url: "" },
+    });
     vi.mocked(pluginApi.install).mockResolvedValue();
     await user.click(row("Help from agents").getByRole("button", { name: "Install" }));
     expect(pluginApi.install).toHaveBeenCalledWith("agents", "0.2.0");
+  });
+
+  it("does not update an already installed dependency from a stale Install button", async () => {
+    const user = userEvent.setup();
+    await show(plugin({
+      features: [{ id: "agentAssist", label: "Help from agents", description: "", available: false, missing: [{ plugin: "agents", reason: "not installed" }] }],
+    }));
+    vi.mocked(pluginApi.offers).mockResolvedValue({
+      agents: { name: "Agents", version: "0.2.0", description: "", from: "0.1.0", url: "" },
+    });
+    await user.click(screen.getByRole("button", { name: "Install" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("agents is already installed");
+    expect(pluginApi.install).not.toHaveBeenCalled();
   });
 
   it("enables a plugin with nothing to review straight away", async () => {
@@ -227,12 +279,15 @@ describe("PluginsSettings", () => {
   it("asks for a restart after changing a plugin that has UI, but not one that has none", async () => {
     const user = userEvent.setup();
     const withUI = plugin({ placements: [{ id: "badge", slot: "overlay.badges", component: "badge", label: "Badge" }] as PluginInfo["placements"] });
-    await show(withUI, plugin({ id: "quiet", name: "Quiet" }));
+    const quiet = plugin({ id: "quiet", name: "Quiet" });
+    await show(withUI, quiet);
     expect(screen.queryByText("Restart to apply")).toBeNull();
 
+    vi.mocked(pluginApi.list).mockResolvedValue([withUI, { ...quiet, enabled: true }]);
     await user.click(toggle("Quiet"));
     expect(screen.queryByText("Restart to apply")).toBeNull();
 
+    vi.mocked(pluginApi.list).mockResolvedValue([{ ...withUI, enabled: true }, { ...quiet, enabled: true }]);
     await user.click(toggle("Hello"));
     expect(await screen.findByText("Restart to apply")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Restart app" })).toBeTruthy();
@@ -436,36 +491,67 @@ describe("PluginsSettings", () => {
     });
   });
 
-  describe("this computer", () => {
-    type Version = Awaited<ReturnType<typeof clientPluginApi.available>>["plugins"][string][number];
-    const version = (over: Partial<Version>): Version => ({
-      version: "0.1.0", name: "Hello", description: "", contracts: { protocol: "^0.1.0", coreApi: "", uiSdk: "", desktopApi: "" },
-      chunks: "", desktop: true, archives: {}, ...over,
+  it.each([
+    ["server", PluginsSettings, pluginApi, clientPluginApi],
+    ["this computer", ClientPluginsSettings, clientPluginApi, pluginApi],
+  ] as const)("previews and confirms an update on %s", async (where, Settings, api, other) => {
+    const user = userEvent.setup();
+    vi.mocked(api.list).mockResolvedValue([plugin()]);
+    vi.mocked(api.offers).mockResolvedValue({
+      hello: { name: "Hello", from: "1.2.0", version: "1.3.0", description: "", url: "https://example.test/hello" },
     });
+    const notes = [{ version: "1.3.0", date: "2026-12-15", body: "### Features\n* New greeting", url: "https://example.test/hello" }];
+    vi.mocked(appUpdateApi.notes).mockResolvedValue(notes);
+    vi.mocked(serverApi.notes).mockResolvedValue(notes);
+    // A successful desktop bridge call can carry a value even for a void method.
+    vi.mocked<(id: string, version: string) => Promise<unknown>>(api.install).mockResolvedValue({});
+    render(<RestartsProvider><Settings /></RestartsProvider>);
 
+    await user.hover(await screen.findByRole("button", { name: "1.3.0" }));
+    expect(await screen.findByText("New greeting")).toBeTruthy();
+    expect([...vi.mocked(appUpdateApi.notes).mock.calls, ...vi.mocked(serverApi.notes).mock.calls])
+      .toEqual([["hello", "1.2.0", "1.3.0"]]);
+    await user.click(screen.getByRole("button", { name: "Update Hello" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Update Hello?" }));
+    expect(dialog.getByText(new RegExp(where))).toBeTruthy();
+    expect(await dialog.findByText("New greeting")).toBeTruthy();
+    expect(api.install).not.toHaveBeenCalled();
+    vi.mocked(api.list).mockResolvedValue([plugin({ version: "1.3.0" })]);
+    await user.click(dialog.getByRole("button", { name: "Update" }));
+    expect(api.install).toHaveBeenCalledWith("hello", "1.3.0");
+    expect(other.install).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Update Hello" })).toBeNull());
+    expect(await screen.findByText("1.3.0")).toBeTruthy();
+    expect(toggle("Hello")).toBeTruthy();
+  });
+
+  it("installs on the selected server and lets a failed download be retried in place", async () => {
+    const user = userEvent.setup();
+    vi.mocked(pluginApi.list).mockResolvedValue([]);
+    vi.mocked(pluginApi.offers).mockResolvedValue({
+      hello: { name: "Hello", version: "1.2.0", description: "Says hello.", from: "", url: "", required: ["deploy"] },
+      deploy: { name: "Deploy", version: "1.0.0", description: "", from: "", url: "" },
+    });
+    vi.mocked(pluginApi.install).mockRejectedValueOnce(new Error("wrong checksum")).mockResolvedValue();
+    render(<RestartsProvider><PluginsSettings /></RestartsProvider>);
+    await user.click(await screen.findByRole("button", { name: /Available to install/ }));
+    const install = await screen.findByRole("button", { name: "Install Hello" });
+    expect(screen.getByText("Also installs and enables Deploy on the server if needed.")).toBeTruthy();
+    await user.click(install);
+    expect((await screen.findByRole("alert")).textContent).toContain("Couldn’t install Hello");
+    vi.mocked(pluginApi.list).mockResolvedValue([plugin()]);
+    await user.click(install);
+    expect(pluginApi.install).toHaveBeenCalledWith("hello", "1.2.0");
+    expect(clientPluginApi.install).not.toHaveBeenCalled();
+    const toggle = await screen.findByRole("switch", { name: "Enable Hello" });
+    expect(toggle.closest("li")).toBe(document.activeElement);
+    expect(screen.queryByRole("button", { name: "Install Hello" })).toBeNull();
+  });
+
+  describe("this computer", () => {
     beforeEach(() => {
       vi.mocked(clientPluginApi.list).mockResolvedValue([plugin()]);
-      vi.mocked(clientPluginApi.available).mockResolvedValue({ plugins: {} });
       vi.mocked(clientPluginApi.enable).mockResolvedValue();
-      vi.mocked(clientPluginApi.appUpdate).mockResolvedValue(null);
-    });
-
-    it("warns which plugins the latest app release would stop, and what fixes each", async () => {
-      vi.mocked(clientPluginApi.appUpdate).mockResolvedValue({
-        version: "0.4.0", desktopApi: "0.2.0",
-        plugins: [{ id: "ssh", name: "SSH", fix: "0.3.0" }, { id: "hello", name: "Hello", fix: "" }],
-      });
-      render(<ClientPluginsSettings />);
-      const warning = within(await screen.findByRole("status"));
-      expect(warning.getByText("App 0.4.0 would stop these plugins from working")).toBeTruthy();
-      expect(warning.getByText("SSH: update it to 0.3.0 before updating the app.")).toBeTruthy();
-      expect(warning.getByText("Hello: no version supports the new app yet, so wait before updating.")).toBeTruthy();
-    });
-
-    it("shows no warning when the app update keeps every plugin running", async () => {
-      render(<ClientPluginsSettings />);
-      await screen.findByText("Hello");
-      expect(screen.queryByRole("status")).toBeNull();
     });
 
     it("changes this computer's plugins through its own service", async () => {
@@ -478,10 +564,9 @@ describe("PluginsSettings", () => {
 
     it("offers the newest version of each plugin not yet installed, and installs it", async () => {
       const user = userEvent.setup();
-      vi.mocked(clientPluginApi.available).mockResolvedValue({ plugins: {
-        hello: [version({})],
-        ssh: [version({ name: "SSH" }), version({ name: "SSH", version: "0.2.0", description: "Reach servers over SSH." })],
-      } });
+      vi.mocked(clientPluginApi.offers).mockResolvedValue({
+        ssh: { name: "SSH", version: "0.2.0", description: "Reach servers over SSH.", from: "", url: "" },
+      });
       vi.mocked(clientPluginApi.install).mockResolvedValue();
       render(<ClientPluginsSettings />);
 
