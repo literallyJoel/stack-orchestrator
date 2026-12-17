@@ -11,6 +11,7 @@ import (
 	"github.com/literallyJoel/stack-orchestrator/internal/config"
 	"github.com/literallyJoel/stack-orchestrator/internal/fspath"
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
+	"github.com/literallyJoel/stack-orchestrator/internal/plural"
 	"github.com/literallyJoel/stack-orchestrator/internal/slug"
 	"github.com/literallyJoel/stack-orchestrator/internal/workspace"
 )
@@ -68,6 +69,7 @@ func Status(ctx context.Context, root string, o config.Overlay) []RepoStatus {
 				}
 				st.Snapshot = s.Branch == "" && workspace.SnapshotRef(ctx, repo, r.Branch) != ""
 				if s.Branch != "" {
+					st.Branch = s.Branch
 					st.Landing = workspace.BranchLanding(ctx, repo, s.Branch)
 				}
 			}
@@ -77,10 +79,57 @@ func Status(ctx context.Context, root string, o config.Overlay) []RepoStatus {
 	return out
 }
 
+// Git keeps a missing worktree's path and branch reserved until it is
+// pruned. Default branch snapshots only need the path.
+func CheckWorktree(ctx context.Context, root, overlayID, name, branch string) error {
+	repo := workspace.RepoPath(root, name)
+	worktrees, err := workspace.ListWorktrees(ctx, repo)
+	if err != nil {
+		return err
+	}
+	target := fspath.Real(WorktreePath(root, overlayID, name))
+	for _, wt := range worktrees {
+		atTarget := fspath.Real(wt.Path) == target
+		if !atTarget && (wt.Branch != branch || workspace.SnapshotRef(ctx, repo, branch) != "") {
+			continue
+		}
+		if wt.Missing && wt.Locked {
+			if atTarget {
+				return fmt.Errorf("The worktree at %s is locked and missing. Reconnect it before activating this overlay.", wt.Path)
+			}
+			return fmt.Errorf("A locked worktree at %s holds this branch. Reconnect it and switch it to another branch, or choose a different branch here.", wt.Path)
+		}
+		if atTarget {
+			if wt.Missing {
+				return errors.New("The missing worktree is still registered in Git. Choose Prune stale worktrees in the branch picker before applying.")
+			}
+			continue
+		}
+		if wt.Missing {
+			return errors.New("Git still reserves this branch for a missing worktree. Choose Prune stale worktrees in the branch picker before applying.")
+		}
+		if owner := OwnerOf(root, wt.Path); owner != "" {
+			return fmt.Errorf("Overlay %s already uses this branch. Switch its worktree to another branch before applying.", owner)
+		}
+		if wt.Main {
+			return errors.New("This branch is open in the main checkout. Switch that checkout to another branch before applying.")
+		}
+		return fmt.Errorf("This branch is already checked out at %s. Switch that worktree to another branch before applying.", wt.Path)
+	}
+	return nil
+}
+
 func Provision(root, overlayID string, repos []config.OverlayRepo) jobs.Func {
 	return func(ctx context.Context, log func(string)) error {
 		if err := (config.Overlay{ID: overlayID, Repos: repos}).ValidatePaths(); err != nil {
 			return err
+		}
+		// Check all branches before creating any worktree. The desktop preview
+		// can be stale, and other clients can activate without a preview.
+		for _, r := range repos {
+			if err := CheckWorktree(ctx, root, overlayID, r.Repo, r.Branch); err != nil {
+				return fmt.Errorf("%s: %w", r.Repo, err)
+			}
 		}
 		var failures []string
 		for _, r := range repos {
@@ -125,7 +174,7 @@ func provisionCheckout(ctx context.Context, repo, target, branch string, log fun
 	case !errors.Is(err, os.ErrNotExist):
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
 		return err
 	}
 	out, snapshot, err := workspace.AddWorktree(ctx, repo, target, branch)
@@ -147,5 +196,5 @@ func failuresError(verb string, failures []string) error {
 	if len(failures) == 0 {
 		return nil
 	}
-	return fmt.Errorf("%d repo(s) not %s: %s", len(failures), verb, strings.Join(failures, "; "))
+	return fmt.Errorf("%s not %s: %s", plural.Count(len(failures), "repo", "repos"), verb, strings.Join(failures, "; "))
 }

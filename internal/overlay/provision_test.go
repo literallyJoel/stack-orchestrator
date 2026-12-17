@@ -32,6 +32,21 @@ var _ = ginkgo.Describe("Overlay provisioning", func() {
 		}
 	})
 
+	ginkgo.It("checks every branch before creating any worktree", func(ctx ginkgo.SpecContext) {
+		t := ginkgo.GinkgoTB()
+		root := t.TempDir()
+		gittest.NewRepo(t, root, "alpha")
+		beta := gittest.NewRepo(t, root, "beta")
+		gittest.Run(t, beta, "switch", "-c", "feature")
+		repos := []config.OverlayRepo{{Repo: "alpha", Branch: "feature"}, {Repo: "beta", Branch: "feature"}}
+		err := Provision(root, "review", repos)(ctx, func(string) {})
+		Expect(err).To(HaveOccurred())
+		Expect(err.Error()).To(ContainSubstring("beta"))
+		if _, err := os.Stat(WorktreePath(root, "review", "alpha")); !os.IsNotExist(err) {
+			ginkgo.Fail(fmt.Sprintf("alpha should be untouched: %v", err))
+		}
+	})
+
 	ginkgo.It("refuses to overwrite an unrelated folder", func() {
 		t := ginkgo.GinkgoTB()
 		root := t.TempDir()

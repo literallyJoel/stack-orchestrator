@@ -2,7 +2,6 @@ package server
 
 import (
 	"fmt"
-	"slices"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/overlay"
 	"github.com/literallyJoel/stack-orchestrator/internal/workspace"
@@ -31,12 +30,7 @@ func (s *StackService) Checkouts(id string) ([]StackCheckout, error) {
 	if err != nil {
 		return nil, err
 	}
-	var names []string
-	for _, repos := range r.stack.ServiceRepos {
-		names = append(names, repos...)
-	}
-	slices.Sort(names)
-	names = slices.Compact(names)
+	names := r.stack.Repos()
 	ctx, cancel := requestContext()
 	defer cancel()
 	if len(names) == 0 {

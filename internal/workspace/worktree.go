@@ -20,7 +20,9 @@ type Worktree struct {
 	// Missing is true when the worktree's folder is gone. Git still counts its
 	// branch as checked out until the entry is pruned.
 	Missing bool `json:"missing"`
-	Main    bool `json:"main"`
+	// Git keeps locked worktrees registered even when their drive is offline.
+	Locked bool `json:"locked,omitempty"`
+	Main   bool `json:"main"`
 	// Overlay names the overlay that manages this worktree, when it is one the app made.
 	Overlay string `json:"overlay,omitempty"`
 }
@@ -50,6 +52,8 @@ func ListWorktrees(ctx context.Context, repoPath string) ([]Worktree, error) {
 		case cur == nil:
 		case strings.HasPrefix(line, "branch "):
 			cur.Branch = strings.TrimPrefix(strings.TrimPrefix(line, "branch "), "refs/heads/")
+		case line == "locked" || strings.HasPrefix(line, "locked "):
+			cur.Locked = true
 		case strings.HasPrefix(line, "prunable"):
 			cur.Missing = true
 		}
@@ -157,27 +161,4 @@ func RequireLinkedWorktree(ctx context.Context, repoPath, path string) error {
 		break
 	}
 	return errors.New("the folder is no longer a linked worktree of this repository")
-}
-
-// Git reserves the path and the checked-out branch until a missing
-// registration is pruned. Detached snapshots only need the path.
-func WorktreeConflict(ctx context.Context, repoPath, branch, target string) error {
-	worktrees, err := ListWorktrees(ctx, repoPath)
-	if err != nil {
-		return err
-	}
-	snapshot := SnapshotRef(ctx, repoPath, branch) != ""
-	target = fspath.Real(target)
-	for _, wt := range worktrees {
-		if fspath.Real(wt.Path) == target {
-			if wt.Missing {
-				return fmt.Errorf("the missing worktree at %s is still registered in Git; prune it before recreating it", wt.Path)
-			}
-			continue
-		}
-		if !snapshot && wt.Branch == branch {
-			return fmt.Errorf("branch %s is already checked out in %s; Git will refuse a second checkout", branch, wt.Path)
-		}
-	}
-	return nil
 }
