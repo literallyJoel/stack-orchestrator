@@ -34,6 +34,7 @@ var readMethods = allowList{
 	"OverlayService.Preview",
 	"OverlayService.PreviewTeardown",
 	"OverlayService.PreviewTemporaryEnd",
+	"OverlayService.Share",
 	"PluginService.Available",
 	"PluginService.Bundle",
 	"PluginService.Chunk",
