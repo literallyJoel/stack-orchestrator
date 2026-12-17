@@ -6,14 +6,20 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io/fs"
 )
 
-// CheckHash reports whether hash can name a chunk: a hex SHA-256.
-func CheckHash(hash string) error {
-	if sum, err := hex.DecodeString(hash); err != nil || len(sum) != sha256.Size {
-		return fmt.Errorf("the server lists %q as a SHA-256", hash)
+// Resolve accepts only a digest listed in the bundle. Desktop clients use
+// the digest as a cache filename before they can verify the contents.
+func Resolve(bundle map[string]string, name string) (string, error) {
+	hash, ok := bundle[name]
+	if !ok {
+		return "", fs.ErrNotExist
 	}
-	return nil
+	if sum, err := hex.DecodeString(hash); err != nil || len(sum) != sha256.Size {
+		return "", fmt.Errorf("the server lists %q as a SHA-256 (for %s)", hash, name)
+	}
+	return hash, nil
 }
 
 // Verify reports whether data has the SHA-256 hash.
