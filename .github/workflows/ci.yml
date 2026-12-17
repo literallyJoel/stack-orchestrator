@@ -31,6 +31,9 @@ jobs:
           node-version: 24
           cache: npm
 
+      - name: Check release selection
+        run: bash build/check-release-plan.sh
+
       - name: Check Go formatting and module files
         run: |
           unformatted=$(git ls-files -z '*.go' | xargs -0 gofmt -l)
