@@ -196,10 +196,33 @@ func WriteWorkspace(appDir, root string) error {
 func LoadSettings(root string) (Settings, error) {
 	mu.Lock()
 	defer mu.Unlock()
+	return readSettings(root)
+}
+
+func readSettings(root string) (Settings, error) {
 	var set Settings
 	err := store.ReadJSON(SettingsPath(root), &set)
 	if set.Stacks == nil {
 		set.Stacks = []Stack{}
+	}
+	// Older versions saved an empty ID for names without an ASCII slug.
+	// Repair it consistently on reads and persist it on the next edit.
+	for i, stack := range set.Stacks {
+		if stack.ID != "" {
+			continue
+		}
+		id := set.NewStackID(stack.Name)
+		set.Stacks[i].ID = id
+		if set.ActiveStackID == "" && set.ActiveOverlayID != "" {
+			set.ActiveStackID = id
+		}
+		if tags, ok := set.CheckTags[""]; ok {
+			set.CheckTags[id] = tags
+			delete(set.CheckTags, "")
+		}
+		if set.PreviousRun != nil && set.PreviousRun.StackID == "" {
+			set.PreviousRun.StackID = id
+		}
 	}
 	return set, err
 }
@@ -207,8 +230,8 @@ func LoadSettings(root string) (Settings, error) {
 func UpdateSettings(root string, fn func(*Settings) error) error {
 	mu.Lock()
 	defer mu.Unlock()
-	var set Settings
-	if err := store.ReadJSON(SettingsPath(root), &set); err != nil {
+	set, err := readSettings(root)
+	if err != nil {
 		return err
 	}
 	if err := fn(&set); err != nil {

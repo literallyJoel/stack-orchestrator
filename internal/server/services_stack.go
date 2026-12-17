@@ -3,12 +3,17 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/compose"
 	"github.com/literallyJoel/stack-orchestrator/internal/config"
+	"github.com/literallyJoel/stack-orchestrator/internal/gates"
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
 	"github.com/literallyJoel/stack-orchestrator/internal/overlay"
+	"github.com/literallyJoel/stack-orchestrator/internal/strategy"
 )
 
 type StackService struct{ d *Deps }
@@ -110,12 +115,20 @@ func (s *StackService) SetProfiles(id string, profiles []string) error {
 }
 
 func (s *StackService) SetServiceTags(id, service string, tags []string) (map[string][]string, error) {
+	return s.updateServiceTags(id, service, func([]string) []string { return tags })
+}
+
+func (s *StackService) EditServiceTags(id, service string, edit config.TagEdit) (map[string][]string, error) {
+	return s.updateServiceTags(id, service, edit.Apply)
+}
+
+func (s *StackService) updateServiceTags(id, service string, update func([]string) []string) (map[string][]string, error) {
 	if strings.TrimSpace(service) == "" {
 		return nil, errors.New("service name is required")
 	}
 	var updated map[string][]string
 	err := s.updateStack(id, func(stack *config.Stack) {
-		updated = stack.SetServiceTags(service, tags)
+		updated = stack.UpdateServiceTags(service, update)
 	})
 	return updated, err
 }
@@ -123,16 +136,37 @@ func (s *StackService) SetServiceTags(id, service string, tags []string) (map[st
 type stackAction struct {
 	name, success string
 	operation     func(compose.Project) jobs.Func
+	// before and after are the gate points around the operation, if it has
+	// any.
+	before, after string
+	// swaps says the operation recreates the stack's services, so those with
+	// a swap strategy are swapped by it first.
+	swaps bool
+	swap  func(context.Context, compose.Project, []string, func(string)) error
+	// recreate says a service whose strategy cannot run is recreated without
+	// asking.
+	recreate bool
 }
 
 var (
-	stackUp    = stackAction{"up", "Stack started", compose.Up}
-	stackDown  = stackAction{"down", "Stack stopped", compose.Down}
-	stackBuild = stackAction{"build", "Stack built", compose.Build}
+	stackUp    = stackAction{name: "up", success: "Stack started", operation: compose.Up, before: gates.StackBeforeUp, after: gates.StackAfterUp, swaps: true}
+	stackDown  = stackAction{name: "down", success: "Stack stopped", operation: compose.Down}
+	stackBuild = stackAction{name: "build", success: "Stack built", operation: compose.Build}
 )
 
+// Up starts the stack. It refuses, before changing anything, when a service's
+// swap strategy cannot run and the stack does not fall back to recreate, so
+// the user can choose UpWithRecreate.
 func (s *StackService) Up(id string) (jobs.Info, error) {
 	return s.start(id, stackUp)
+}
+
+// UpWithRecreate starts the stack as Up does, recreating each service whose
+// swap strategy cannot run.
+func (s *StackService) UpWithRecreate(id string) (jobs.Info, error) {
+	up := stackUp
+	up.recreate = true
+	return s.start(id, up)
 }
 
 func (s *StackService) Down(id string) (jobs.Info, error) {
@@ -148,16 +182,18 @@ func (s *StackService) Restart(id, service string) (jobs.Info, error) {
 }
 
 func restartAction(service string) stackAction {
-	return stackAction{"restart " + service, "", func(p compose.Project) jobs.Func { return compose.Restart(p, service) }}
+	return stackAction{name: "restart " + service, operation: func(p compose.Project) jobs.Func { return compose.Restart(p, service) }}
 }
 
-func (s *StackService) Logs(id, service string) (jobs.Info, error) {
+func (s *StackService) Logs(ctx context.Context, id, service string) (jobs.Info, error) {
 	r, err := s.d.running(id)
 	if err != nil {
 		return jobs.Info{}, err
 	}
+	// A viewer can read logs but cannot cancel a streaming job.
+	follow := permissions(ctx).allows("JobService.Cancel")
 	return s.d.Jobs.Start("logs "+service, r.command(func(p compose.Project) jobs.Func {
-		return compose.Logs(p, service, true)
+		return compose.Logs(p, service, follow)
 	})), nil
 }
 
@@ -175,8 +211,112 @@ func (a stackAction) start(d *Deps, resolve func() (running, error)) (jobs.Info,
 		if a.success != "" {
 			title += " " + r.stack.Name
 		}
-		return overlayJob{title, a.success, r.command(a.operation)}, nil
+		run, err := a.job(d, r)
+		if err != nil {
+			return overlayJob{}, err
+		}
+		return overlayJob{title, a.success, run}, nil
 	})
+}
+
+// runIn runs the action on the stack inside a job that someone else started,
+// such as a plugin's, holding the runtime lock as start does.
+func (a stackAction) runIn(ctx context.Context, d *Deps, id string, log func(string)) error {
+	if !d.overlays.mu.TryRLock() {
+		return errRuntimeBusy
+	}
+	defer d.overlays.mu.RUnlock()
+	r, err := d.running(id)
+	if err != nil {
+		return err
+	}
+	run, err := a.job(d, r)
+	if err != nil {
+		return err
+	}
+	return run(ctx, log)
+}
+
+// job returns the action's operation on the stack, with its swap strategies
+// and gates.
+func (a stackAction) job(d *Deps, r running) (jobs.Func, error) {
+	a, err := a.withStrategies(d, r.stack)
+	if err != nil {
+		return nil, err
+	}
+	return r.command(a.gated(r.stack, d.runGates)), nil
+}
+
+// withStrategies returns the action with each service of the stack that has a
+// swap strategy swapped by it before the operation, when the action swaps. A
+// strategy that cannot run is the user's to settle, unless the stack or the
+// action falls back to recreate.
+func (a stackAction) withStrategies(d *Deps, stack config.Stack) (stackAction, error) {
+	if !a.swaps || len(stack.Strategies) == 0 || d.plugins == nil {
+		return a, nil
+	}
+	unavailable, err := strategy.Unavailable(d.plugins, stack)
+	if err != nil {
+		return a, err
+	}
+	reasons := slices.Sorted(maps.Values(unavailable))
+	if len(reasons) > 0 && !stack.StrategyFallback && !a.recreate {
+		return a, fmt.Errorf("%s. Start the stack with recreate instead, or set it to fall back to recreate", strings.Join(reasons, "; "))
+	}
+	a.swap = func(ctx context.Context, p compose.Project, services []string, log func(string)) error {
+		for _, reason := range reasons {
+			log(reason + ", so it is recreated")
+		}
+		// Compose still lists containers from profiles that were switched off.
+		// Never deploy or run a migration for a disabled service.
+		picks := map[string]string{}
+		for _, service := range services {
+			if plugin := stack.Strategies[service]; plugin != "" && unavailable[service] == "" {
+				picks[service] = plugin
+			}
+		}
+		if len(picks) == 0 {
+			return nil
+		}
+		return d.swaps.Run(ctx, d.plugins, p, stack, picks, d.runGates, log)
+	}
+	return a, nil
+}
+
+// gated returns the action's operation with the gates at its points around
+// it, run for every service of the stack.
+func (a stackAction) gated(stack config.Stack, gate gates.Func) func(compose.Project) jobs.Func {
+	if a.before == "" {
+		return a.operation
+	}
+	return func(p compose.Project) jobs.Func {
+		return func(ctx context.Context, log func(string)) error {
+			svcs, err := compose.Services(ctx, p)
+			if err != nil {
+				return err
+			}
+			services := make([]string, len(svcs))
+			for i, sv := range svcs {
+				services[i] = sv.Name
+			}
+			if err := gate(ctx, stack, a.before, services, log); err != nil {
+				return err
+			}
+			if a.swap != nil {
+				if err := a.swap(ctx, p, services, log); err != nil {
+					return err
+				}
+			}
+			if err := a.operation(p)(ctx, log); err != nil {
+				return err
+			}
+			// Compose's --remove-orphans leaves services from disabled profiles.
+			if err := compose.RemoveStrays(ctx, p, services, log); err != nil {
+				return err
+			}
+			return gate(ctx, stack, a.after, services, log)
+		}
+	}
 }
 
 func (r running) command(fn func(compose.Project) jobs.Func) jobs.Func {

@@ -88,4 +88,16 @@ func DefaultProjectName(files []string) string {
 	return slug.Slug(filepath.Base(filepath.Dir(files[0])))
 }
 
-func NewStackID(name string) string { return slug.Slug(name) }
+// NewStackID keeps names that share a slug distinct. The empty ID is
+// reserved for a workspace with no selection.
+func (s Settings) NewStackID(name string) string {
+	base := slug.Slug(name)
+	if base == "" || base == "." || base == ".." {
+		base = "stack"
+	}
+	id := base
+	for n := 2; slices.ContainsFunc(s.Stacks, func(st Stack) bool { return st.ID == id }); n++ {
+		id = fmt.Sprintf("%s-%d", base, n)
+	}
+	return id
+}

@@ -22,7 +22,7 @@ type WorkspaceService struct{ d *Deps }
 // why otherwise.
 func (s *WorkspaceService) Update(repo string, stash bool) (jobs.Info, error) {
 	return s.d.startOverlayJob(func() (overlayJob, error) {
-		target, err := s.find(repo)
+		_, target, err := s.d.findRepo(repo)
 		if err != nil {
 			return overlayJob{}, err
 		}
@@ -43,7 +43,7 @@ func (s *WorkspaceService) Update(repo string, stash bool) (jobs.Info, error) {
 // and keeps the working tree as it was.
 func (s *WorkspaceService) Checkpoint(repo string) (jobs.Info, error) {
 	return s.d.startOverlayJob(func() (overlayJob, error) {
-		target, err := s.find(repo)
+		_, target, err := s.d.findRepo(repo)
 		if err != nil {
 			return overlayJob{}, err
 		}
@@ -187,11 +187,7 @@ func (s *WorkspaceService) RepoNames() ([]string, error) {
 }
 
 func (s *WorkspaceService) RepoBranches(repo string) ([]workspace.Branch, error) {
-	root, err := s.d.root()
-	if err != nil {
-		return nil, err
-	}
-	target, err := workspace.Find(root, repo)
+	root, target, err := s.d.findRepo(repo)
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +210,7 @@ func tagOverlays(root string, wts []workspace.Worktree) {
 // gone, as a job. Worktrees that still exist are not touched.
 func (s *WorkspaceService) PruneWorktrees(repo string) (jobs.Info, error) {
 	return s.d.startOverlayJob(func() (overlayJob, error) {
-		target, err := s.find(repo)
+		_, target, err := s.d.findRepo(repo)
 		if err != nil {
 			return overlayJob{}, err
 		}
@@ -225,7 +221,7 @@ func (s *WorkspaceService) PruneWorktrees(repo string) (jobs.Info, error) {
 // FetchRepo fetches origin for a repo, as a job, so the branch picker sees
 // branches pushed since the last fetch.
 func (s *WorkspaceService) FetchRepo(repo string) (jobs.Info, error) {
-	target, err := s.find(repo)
+	_, target, err := s.d.findRepo(repo)
 	if err != nil {
 		return jobs.Info{}, err
 	}
@@ -254,10 +250,11 @@ func (s *WorkspaceService) EditorPath(path string) (string, error) {
 	return path, nil
 }
 
-func (s *WorkspaceService) find(repo string) (workspace.Repo, error) {
-	root, err := s.d.root()
+func (d *Deps) findRepo(name string) (string, workspace.Repo, error) {
+	root, err := d.root()
 	if err != nil {
-		return workspace.Repo{}, err
+		return "", workspace.Repo{}, err
 	}
-	return workspace.Find(root, repo)
+	repo, err := workspace.Find(root, name)
+	return root, repo, err
 }
