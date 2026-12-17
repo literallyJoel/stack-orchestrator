@@ -2,6 +2,7 @@ name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
 
@@ -21,6 +22,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -32,7 +34,13 @@ jobs:
           cache: npm
 
       - name: Check release selection
-        run: bash build/check-release-plan.sh
+        run: |
+          bash build/check-release-plan.sh
+          bash build/test-release-commits.sh
+
+      - name: Check changelog boundaries
+        if: github.event_name == 'pull_request'
+        run: node build/check-release-commits.mjs
 
       - name: Check Go formatting and module files
         run: |

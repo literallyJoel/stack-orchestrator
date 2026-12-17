@@ -156,3 +156,20 @@ npm run build -w plugins/git
 [CI](../.github/workflows/ci.yml) also checks Go formatting, `go mod tidy -diff`
 and runs `gosec ./...` on Linux. See [plugin contract checks](plugins/README.md#change-a-contract)
 for API changes and [releases](releases.md) for versioning and packaging.
+
+## Keep release notes separate
+
+Release Please assigns each commit to every package it touches. CI checks
+release messages against the [configured paths](../release-please-config.json).
+The app includes root files such as `package-lock.json`, so put shared
+lockfile updates in a separate `chore` commit when needed.
+
+One PR can change several components. Use a plain title such as
+“Show deployment progress on the dashboard” because GitHub includes it in
+the merge message. Give each component its own commit, for example
+`feat(deploy): report rollout progress` and `feat(web): show rollout progress`.
+Choose **Create a merge commit** or **Rebase and merge** to preserve those
+boundaries. Squashing combines the changes again.
+
+Run the same check locally with `node build/check-release-commits.mjs origin/main`.
+Append `HEAD "Your PR title"` to check the proposed title too.
