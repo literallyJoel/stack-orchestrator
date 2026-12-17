@@ -1,15 +1,16 @@
 // The UI SDK, which plugins import as @stack-orchestrator/ui-sdk from
 // /sdk/ui-sdk.js. docs/plugins/ui-sdk.md is its contract: keep the two the same.
-import { useContext, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState, useSyncExternalStore } from "react";
+import { liveSnapshot } from "@/lib/liveSnapshot";
 import { toast as showToast } from "sonner";
-import { api, pluginApi, statsApi } from "@/lib/api";
+import { activityApi, api, pluginApi, statsApi } from "@/lib/api";
 import { errorMessage } from "@/lib/format";
 import * as appHost from "@/lib/host";
 import { useActions } from "@/lib/actions";
 import { JobsContext, useJobOutput } from "@/lib/inlineJob";
 
 export { openDialog } from "@/plugins/dialogs";
-export { navigate } from "@/plugins/navigation";
+export { navigate, useCanNavigate } from "@/plugins/navigation";
 export { DashboardCards } from "@/plugins/DashboardCards";
 export { PluginSlot } from "@/plugins/Slot";
 export { ConfirmButton, InlineStatus, Select } from "@/plugins/parts";
@@ -147,20 +148,284 @@ export type StatsSnapshot = {
   host: HostStats;
 };
 
+// StatsService.Watch is a switch per connection. All mounted consumers
+// share one subscription until the last one leaves.
+const statsListeners = new Set<() => void>();
+let latestStats: StatsSnapshot | undefined;
+let stopStats: (() => void) | undefined;
+
+function subscribeStats(notify: () => void) {
+  statsListeners.add(notify);
+  if (statsListeners.size === 1) {
+    stopStats = liveSnapshot<StatsSnapshot>(
+      (receive) => appHost.onEvent("stats.sample", (event) => receive(event.data as StatsSnapshot)),
+      () => statsApi.snapshot() as Promise<StatsSnapshot>,
+      (next) => {
+        latestStats = next;
+        statsListeners.forEach((listener) => listener());
+      },
+      () => {}, // A failed initial read can recover on the next sample.
+    );
+    statsApi.watch(true).catch(() => {});
+  }
+  return () => {
+    statsListeners.delete(notify);
+    if (statsListeners.size) return;
+    stopStats?.();
+    stopStats = undefined;
+    latestStats = undefined;
+    statsApi.watch(false).catch(() => {});
+  };
+}
+
 /** The active stack's latest stats, or undefined until the first arrives. Samples stream in while the component is mounted. */
 export function useStats(): StatsSnapshot | undefined {
-  const [snapshot, setSnapshot] = useState<StatsSnapshot>();
+  return useSyncExternalStore(subscribeStats, () => latestStats);
+}
+
+/**
+ * Calls fetch now and every intervalMs while the component is mounted, skipping
+ * the calls while the page is hidden. Keep the last reading only for the same stack.
+ */
+function usePolled<T>(fetch: (stackId: string) => Promise<T>, intervalMs: number, stackId = ""): T | undefined {
+  const [reading, setReading] = useState<{ stackId: string; value: T }>();
   useEffect(() => {
-    const stop = appHost.onEvent("stats.sample", (event) => setSnapshot(event.data as StatsSnapshot));
-    statsApi.watch(true).catch(() => {});
-    // A failure is not shown: the first sample arrives within seconds.
-    statsApi.snapshot().then((first) => setSnapshot((current) => current ?? (first as StatsSnapshot)), () => {});
-    return () => {
-      stop();
-      statsApi.watch(false).catch(() => {});
+    let live = true;
+    let inFlight = false;
+    const load = async () => {
+      if (inFlight || document.visibilityState === "hidden") return;
+      inFlight = true;
+      try {
+        const value = await fetch(stackId);
+        if (live) setReading({ stackId, value });
+      } catch {
+        // Keep the last reading through a transient failure.
+      } finally {
+        inFlight = false;
+      }
     };
-  }, []);
-  return snapshot;
+    load();
+    const timer = setInterval(load, intervalMs);
+    document.addEventListener?.("visibilitychange", load);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      document.removeEventListener?.("visibilitychange", load);
+    };
+  }, [fetch, intervalMs, stackId]);
+  return reading?.stackId === stackId ? reading.value : undefined;
+}
+
+/** The host's and a stack's samples over a window, as columns: `times[i]` goes with the i-th value of every list. */
+export type StatsHistory = {
+  stackId: string;
+  intervalSeconds: number; // the spacing of the points
+  times: number[]; // Unix seconds, oldest first
+  host: {
+    cpuPercent: (number | null)[]; // of all CPUs
+    memoryUsedBytes: (number | null)[];
+    diskUsedBytes: (number | null)[];
+  };
+  hostMemoryTotalBytes: number;
+  hostDiskTotalBytes: number;
+  containers: {
+    service: string;
+    container: string;
+    cpuPercent: (number | null)[]; // of one CPU
+    memoryBytes: (number | null)[];
+    networkInBytes: (number | null)[]; // cumulative
+    networkOutBytes: (number | null)[]; // cumulative
+    restarts: (number | null)[];
+  }[]; // null where the container was not running
+};
+
+/**
+ * The server's own history of the host and the stack's containers over the last
+ * windowSeconds (up to a day), which it samples every 10 seconds whether or not
+ * anything watches, so a graph has data when it opens. Refreshed every 15
+ * seconds. stackId defaults to the active stack.
+ */
+export function useStatsHistory(windowSeconds = 3600, stackId = ""): StatsHistory | undefined {
+  return usePolled(useCallback((id: string) => statsApi.history(id, windowSeconds) as Promise<StatsHistory>, [windowSeconds]), 15_000, stackId);
+}
+
+/** How a container is doing: its state, health check, uptime, last exit and restarts. */
+export type ContainerHealth = {
+  service: string;
+  container: string;
+  state: "running" | "exited" | "restarting" | "paused" | "created" | "dead" | "removing" | string;
+  health: "healthy" | "unhealthy" | "starting" | "none";
+  startedAt?: string; // uptime is the time since, while it runs
+  finishedAt?: string; // left out while it runs
+  exitCode: number; // of its last exit
+  oomKilled: boolean;
+  restarts: number;
+  lastRestartAt?: string; // left out when it has not restarted
+};
+
+/** Each container of a stack, as of the server's last sample (at most 10 seconds old). Refreshed every 10 seconds. */
+export function useHealth(stackId = ""): ContainerHealth[] | undefined {
+  return usePolled(statsApi.health, 10_000, stackId) as ContainerHealth[] | undefined;
+}
+
+/** Something that needs a person's attention. */
+export type AttentionItem = {
+  id: string; // stable while the problem lasts
+  severity: "critical" | "warning" | "info";
+  kind: string;
+  message: string; // one short sentence
+  target: { kind: "service" | "stack" | "job" | "endpoint" | "host" | "docker"; id?: string };
+};
+
+/** What needs attention now, most severe first; [] when all is well. Refreshed every 10 seconds. */
+export function useAttention(): AttentionItem[] | undefined {
+  return usePolled(useCallback(() => statsApi.attention() as Promise<AttentionItem[]>, []), 10_000);
+}
+
+/** One thing that happened, for the timeline. */
+export type ActivityItem = {
+  id: number; // rises with each item
+  time: string;
+  kind: string; // such as "job.finished", "deploy.finished", "container.restarted", "overlay.switched"
+  severity: "info" | "success" | "warning" | "error";
+  message: string; // one line
+  stack?: string;
+  service?: string;
+  overlay?: string;
+  job?: string; // the job's ID
+  status?: "succeeded" | "failed" | "cancelled"; // of a finished job
+  count?: number; // an item that stands for several (a container's restarts): how many
+  since?: string; // and when the first was; `time` is then when the latest was
+};
+
+function mergeActivity(base: ActivityItem[], updates: ActivityItem[], limit: number) {
+  const items = new Map(base.map((item) => [item.id, item]));
+  for (const item of updates) items.set(item.id, item);
+  return [...items.values()].sort((a, b) => b.id - a.id).slice(0, limit);
+}
+
+/**
+ * The newest `limit` items of the server's activity log, newest first, kept up to date by the `activity.item`
+ * event. An item the server changes (a container's restart count) is sent again with its ID: it replaces the old one.
+ */
+export function useActivity(limit = 50): ActivityItem[] | undefined {
+  const [items, setItems] = useState<ActivityItem[]>();
+  useEffect(() => {
+    let live = true;
+    const stop = appHost.onEvent("activity.item", (event) => {
+      const item = event.data as ActivityItem;
+      setItems((current) => mergeActivity(current ?? [], [item], limit));
+    });
+    activityApi.recent(limit).then(
+      (first) => {
+        // Events received while the snapshot was in flight are newer.
+        if (live) setItems((current) => mergeActivity(first as ActivityItem[], current ?? [], limit));
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+      stop();
+    };
+  }, [limit]);
+  return items;
+}
+
+/** A stack of the workspace and how it is running. */
+export type StackOverview = {
+  id: string;
+  name: string;
+  active: boolean;
+  containers: number;
+  running: number; // services with a container running
+  total: number; // services it defines (the active stack) or that have a container (another)
+  unhealthy: number; // containers unhealthy, restarting or dead
+};
+
+/** Every stack of the workspace. Refreshed every 10 seconds. */
+export function useStacksOverview(): StackOverview[] | undefined {
+  return usePolled(useCallback(() => statsApi.stacksOverview() as Promise<StackOverview[]>, []), 10_000);
+}
+
+/** An HTTP endpoint of the active stack and how it has been doing. */
+export type EndpointStatus = {
+  id: string;
+  name: string;
+  service: string; // "" when unknown
+  source: "port" | "traefik" | "config";
+  url: string;
+  expectedStatus?: number; // else any status below 500 is up
+  checked: boolean; // false until the first probe; the fields below are then zero
+  up: boolean;
+  statusCode: number; // 0 when there was no answer
+  latencyMs: number;
+  error?: string; // why there was no answer: "timed out", "connection refused"…
+  checkedAt?: string;
+  since?: string; // when it last went up or down
+  consecutiveFailures: number;
+  uptimePercent: number | null; // of the probes kept (a day); null before the first
+  checks: number;
+  certExpiresAt?: string; // https only
+  recent: { time: number; up: boolean; latencyMs: number }[]; // the latest 30 probes, oldest first
+};
+
+export type EndpointsReport = {
+  stackId: string;
+  probing: boolean; // the stack has a container running, so the endpoints are being probed
+  endpoints: EndpointStatus[];
+};
+
+/** The active stack's endpoints, probed from the server every 30 seconds while it runs. Refreshed every 15 seconds. */
+export function useEndpoints(stackId = ""): EndpointsReport | undefined {
+  return usePolled(statsApi.endpoints, 15_000, stackId) as EndpointsReport | undefined;
+}
+
+export type DiskKind = { count: number; active: number; sizeBytes: number; reclaimableBytes: number };
+
+/** What Docker uses on disk, as docker system df reports it. */
+export type DiskUsage = {
+  time: string;
+  images: DiskKind;
+  containers: DiskKind;
+  volumes: DiskKind;
+  buildCache: DiskKind;
+  totalBytes: number;
+  reclaimableBytes: number;
+};
+
+/** Docker's disk use, measured every 10 minutes: undefined while loading, null until the server has measured it. */
+export function useDiskUsage(): DiskUsage | null | undefined {
+  return usePolled(useCallback(() => statsApi.diskUsage() as Promise<DiskUsage | null>, []), 60_000);
+}
+
+/** What a service's code is running from. */
+export type RunningRepo = {
+  repo: string;
+  overlay: string; // the overlay whose worktree runs, "" for the main checkout
+  branch: string; // "" when detached
+  commit: string; // short hash
+  subject: string; // the commit's first line
+  ahead: number; // of the branch's upstream, 0 when it has none
+  behind: number;
+  changed: number; // files with local changes
+  error?: string;
+};
+
+export type RunningInfo = {
+  stackId: string;
+  time: string;
+  run: { kind: "main" | "overlay" | "temporary"; overlay: string; returnTo: string };
+  services: { service: string; image: string; repos: RunningRepo[] }[];
+};
+
+/**
+ * What the stack runs from: the run, and each service's repos with branch and
+ * commit. The deployed revision is the deploy plugin's: read it with
+ * call("deploy.Status", stackId) and compare its current.commits with `commit`.
+ * Refreshed every 30 seconds.
+ */
+export function useRunning(stackId = ""): RunningInfo | undefined {
+  return usePolled(statsApi.running, 30_000, stackId) as RunningInfo | undefined;
 }
 
 export function toast(message: string, options?: { tone?: "info" | "success" | "error" }): void {
