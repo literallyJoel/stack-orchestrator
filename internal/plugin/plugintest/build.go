@@ -1,6 +1,7 @@
 package plugintest
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -27,6 +28,43 @@ func Build(t testing.TB, dir string) []byte {
 		programs[key] = compile(t, dir)
 	}
 	return programs[key]
+}
+
+// BuildRelease simulates release-please changing plugin.json without editing
+// the checkout. A build with an overlay must never reuse the ordinary binary.
+func BuildRelease(t testing.TB, dir, version string) (manifest, program []byte) {
+	t.Helper()
+	src := filepath.Join(dir, "plugin.json")
+	data, err := os.ReadFile(src) // #nosec G304 -- The bundled plugin selected by the test.
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		t.Fatal(err)
+	}
+	fields["version"] = marshal(t, version)
+	manifest = marshal(t, fields)
+	work := t.TempDir()
+	released := filepath.Join(work, "plugin.json")
+	if err := os.WriteFile(released, manifest, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	overlay := filepath.Join(work, "overlay.json")
+	mapping := map[string]map[string]string{"Replace": {src: released}}
+	if err := os.WriteFile(overlay, marshal(t, mapping), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return manifest, compile(t, dir, "-overlay="+overlay)
+}
+
+func marshal(t testing.TB, v any) []byte {
+	t.Helper()
+	data, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }
 
 func compile(t testing.TB, dir string, flags ...string) []byte {
