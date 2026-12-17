@@ -22,6 +22,9 @@ var (
 	//go:embed deploy-migrations/plugin.json
 	DeployMigrations manifest
 
+	//go:embed git/plugin.json
+	Git manifest
+
 	//go:embed handoff/plugin.json
 	Handoff manifest
 
