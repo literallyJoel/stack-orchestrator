@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 
-type Props = { children: ReactNode };
+// fallback draws the error in place; without it, the error takes the whole screen.
+type Props = { children: ReactNode; fallback?: (error: Error) => ReactNode };
 type State = { error: Error | null };
 
 export class ErrorBoundary extends Component<Props, State> {
@@ -16,6 +17,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   render() {
     if (!this.state.error) return this.props.children;
+    if (this.props.fallback) return this.props.fallback(this.state.error);
     return (
       <main className="mx-auto flex min-h-screen max-w-xl flex-col justify-center gap-4 p-6">
         <h1 className="text-xl font-semibold">Something went wrong</h1>

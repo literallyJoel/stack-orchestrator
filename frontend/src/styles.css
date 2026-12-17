@@ -18,7 +18,6 @@
 
 :root, .theme-preview-palette[data-palette="light"] {
   color-scheme: light;
-  --radius: 0.65rem;
   --background: #f8e9cc;
   --foreground: #332235;
   --card: #fff6e4;
@@ -126,6 +125,42 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-link: var(--link);
+  --radius: 0.65rem;
+  --font-mono: "Space Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --ink: #311b2b;
+  --ink-outline: #523647;
+  --ink-paper: #fff1d4;
+  --color-positive-fill: var(--positive-fill);
+  --color-positive: var(--positive);
+  --color-readout-ink: var(--readout-ink);
+  --color-readout: var(--readout);
+  --color-purple: var(--purple);
+  --color-teal: var(--teal);
+  --color-pink: var(--pink);
+  --color-orange: var(--orange);
+  --color-sun: var(--sun);
+  --color-panel-alt: var(--panel-alt);
+  --color-hero: var(--hero);
+  --color-shadow: var(--shadow);
+  --color-outline: var(--outline);
+  --color-grid-line: var(--grid-line);
+  --color-ink-paper: var(--ink-paper);
+  --color-ink-outline: var(--ink-outline);
+  --color-ink: var(--ink);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* Bandstand's graph-paper background and four-colour stripe. */
+@utility bg-graph-paper {
+  background-image: linear-gradient(to right, color-mix(in srgb, var(--grid-line) 23%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--grid-line) 23%, transparent) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+@utility bands-top {
+  background-image: linear-gradient(to right, var(--orange) 0% 25%, var(--sun) 25% 50%, var(--pink) 50% 75%, var(--teal) 75% 100%);
+  background-size: 100% 0.35rem;
+  background-repeat: no-repeat;
 }
 
 @layer base {
@@ -145,10 +180,6 @@ body {
   min-height: 100vh;
   color: var(--foreground);
   background-color: var(--background);
-  background-image:
-    linear-gradient(to right, color-mix(in srgb, var(--grid-line) 23%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in srgb, var(--grid-line) 23%, transparent) 1px, transparent 1px);
-  background-size: 24px 24px;
 }
 
 .app-shell {
@@ -280,6 +311,37 @@ body {
 .app-tab[data-section="repos"] { --tab-colour: var(--purple); }
 .app-tab[data-section="jobs"] { --tab-colour: var(--orange); }
 .app-tab[data-section="settings"] { --tab-colour: var(--purple); }
+/* A plugin's tab names one of the same palette colours (sun when it names none). */
+.app-tab[data-accent="teal"] { --tab-colour: var(--teal); }
+.app-tab[data-accent="pink"] { --tab-colour: var(--pink); }
+.app-tab[data-accent="purple"] { --tab-colour: var(--purple); }
+.app-tab[data-accent="orange"] { --tab-colour: var(--orange); }
+
+/* The dots that show a tab can be dragged: on hover and keyboard focus, and not where there is no pointer to drag with. */
+.app-tab-grip {
+  position: absolute;
+  top: 50%;
+  inset-inline-end: 0.2rem;
+  width: 0.4rem;
+  height: 0.9rem;
+  margin-top: -0.45rem;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(circle, currentColor 0.8px, transparent 1.2px) 0 0 / 0.2rem 0.3rem;
+  transition: opacity 120ms;
+}
+.app-tab:hover .app-tab-grip,
+.app-tab:focus-visible .app-tab-grip { opacity: 0.45; }
+.app-tab-list[data-reordering] { cursor: grabbing; user-select: none; }
+.app-tab-list[data-reordering] .app-tab { cursor: grabbing; }
+.app-tab[data-dragging] { opacity: 0.75; border-color: #523647; box-shadow: 2px 2px var(--shadow); }
+.app-tab .job-count { margin-inline-end: 0.35rem; }
+@media (hover: none) {
+  .app-tab-grip { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-tab-grip { transition: none; }
+}
 
 .app-shell .app-tab svg {
   box-sizing: content-box;
@@ -300,6 +362,52 @@ body {
   box-shadow: 2px 2px var(--shadow);
 }
 .app-shell .app-tab[data-active] svg { background: #fff1d4; }
+
+/* Changes waiting on a restart, under the navigation on every page. */
+.restart-reminder {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.45rem 0.5rem;
+  margin: 0 0.55rem 0.55rem;
+  padding: 0.55rem 0.6rem;
+  border: 1px solid color-mix(in srgb, var(--sun) 55%, var(--outline));
+  border-radius: 0.6rem;
+  background: color-mix(in srgb, var(--sun) 15%, var(--card));
+}
+.restart-reminder-icon {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  color: #311b2b;
+  background: var(--sun);
+  border: 1px solid #523647;
+  border-radius: 50%;
+}
+.restart-reminder-text { display: grid; min-width: 0; line-height: 1.25; }
+.restart-reminder-title { font-size: 0.78rem; font-weight: 700; }
+.restart-reminder-names {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 0.7rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.restart-reminder-dismiss {
+  display: grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  color: var(--muted-foreground);
+  border-radius: 0.35rem;
+}
+.restart-reminder-dismiss:hover { color: var(--foreground); background: var(--muted); }
+.restart-reminder-dismiss:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.restart-reminder-action, .restart-reminder-error { grid-column: 1 / -1; }
+.restart-reminder-action { width: 100%; }
+.restart-reminder-error { color: var(--destructive); font-size: 0.7rem; }
+@media (min-width: 860px) { .restart-reminder { margin: 0 0.65rem 0.65rem; } }
 
 .job-count {
   min-width: 1.15rem;
@@ -324,7 +432,7 @@ body {
 
 .stack-workspace { display: grid; gap: 1.3rem; }
 
-.stack-console, .service-browser, .job-queue, .job-detail {
+.stack-console, .service-browser {
   min-width: 0;
   background: var(--card);
   border: 1.5px solid var(--outline);
@@ -345,14 +453,6 @@ body {
      that radius themselves. */
   border-radius: calc(0.9rem - 1.5px) calc(0.9rem - 1.5px) 0 0;
   overflow: clip;
-}
-
-.stack-overview::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto;
-  height: 0.35rem;
-  background: var(--bands);
 }
 
 .section-label {
@@ -521,13 +621,6 @@ body {
 
 .section-title { font-size: clamp(1.55rem, 3vw, 2.15rem); }
 
-.surface {
-  color: var(--card-foreground);
-  background: var(--card);
-  border: 1.5px solid var(--outline);
-  border-radius: 0.7rem;
-  box-shadow: 3px 3px var(--shadow);
-}
 /* Lists run to the panel's edges, so clip them to its rounded corners. Clip,
    unlike hidden, keeps the sticky detail panes inside working. */
 :is(.service-browser, .checks-results, .repos-browser, .overlays-browser, .job-queue) { overflow: clip; }
@@ -700,7 +793,6 @@ body {
 .service-detail-fields dd { font-family: var(--font-mono); overflow-wrap: anywhere; }
 
 .service-table { padding: 0.65rem; }
-.service-table [data-slot="table-container"] { box-shadow: none; }
 .service-table tbody tr, .repos-table tbody tr { border-width: 0; }
 
 @media (min-width: 1060px) {
@@ -716,16 +808,6 @@ body {
 @media (max-width: 1059px) {
   .service-list-item[aria-pressed="true"] .service-list-arrow { transform: rotate(90deg); }
 }
-
-[data-slot="card"] {
-  border: 1px solid var(--outline);
-  box-shadow: 3px 3px var(--shadow);
-}
-[data-slot="card"]:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
-}
-[data-slot="card-title"] { font-weight: 700; }
 
 .service-icon {
   --icon-fill: var(--sun);
@@ -767,38 +849,8 @@ body {
   background: currentColor;
 }
 
-[data-slot="button"] { font-weight: 650; }
-[data-slot="button"][data-variant="default"],
-[data-slot="button"][data-variant="secondary"],
-[data-slot="button"][data-variant="outline"],
-[data-slot="button"][data-variant="destructive"] { border-color: var(--outline); }
-[data-slot="button"][data-variant="default"]:not(:disabled) { box-shadow: 2px 2px var(--shadow); }
-[data-slot="button"][data-variant="outline"] { background-color: var(--card); }
-[data-slot="button"][data-variant="outline"]:hover { background-color: var(--muted); }
-[data-slot="button"][data-variant="link"] { color: var(--link); }
 .stack-operations button { min-height: 2.4rem; padding-inline: 0.8rem; font-size: 0.85rem; }
 
-[data-slot="toggle-group-item"][aria-pressed="true"] { background: var(--secondary); color: var(--secondary-foreground); }
-[data-slot="input"], [data-slot="textarea"], [data-slot="input-group"] { background-color: var(--card); }
-
-[data-slot="table-container"] {
-  background: var(--card);
-  border: 1px solid var(--outline);
-  border-radius: 0.75rem;
-  box-shadow: 3px 3px var(--shadow);
-}
-[data-slot="table-header"] { background: var(--panel-alt); }
-[data-slot="table-row"][data-state="selected"] { background: var(--accent); color: var(--accent-foreground); }
-
-[data-slot="dialog-content"] {
-  border: 1.5px solid var(--outline);
-  box-shadow: 6px 6px var(--shadow);
-}
-[data-slot="dialog-title"] {
-  font-family: var(--font-sans);
-  font-size: 1.4rem;
-  line-height: 1.1;
-}
 [data-sonner-toast][data-styled="true"] {
   --normal-bg: var(--popover);
   --normal-text: var(--popover-foreground);
@@ -825,7 +877,8 @@ body {
 }
 
 .repos-workspace { display: grid; gap: 1rem; min-width: 0; }
-.repos-overview { border-top: 0.36rem solid var(--purple); }
+/* Overview cards clip their coloured headers to their rounded corners. */
+.repos-overview { overflow: clip; border-top: 0.36rem solid var(--purple); }
 .repos-overview-header {
   display: flex;
   flex-wrap: wrap;
@@ -833,7 +886,6 @@ body {
   justify-content: space-between;
   gap: 0.85rem;
   padding: 1rem;
-  border-radius: 0.55rem 0.55rem 0 0;
   background: color-mix(in srgb, var(--purple) 17%, var(--card));
 }
 .repos-overview-header .page-title { margin: 0; }
@@ -914,7 +966,6 @@ body {
 .repo-sync-stats dd { font-size: 1.05rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .repo-worktree-list { background: var(--card); }
 .repos-table { padding: 0.7rem; }
-.repos-table [data-slot="table-container"] { box-shadow: none; }
 .repo-detail-body [data-slot="button"] { max-width: 100%; }
 
 @media (min-width: 1060px) {
@@ -932,7 +983,7 @@ body {
 }
 
 .overlays-workspace { display: grid; gap: 1rem; min-width: 0; }
-.overlays-overview { border-top: 0.36rem solid var(--pink); }
+.overlays-overview { overflow: clip; border-top: 0.36rem solid var(--pink); }
 .overlays-heading {
   display: flex;
   flex-wrap: wrap;
@@ -940,7 +991,6 @@ body {
   justify-content: space-between;
   gap: 0.85rem;
   padding: 1rem;
-  border-radius: 0.55rem 0.55rem 0 0;
   background: color-mix(in srgb, var(--pink) 16%, var(--card));
 }
 .overlays-heading .page-title { margin: 0; }
@@ -1104,7 +1154,7 @@ body {
 .service-status[data-running]::before { flex: none; }
 
 .checks-workspace { display: grid; gap: 1rem; min-width: 0; }
-.checks-overview { border-top: 0.36rem solid var(--teal); }
+.checks-overview { overflow: clip; border-top: 0.36rem solid var(--teal); }
 .checks-overview-header {
   display: flex;
   flex-wrap: wrap;
@@ -1112,7 +1162,6 @@ body {
   justify-content: space-between;
   gap: 1rem;
   padding: 1rem;
-  border-radius: 0.55rem 0.55rem 0 0;
   background: color-mix(in srgb, var(--teal) 15%, var(--card));
 }
 .checks-overview-header .page-title { margin: 0 0 0.25rem; }
@@ -1193,12 +1242,6 @@ body {
 .check-result:is([data-status="failed"], [data-status="error"]),
 .check-details:is([data-status="failed"], [data-status="error"]) { --check-tone: var(--destructive); }
 
-.check-status-badge[data-status="passed"] { color: var(--positive); background: var(--positive-fill); }
-.check-status-badge[data-status="warning"] { color: #332539; background: var(--sun); }
-.check-status-badge:is([data-status="failed"], [data-status="error"]) {
-  color: var(--destructive);
-  background: color-mix(in srgb, var(--destructive) 13%, var(--card));
-}
 .check-details {
   display: grid;
   gap: 0.9rem;
@@ -1407,16 +1450,14 @@ body {
   color: var(--muted-foreground);
   transition: transform 160ms;
 }
-.job-status-badge { background: color-mix(in srgb, var(--job-colour) 33%, var(--card)); }
 
-.job-detail { border-top: 0.28rem solid var(--job-colour); }
+.job-detail { overflow: clip; border-top: 0.28rem solid var(--job-colour); }
 .job-detail-header {
   display: grid;
   gap: 0.65rem;
   padding: 0.9rem 1rem;
   background: color-mix(in srgb, var(--job-colour) 13%, var(--hero));
   border-bottom: 1px solid var(--outline);
-  border-radius: 0.6rem 0.6rem 0 0;
 }
 .job-detail-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.65rem; }
 .job-detail-heading h2 { overflow-wrap: anywhere; }
@@ -1528,10 +1569,18 @@ body {
   height: auto;
   padding: 0.45rem;
 }
+/* Plugins and the categories plugins add use the plugin sections' purple. */
+.settings-workspace .settings-tab { --settings-colour: var(--purple); }
 .settings-workspace [data-category="appearance"] { --settings-colour: var(--purple); }
 .settings-workspace [data-category="workspace"] { --settings-colour: var(--sun); }
 .settings-workspace [data-category="handoffs"] { --settings-colour: var(--pink); }
 .settings-workspace [data-category="agents"] { --settings-colour: var(--teal); }
+.settings-workspace [data-category="editor"] { --settings-colour: var(--orange); }
+/* A plugin's category names one of the palette colours (purple when it names none). */
+.settings-workspace .settings-tab[data-accent="sun"] { --settings-colour: var(--sun); }
+.settings-workspace .settings-tab[data-accent="teal"] { --settings-colour: var(--teal); }
+.settings-workspace .settings-tab[data-accent="pink"] { --settings-colour: var(--pink); }
+.settings-workspace .settings-tab[data-accent="orange"] { --settings-colour: var(--orange); }
 .settings-tab {
   justify-content: flex-start;
   gap: 0.55rem;
@@ -1551,7 +1600,7 @@ body {
   border-color: var(--outline);
   box-shadow: 2px 2px var(--shadow);
 }
-.settings-tab-icon, .settings-section-icon {
+.settings-tab-icon {
   display: grid;
   flex: none;
   place-items: center;
@@ -1569,21 +1618,6 @@ body {
   min-width: 0;
 }
 .settings-content[hidden] { display: none; }
-.settings-section { min-width: 0; border-top: 0.28rem solid var(--settings-colour); }
-.settings-section-header {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.65rem 0.8rem;
-  padding: 0.85rem 1rem;
-  background: color-mix(in srgb, var(--settings-colour) 19%, var(--card));
-  border-radius: 0.6rem 0.6rem 0 0;
-  border-bottom: 1px solid var(--outline);
-}
-.settings-section-icon { width: 2.2rem; height: 2.2rem; }
-.settings-section-intro { min-width: 0; flex: 1 1 12rem; }
-.settings-section-intro h2 { line-height: 1.1; }
-.settings-section-body { min-width: 0; padding: clamp(0.75rem, 2vw, 1rem); overflow-wrap: anywhere; }
 .settings-workspace-folder > div {
   flex-direction: row-reverse;
   justify-content: space-between;
@@ -1714,6 +1748,38 @@ body {
 }
 .theme-option:has(:checked) .theme-option-check { visibility: visible; }
 
+.editor-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.6rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.editor-option {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 3.25rem;
+  padding: 0.55rem 0.75rem;
+  color: var(--foreground);
+  background: var(--card);
+  border: 1px solid var(--outline);
+  border-radius: 0.65rem;
+  cursor: pointer;
+  transition: background-color 150ms, box-shadow 150ms;
+}
+.editor-option:hover { background: var(--muted); }
+.editor-option:has(:checked) {
+  background: color-mix(in srgb, var(--orange) 22%, var(--card));
+  border-color: var(--ring);
+  box-shadow: 2px 2px var(--shadow);
+}
+.editor-option:has(:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
+.editor-option input { accent-color: var(--ring); }
+.editor-option-name { flex: 1; font-weight: 600; }
+
 @media (min-width: 1060px) {
   .settings-layout { grid-template-columns: minmax(10.5rem, 0.28fr) minmax(0, 1fr); }
   .settings-navigation { position: sticky; top: 1.5rem; grid-template-columns: minmax(0, 1fr); }
@@ -1722,7 +1788,6 @@ body {
 
 @media (max-width: 680px) {
   .settings-navigation { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .settings-section-header { padding-inline: 0.75rem; }
   .settings-workspace-folder > div { flex-direction: row; }
   .settings-workspace-folder code { order: -1; }
 }
@@ -1730,6 +1795,75 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .theme-option { transition: none; }
 }
+
+.server-update-page {
+  display: grid;
+  min-height: 60vh;
+  place-items: center;
+  padding: 1rem 16px;
+}
+.server-update {
+  display: grid;
+  gap: 0.9rem;
+  width: min(100%, 34rem);
+  padding: 1.4rem 1.5rem;
+}
+.server-update-header { display: flex; align-items: center; gap: 0.85rem; }
+.server-update-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  padding: 0.55rem;
+  border: 1px solid var(--outline);
+  border-radius: 50%;
+  background: var(--sun);
+  color: #311b2b;
+}
+.server-update-title { font-size: 1.3rem; font-weight: 700; line-height: 1.2; }
+.server-update-badge {
+  display: inline-block;
+  max-width: 100%;
+  margin-top: 0.25rem;
+  padding: 0.05rem 0.55rem;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.server-update-versions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.6rem;
+}
+.server-update-version {
+  min-width: 0;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--background);
+}
+.server-update-version dt { color: var(--muted-foreground); font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.server-update-version dd {
+  display: -webkit-box;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.server-update-arrow { color: var(--muted-foreground); }
+.server-update-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+@media (max-width: 30rem) {
+  .server-update-versions { grid-template-columns: minmax(0, 1fr); }
+  .server-update-arrow { justify-self: center; transform: rotate(90deg); }
+}
+
 .overlay-steps {
   display: flex;
   flex-direction: column;
@@ -1787,3 +1921,51 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .overlay-steps-chevron { transition: none; }
 }
+
+/* A plugin card's settings: a disclosure, then the generic form in groups or the plugin's own panel. */
+.plugin-settings { border-top: 1px solid var(--border); margin-inline: -1rem; padding-inline: 1rem; }
+.plugin-settings-trigger {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: calc(100% + 1rem);
+  margin-inline: -0.5rem;
+  padding: 0.55rem 0.5rem 0;
+  color: var(--muted-foreground);
+  font-size: 0.8rem;
+  font-weight: 650;
+  border-radius: 0.4rem;
+}
+.plugin-settings-trigger:hover { color: var(--foreground); }
+.plugin-settings-trigger:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.plugin-settings-caret { margin-inline-start: auto; transition: transform 150ms ease; }
+.plugin-settings-trigger[data-panel-open] { color: var(--foreground); }
+.plugin-settings-trigger[data-panel-open] .plugin-settings-caret { transform: rotate(180deg); }
+.plugin-settings-content { padding-top: 0.85rem; }
+.plugin-settings-form { display: grid; gap: 1.1rem; }
+.plugin-settings-group { display: grid; gap: 0.85rem; min-width: 0; }
+.plugin-settings-group + .plugin-settings-group { padding-top: 1rem; border-top: 1px dashed var(--border); }
+.plugin-settings-legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 0.1rem;
+  color: var(--muted-foreground);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.plugin-settings-legend + * { clear: both; }
+.plugin-setting { display: grid; gap: 0.3rem; min-width: 0; max-width: 36rem; }
+.plugin-setting-switch { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 1rem; }
+.plugin-setting-label { display: inline-flex; align-items: center; gap: 0.35rem; }
+.plugin-setting-restart {
+  display: inline-grid;
+  place-items: center;
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted-foreground);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+}
+.plugin-settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
