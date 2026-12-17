@@ -1,0 +1,86 @@
+version 0.1.0
+annotations.delete({kind:string;id:string;},string,)
+annotations.get({kind:string;id:string;},string,)[]uint8
+annotations.set({kind:string;id:string;},string,[]uint8,)
+approvals.request(string,string,string,)bool
+checks.fix(map[string]interface,)interface
+checks.report(map[string]interface,)interface
+checks.run(map[string]interface,)interface
+clients.openURL(string,)
+compose.runOneOff(string,string,[]string,string,)
+compose.startAlongside(string,string,string,){old:[]string;new:[]string;}
+compose.stopContainers(string,[]string,string,)
+compose.waitHealthy(string,[]string,int,)
+env.requirements(map[string]interface,)interface
+events.watch([]string,)
+forward.call(string,string,[][]uint8,)[]uint8
+forward.watch(bool,)
+jobs.cancel(map[string]interface,)interface
+jobs.finish(string,string,){id:string;title:string;status:string;startedAt:time.Time;endedAt:time.Time;error:string;}
+jobs.list(map[string]interface,)interface
+jobs.log(string,string,)
+jobs.output(map[string]interface,)interface
+jobs.start(string,){id:string;title:string;status:string;startedAt:time.Time;endedAt:time.Time;error:string;}
+jobs.wait(map[string]interface,)interface
+messages.notify(map[string]interface,)interface
+messages.reportProgress(map[string]interface,)interface
+messages.requestReview(map[string]interface,)interface
+overlays.activate(map[string]interface,)interface
+overlays.changes(map[string]interface,)interface
+overlays.create(map[string]interface,)interface
+overlays.deactivate(map[string]interface,)interface
+overlays.endTemporary(map[string]interface,)interface
+overlays.examples(map[string]interface,)interface
+overlays.list(map[string]interface,)interface
+overlays.preview(map[string]interface,)interface
+overlays.restorePrevious(map[string]interface,)interface
+overlays.setBranch(map[string]interface,)interface
+overlays.startTemporary(map[string]interface,)interface
+points.call(string,string,[][]uint8,)[]uint8
+points.contributors(string,)[]string
+repos.branches(map[string]interface,)interface
+repos.checkpoint(map[string]interface,)interface
+repos.createBranch(map[string]interface,)interface
+repos.dependencies(map[string]interface,)interface
+repos.fetch(map[string]interface,)interface
+repos.status(map[string]interface,)interface
+repos.update(map[string]interface,)interface
+secrets.delete(string,)
+secrets.get(string,)*string
+secrets.set(string,string,)
+settings.set(map[string]interface,)
+stacks.build(map[string]interface,)interface
+stacks.buildInJob(string,string,)
+stacks.checkout(string,string,string,)map[string]string
+stacks.configGet(map[string]interface,)interface
+stacks.configUpdate(map[string]interface,)interface
+stacks.describe(map[string]interface,)interface
+stacks.down(map[string]interface,)interface
+stacks.images(string,)map[string]string
+stacks.restart(map[string]interface,)interface
+stacks.select(map[string]interface,)interface
+stacks.status(map[string]interface,)interface
+stacks.tagImages(string,map[string]string,string,string,)
+stacks.up(map[string]interface,)interface
+stacks.upInJob(string,string,)
+stats.snapshot(string,){time:time.Time;stackId:string;containers:[]{service:string;container:string;cpuPercent:float64;memoryBytes:uint64;memoryLimitBytes:uint64;networkInBytes:uint64;networkOutBytes:uint64;restarts:int;};host:{cpuPercent:float64;memoryUsedBytes:uint64;memoryTotalBytes:uint64;diskUsedBytes:uint64;diskTotalBytes:uint64;};}
+stats.watch(bool,)
+swap.report(string,string,)
+tags.get(map[string]interface,)interface
+tags.set(map[string]interface,)interface
+tools.approve(string,string,string,string,)bool
+tools.audit(int,)[]{time:time.Time;client:string;caller:string;tool:string;tier:string;result:string;outcome:string;summary:string;}
+tools.call(string,string,map[string]interface,)[]uint8
+tools.list()[]{Tool:{name:string;description:string;input:[]uint8;badge:string;askFirst:*bool;};method:string;}
+tools.plugins()[]{name:string;description:string;input:[]uint8;badge:string;askFirst:*bool;}
+workspace.describe(map[string]interface,)interface
+workspace.set(map[string]interface,)interface
+call core.gate.Run({point:string;stack:{id:string;name:string;};services:[]string;job:string;}){outcome:string;reason:string;}
+call core.swapStrategy.Swap({stack:{id:string;name:string;};service:string;job:string;})
+event annotations.changed {item:{kind:string;id:string;};key:string;value:[]uint8;}
+event forward.event {name:string;data:[]uint8;}
+event jobs.cancel {id:string;}
+event overlay.created {id:string;caller:string;}
+event plugin.state {plugin:string;state:string;message:string;}
+event settings.changed map[string]interface
+event stats.sample {time:time.Time;stackId:string;containers:[]{service:string;container:string;cpuPercent:float64;memoryBytes:uint64;memoryLimitBytes:uint64;networkInBytes:uint64;networkOutBytes:uint64;restarts:int;};host:{cpuPercent:float64;memoryUsedBytes:uint64;memoryTotalBytes:uint64;diskUsedBytes:uint64;diskTotalBytes:uint64;};}
