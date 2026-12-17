@@ -9,8 +9,8 @@ import * as json$0 from "../../../../../encoding/json/models.js";
 import * as editor$0 from "../editor/models.js";
 
 /**
- * AppUpdate is a newer app release whose desktop API would stop plugins that
- * run here from working.
+ * AppUpdate is an app release whose desktop API would stop plugins that run
+ * here from working.
  */
 export interface AppUpdate {
     "version": string;
@@ -20,6 +20,34 @@ export interface AppUpdate {
      * Plugins are the enabled plugins the release would not support.
      */
     "plugins": UnsupportedPlugin[] | null;
+}
+
+/**
+ * AppUpdates says whether a release newer than this app has been published.
+ */
+export interface AppUpdates {
+    /**
+     * Version is this app's.
+     */
+    "version": string;
+
+    /**
+     * Latest is the latest release's tag and URL its page, or empty before
+     * the first check has read them.
+     */
+    "latest": string;
+    "url": string;
+
+    /**
+     * Available is whether Latest is newer than this app.
+     */
+    "available": boolean;
+
+    /**
+     * Development is whether this is a development build, which is not
+     * updated from releases.
+     */
+    "development": boolean;
 }
 
 /**
@@ -48,10 +76,17 @@ export interface ConnectionState {
     "serverHost"?: string;
 
     /**
-     * Update is set when the connected server runs another build, which the
-     * app cannot use until it is updated.
+     * Update is set when the connected server runs another build than the
+     * app, which it may not be able to use until one is updated.
      */
     "update"?: ServerUpdate | null;
+
+    /**
+     * RestartPending is set while the server on this computer runs the app's
+     * previous build because jobs are running on it. It restarts with this
+     * build once they end.
+     */
+    "restartPending"?: boolean;
 }
 
 /**
@@ -71,12 +106,27 @@ export interface EditorChoice {
 }
 
 /**
- * ServerUpdate describes a connected server from another build than this app.
- * The app cannot use it until the server runs the same build.
+ * ServerUpdate describes a connected server from another build than this app,
+ * and which of the two to update so they match.
  */
 export interface ServerUpdate {
     "appVersion": string;
     "serverVersion": string;
+
+    /**
+     * Required is set when the server's API differs from the app's, so the
+     * app cannot use the server until one of them is updated. Otherwise the
+     * update is only offered.
+     */
+    "required": boolean;
+
+    /**
+     * UpdateApp is set when the server runs a newer release than this app:
+     * the app is updated to the server's release, whose page is ReleaseURL.
+     * Otherwise the server is updated to this app's build.
+     */
+    "updateApp": boolean;
+    "releaseUrl"?: string;
 
     /**
      * Automatic is true when the app can update the server itself: by
@@ -94,6 +144,25 @@ export interface ServerUpdate {
      * Source is the checkout a development build builds a remote server from.
      */
     "source"?: string;
+}
+
+/**
+ * ServerUpdateProgress is sent as serverUpdateEvent at each step of
+ * UpdateServer.
+ */
+export interface ServerUpdateProgress {
+    /**
+     * Server names the server being updated, and Version what to.
+     */
+    "server": string;
+    "version": string;
+    "steps": UpdateStep[] | null;
+
+    /**
+     * JobsRunning is set when the update stopped because jobs are running on
+     * the server.
+     */
+    "jobsRunning"?: boolean;
 }
 
 /**
@@ -129,4 +198,21 @@ export interface UnsupportedPlugin {
      * to install first, or "" when there is none yet.
      */
     "fix": string;
+}
+
+/**
+ * UpdateStep is a step of a server update, as the UI shows it.
+ */
+export interface UpdateStep {
+    "label": string;
+
+    /**
+     * State is pending, running, done or failed.
+     */
+    "state": string;
+
+    /**
+     * Detail says what a step that is done found, or why it failed.
+     */
+    "detail"?: string;
 }
