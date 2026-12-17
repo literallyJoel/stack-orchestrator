@@ -13,8 +13,21 @@ export interface Contracts {
 }
 
 export interface Dependencies {
-    "required": string[] | null;
-    "optional": string[] | null;
+    "required": Dependency[] | null;
+    "optional": Dependency[] | null;
+}
+
+/**
+ * Dependency is a plugin a manifest names, with the versions of it that will
+ * do. In plugin.json it is the plugin's ID, or {id, version}.
+ */
+export interface Dependency {
+    "id": string;
+
+    /**
+     * Version is a semver range; empty allows any version.
+     */
+    "version"?: string;
 }
 
 export interface Placement {
@@ -38,4 +51,9 @@ export interface Placement {
      */
     "icon": string;
     "accent": string;
+
+    /**
+     * Feature is the plugin's feature the placement belongs to, if any.
+     */
+    "feature"?: string;
 }
