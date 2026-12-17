@@ -6,8 +6,8 @@
 # Run from the repository root. It writes one zip per platform
 # (plugin-<id>-<version>-<os>-<arch>.zip, with plugin.json at its root) and
 # <output-dir>/catalogue.json. If catalogue.json is already in the output
-# directory, the new version is merged into it; the workflow downloads the
-# current one from the `plugins` release first.
+# directory, the new version is merged into it. CI uses a fresh directory
+# per tag so builds can run independently.
 #
 # A plugin lives in plugins/<id>: plugin.json, a Go main package when the
 # manifest has a server part, another in desktop/ when it has a desktop part,
@@ -102,9 +102,10 @@ done
 
 [[ -f $output/catalogue.json ]] || echo '{"plugins":{}}' >"$output/catalogue.json"
 # A re-run of a release replaces its own entry.
-jq --arg id "$id" --arg version "$version" --arg chunks "$chunks" --argjson archives "$archives" \
+jq -L "$(dirname "$0")" --arg id "$id" --arg version "$version" --arg chunks "$chunks" --argjson archives "$archives" \
     --slurpfile m "$manifest" '
-    .plugins[$id] = ((.plugins[$id] // []) | map(select(.version != $version))) + [{
+    include "plugin-catalogue";
+    add_release($id; {
         version: $version,
         name: $m[0].name,
         description: ($m[0].description // ""),
@@ -114,5 +115,5 @@ jq --arg id "$id" --arg version "$version" --arg chunks "$chunks" --argjson arch
         transport: ($m[0].transport != null),
         required: ($m[0].dependencies.required // []),
         archives: $archives
-    }]' "$output/catalogue.json" >"$stage/catalogue.json"
+    })' "$output/catalogue.json" >"$stage/catalogue.json"
 mv "$stage/catalogue.json" "$output/catalogue.json"

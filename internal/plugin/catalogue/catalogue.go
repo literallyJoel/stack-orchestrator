@@ -1,6 +1,5 @@
-// Package catalogue reads the plugin catalogue: catalogue.json, an asset of
-// the GitHub release named `plugins` that each plugin release rewrites
-// (build/plugin-release.sh), and downloads the archives it lists.
+// Package catalogue reads catalogue.json from the GitHub release named
+// `plugins` and downloads the archives it lists.
 package catalogue
 
 import (

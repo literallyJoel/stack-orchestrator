@@ -29,8 +29,10 @@ jobs:
           node-version: 24
           cache: npm
 
-      - name: Check release selection
-        run: bash build/check-release-plan.sh
+      - name: Check release selection and plugin publishing
+        run: |
+          bash build/check-release-plan.sh
+          bash build/check-publish-plugins.sh
 
       - &install
         name: Install npm dependencies

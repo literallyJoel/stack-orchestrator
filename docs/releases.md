@@ -42,8 +42,10 @@ independently of the app and its [host APIs](plugins/README.md#change-a-contract
 - **Plugin.** Check the platform ZIPs on the plugin’s own release and its
   entry in `catalogue.json` on the `plugins` release. The
   [packaging script](../build/plugin-release.sh) rejects mismatched versions.
-  Catalogue writes are serialised so concurrent releases keep one another’s
-  entries.
+  Plugins build in parallel. One [publisher](../build/publish-plugins.sh)
+  verifies every planned archive, uploads each plugin’s ZIPs and updates
+  the catalogue once. If a build fails, rerun the failed jobs to finish the
+  batch. Build artifacts are retained for seven days.
 - **Updates.** Verify downloads without signing in. The
   [release client](../internal/release) uses anonymous requests for app and
   server updates, SSH installation and plugin discovery.
