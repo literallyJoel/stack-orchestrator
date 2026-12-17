@@ -15,11 +15,13 @@ type Message = {
   error?: { message: string };
 };
 
+const disconnected: ServerEvent = { name: "connection:lost", data: null };
+
 /**
  * Connects to the server at url when first used. Once the socket closes,
  * every call fails; the page has to be loaded again.
  */
-export function rpcClient(url: string) {
+export function rpcClient(url: string, onAccessChanged?: () => void) {
   let socket: WebSocket | undefined;
   let lost: Error | undefined;
   let lastId = 0;
@@ -43,10 +45,13 @@ export function rpcClient(url: string) {
     if (socket) return socket;
     socket = new WebSocket(url);
     socket.addEventListener("message", (event) => receive(JSON.parse(event.data)));
-    socket.addEventListener("close", () => {
+    socket.addEventListener("close", (event) => {
       lost = new Error("Lost the connection to the server");
       pending.forEach((call) => call.reject(lost!));
       pending.clear();
+      // The Web plugin reports a change to this browser's access with 4003.
+      if (event.code === 4003) onAccessChanged?.();
+      else listeners.get(disconnected.name)?.forEach((listener) => listener(disconnected));
     });
     return socket;
   }
@@ -73,6 +78,7 @@ export function rpcClient(url: string) {
 
   function onEvent(name: string, listener: (event: ServerEvent) => void) {
     open();
+    if (lost && name === disconnected.name) listener(disconnected);
     if (!listeners.has(name)) listeners.set(name, new Set());
     listeners.get(name)!.add(listener);
     return () => { listeners.get(name)?.delete(listener); };

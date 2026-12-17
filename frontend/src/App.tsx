@@ -1,10 +1,13 @@
 import { lazy, Suspense, type ReactNode, useEffect, useMemo, useState } from "react";
-import { can, kind, onEvent } from "@/lib/host";
+import { accessProblem, can, dashboardOnly, kind, onEvent, type AccessProblem } from "@/lib/host";
+import DashboardApp from "@/components/DashboardApp";
 import { readPreference, writePreference } from "@/lib/preferences";
 import { EditorProvider } from "@/lib/editor";
-import { Activity, Boxes, ClipboardCheck, Folder, GitBranch, Layers } from "lucide-react";
+import { Activity, Boxes, ClipboardCheck, Folder, GitBranch, Layers, ShieldAlert } from "lucide-react";
 import { accentOf, iconOf } from "@/lib/pluginIcons";
 import { SidebarTabList, useSidebarNav, type NavTab } from "@/components/SidebarTabs";
+import { Button } from "@/components/ui/button";
+import { Surface } from "@/components/ui/surface";
 import { api, clientPluginApi, pluginApi, type ConnectionState } from "@/lib/api";
 import { ServerContext, useServerConnection, useServerKey } from "@/lib/serverConnection";
 import { errorMessage } from "@/lib/format";
@@ -27,6 +30,7 @@ import { RestartReminder } from "@/components/RestartReminder";
 import { RestartsProvider } from "@/lib/restarts";
 import { PlacementsContext, placementKey, placementsOf, type Placed } from "@/plugins/placements";
 import { Placement } from "@/plugins/Slot";
+import { displayRequested } from "@/plugins/DashboardCards";
 import { PluginDialogs } from "@/plugins/dialogs";
 import { handleNavigation } from "@/plugins/navigation";
 
@@ -73,7 +77,37 @@ function WorkspaceIdentity({ path, connection }: { path?: string; connection?: C
   );
 }
 
+// A browser of a web plugin that serves only the dashboard gets just that, and
+// none of the app's other calls or screens. So does a browser opened on the
+// dashboard's display mode (`?display=1`, for a bookmark on a spare monitor),
+// which needs nothing else and should not load it.
 export default function App() {
+  const problem = accessProblem();
+  if (problem) return <AccessError problem={problem} />;
+  return dashboardOnly() || (kind === "web" && displayRequested()) ? <DashboardApp /> : <FullApp />;
+}
+
+/** Stands in for the app when the browser could not learn what it may see. */
+function AccessError({ problem }: { problem: AccessProblem }) {
+  return (
+    <main className="access-error">
+      <Surface render={<section />} className="access-error-card" aria-labelledby="access-error-heading">
+        <span className="access-error-icon" aria-hidden="true"><ShieldAlert size={20} /></span>
+        <h1 id="access-error-heading" className="access-error-title">
+          {problem === "refused" ? "You don't have access" : "Stack Orchestrator couldn't load"}
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          {problem === "refused"
+            ? "This server doesn't list you as a viewer, operator or admin. Ask its owner to add you."
+            : "The server didn't say what this browser may see, so nothing is shown. Check that the server is running, then try again."}
+        </p>
+        <div><Button onClick={() => window.location.reload()}>Try again</Button></div>
+      </Surface>
+    </main>
+  );
+}
+
+function FullApp() {
   const { state, error } = useServerConnection();
   const theme = useTheme();
   const problem = error ?? state?.error;
@@ -119,6 +153,15 @@ function WorkspaceApp({ connection, appearance }: { connection: ConnectionState;
   const [pageParams, setPageParams] = useState<Record<string, string>>({});
   useEffect(() => handleNavigation(({ page, params }) => {
     setPageParams(params ?? {});
+    // The app's own screens have no plugin ID in their names.
+    if (!page.includes(".")) {
+      if (page === "jobs" && params?.job) {
+        setJobTarget(params.job);
+        setOpenedJob(params.job);
+      }
+      setTab(page);
+      return;
+    }
     setTab(`page:${page}`);
   }), []);
   const headerKey = useServerKey("nav-header");

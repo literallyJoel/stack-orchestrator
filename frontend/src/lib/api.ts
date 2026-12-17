@@ -1,3 +1,4 @@
+import * as Activity from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/activityservice";
 import * as ClientPlugins from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/clientpluginservice";
 import * as Connection from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/connectionservice";
 import * as Files from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/filesservice";
@@ -41,6 +42,7 @@ type SentValue<T> =
     : T;
 
 export type Stack = Sent<config.Stack>;
+export type Endpoint = Sent<config.Endpoint>;
 export type CheckDefinition = Sent<config.Check>;
 export type CheckFix = Sent<config.CheckFix>;
 export type CheckReport = Sent<checks.Report>;
@@ -184,6 +186,18 @@ export const statsApi = {
   snapshot: () => sent(Stats.Snapshot("")),
   /** While on, the server sends "stats.sample" every few seconds to this connection. */
   watch: (on: boolean) => Stats.Watch(on),
+  /** The host's and the stack's last windowSeconds of samples (0 for a day), in columns. */
+  history: (stackID: string, windowSeconds: number) => sent(Stats.History(stackID, windowSeconds)),
+  health: (stackID: string) => sent(Stats.Health(stackID)),
+  attention: () => sent(Stats.Attention()),
+  diskUsage: () => Stats.DiskUsage(),
+  endpoints: (stackID: string) => sent(Stats.Endpoints(stackID)),
+  running: (stackID: string) => sent(Stats.Running(stackID)),
+  stacksOverview: () => sent(Stats.StacksOverview()),
+};
+
+export const activityApi = {
+  recent: (limit: number) => sent(Activity.Recent(limit)),
 };
 
 export const pluginApi = {
