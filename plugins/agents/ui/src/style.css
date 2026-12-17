@@ -1,0 +1,14 @@
+@import "tailwindcss/theme.css" theme(reference inline);
+@import "tailwindcss/utilities.css" layer(utilities) source("./");
+@custom-variant dark (&:where(.dark, .dark *));
+@theme inline reference {
+  --color-background: var(--background);
+  --color-border: var(--border);
+  --color-popover: var(--popover);
+  --color-accent: var(--accent);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-destructive: var(--destructive);
+  --radius-md: var(--radius-md);
+  --font-mono: var(--font-mono);
+}
