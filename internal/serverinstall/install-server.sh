@@ -9,7 +9,8 @@
 #   install-server.sh platform <server command>
 #       Checks the server can be installed and prints "platform: <os> <arch>".
 #   install-server.sh download <server command> <contract> <release download URL>
-#       Installs the release's server archive for this machine.
+#       Installs the release's server archive for this machine. It is for a new
+#       install: a server that is there updates itself with "update".
 #   install-server.sh upload <server command> <contract>
 #       Installs the gzip-compressed server binary read from stdin.
 #
@@ -114,12 +115,16 @@ cp "$new" "$target.new"
 chmod 755 "$target.new"
 mv -f "$target.new" "$target"
 
-if [ "$os" = linux ] && systemctl --user is-active --quiet stack-orchestrator.service 2>/dev/null; then
-    systemctl --user restart stack-orchestrator.service
-elif [ "$os" = darwin ] && launchctl print "gui/$(id -u)/com.local.stack-orchestrator.server" >/dev/null 2>&1; then
-    launchctl kickstart -k "gui/$(id -u)/com.local.stack-orchestrator.server"
-elif [ "$running" = true ] && ! "$target" stop >/dev/null 2>&1; then
-    echo "Installed the update, but could not stop the running server. Run \`$target stop\` on the server, then reconnect." >&2
-    exit 1
+if [ "$running" = true ]; then
+    pid=${STACK_ORCHESTRATOR_UPDATE_PID:-}
+    case "$pid" in ''|0|*[!0-9]*) pid='' ;; esac
+    if [ "$os" = linux ] && [ -n "$pid" ] && [ "$(systemctl --user show -p MainPID --value stack-orchestrator.service 2>/dev/null)" = "$pid" ]; then
+        systemctl --user restart stack-orchestrator.service
+    elif [ "$os" = darwin ] && [ -n "$pid" ] && launchctl print "gui/$(id -u)/com.local.stack-orchestrator.server" 2>/dev/null | grep -Eq "^[[:space:]]*pid = $pid$"; then
+        launchctl kickstart -k "gui/$(id -u)/com.local.stack-orchestrator.server"
+    elif ! "$target" stop >/dev/null 2>&1; then
+        echo "Installed the update, but could not stop the running server. Run \`$target stop\` on the server, then reconnect." >&2
+        exit 1
+    fi
 fi
 echo "Installed $("$target" version) at $target"

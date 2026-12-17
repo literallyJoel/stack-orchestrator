@@ -1,6 +1,7 @@
 // Package serverinstall installs a stack-orchestrator-server on a host the app
 // reaches through a transport: to update the server it runs, or, for the ssh
-// plugin, to put one on a host that has none.
+// plugin, to put one on a host that has none. A release server updates itself
+// with its own update command, which the app runs one step at a time.
 package serverinstall
 
 import (
@@ -16,12 +17,11 @@ import (
 	"strings"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/desktopapi"
+	"github.com/literallyJoel/stack-orchestrator/internal/release"
+	"github.com/literallyJoel/stack-orchestrator/internal/serverinstall/protocol"
 	"github.com/literallyJoel/stack-orchestrator/internal/shell"
 	"github.com/literallyJoel/stack-orchestrator/internal/sysenv"
 )
-
-// ReleaseRepo is the GitHub repository whose releases hold the app and server.
-const ReleaseRepo = "literallyJoel/stack-orchestrator"
 
 // Runner runs a shell command line on the host, feeding it stdin, as a
 // transport's Run does.
@@ -30,23 +30,33 @@ type Runner func(ctx context.Context, command string, stdin []byte) (desktopapi.
 //go:embed install-server.sh
 var installScript string
 
-// ErrContractMismatch is the script's refusal of a server whose API differs
-// from the app's.
-var ErrContractMismatch = errors.New("the new server does not match the app")
+var (
+	// ErrContractMismatch is the script's refusal of a server whose API
+	// differs from the app's.
+	ErrContractMismatch = errors.New("the new server does not match the app")
+	// ErrJobsRunning is the server update command's refusal while jobs run.
+	ErrJobsRunning = errors.New("jobs are running on the server")
+)
 
-type mismatchError struct{ error }
+// refusal is a failure, with the host's own message, that errors.Is tells
+// apart by its reason.
+type refusal struct {
+	error
+	reason error
+}
 
-func (mismatchError) Is(target error) bool { return target == ErrContractMismatch }
+func (r refusal) Is(target error) bool { return target == r.reason }
 
 // Install puts the server this app was made for (build) at executable on the
 // host, a shell word: in place of the server the host runs, or, with
-// newInstall, where the host has none yet. A release build installs its
-// release; a development build builds the server from its checkout.
+// newInstall, where the host has none yet. A release build downloads its
+// release on the host; a development build builds the server from its
+// checkout. A release server is updated with CheckUpdate, DownloadUpdate and
+// InstallUpdate instead.
 func Install(ctx context.Context, run Runner, executable string, build desktopapi.ServerBuild, newInstall bool) error {
 	h := host{run: run, newInstall: newInstall}
 	if build.Release != "" {
-		url := "https://github.com/" + ReleaseRepo + "/releases/download/v" + build.Release
-		_, err := h.script(ctx, nil, "download", executable, build.Contract, url)
+		_, err := h.script(ctx, nil, "download", executable, build.Contract, release.GitHub.DownloadURL(release.Tag(build.Release)))
 		return err
 	}
 	if build.Source == "" {
@@ -102,6 +112,11 @@ func (h host) script(ctx context.Context, stdin []byte, args ...string) (string,
 	if h.newInstall {
 		command = "NEW_INSTALL=1 " + command
 	}
+	return h.exec(ctx, command, stdin)
+}
+
+// install-server.sh exits with 3 for a server with an incompatible API.
+func (h host) exec(ctx context.Context, command string, stdin []byte) (string, error) {
 	r, err := h.run(ctx, command, stdin)
 	if err != nil {
 		return "", err
@@ -109,9 +124,12 @@ func (h host) script(ctx context.Context, stdin []byte, args ...string) (string,
 	if r.ExitCode == 0 {
 		return r.Stdout, nil
 	}
-	err = errors.New(cmp.Or(strings.TrimSpace(r.Stderr), fmt.Sprintf("the install stopped with status %d", r.ExitCode)))
-	if r.ExitCode == 3 {
-		return "", mismatchError{err}
+	err = errors.New(cmp.Or(strings.TrimSpace(r.Stderr), fmt.Sprintf("the command on the host stopped with status %d", r.ExitCode)))
+	switch r.ExitCode {
+	case 3:
+		return "", refusal{err, ErrContractMismatch}
+	case protocol.ExitJobsRunning:
+		return "", refusal{err, ErrJobsRunning}
 	}
 	return "", err
 }
@@ -121,20 +139,43 @@ func (h host) platform(ctx context.Context, executable string) (string, string, 
 	if err != nil {
 		return "", "", err
 	}
-	return parsePlatform(out)
-}
-
-// parsePlatform reads the GOOS and GOARCH from the script's platform output,
-// which can follow whatever the login shell printed.
-func parsePlatform(out string) (string, string, error) {
-	for line := range strings.Lines(out) {
-		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "platform: "); ok {
-			if goos, goarch, ok := strings.Cut(rest, " "); ok {
-				return goos, goarch, nil
-			}
-		}
+	if goos, goarch, ok := strings.Cut(protocol.Fields(out)["platform"], " "); ok {
+		return goos, goarch, nil
 	}
 	return "", "", errors.New("it did not report its platform")
+}
+
+type UpdateCheck = protocol.UpdateCheck
+
+// CheckUpdate asks the server at executable on the host, a shell word, which
+// version it runs and how many jobs are running.
+func CheckUpdate(ctx context.Context, run Runner, executable string) (UpdateCheck, error) {
+	out, err := host{run: run}.exec(ctx, executable+" update --check", nil)
+	if err != nil {
+		return UpdateCheck{}, err
+	}
+	return protocol.ReadCheck(out)
+}
+
+// DownloadUpdate has the server download and verify its release version on
+// the host, and returns where it staged it.
+func DownloadUpdate(ctx context.Context, run Runner, executable, version string) (string, error) {
+	out, err := host{run: run}.exec(ctx, executable+" update download --version "+shell.Quote(version), nil)
+	if err != nil {
+		return "", err
+	}
+	return protocol.ReadDownload(out)
+}
+
+// InstallUpdate has the server replace itself with the staged release and
+// restart, and returns how it restarted. It fails with ErrJobsRunning while
+// jobs run.
+func InstallUpdate(ctx context.Context, run Runner, executable, staged string) (string, error) {
+	out, err := host{run: run}.exec(ctx, executable+" update install "+shell.Quote(staged), nil)
+	if err != nil {
+		return "", err
+	}
+	return protocol.ReadRestart(out), nil
 }
 
 // BuildServer builds the server in the checkout src for goos and goarch.
