@@ -16,6 +16,9 @@ import type * as coreapi$0 from "../../../../literallyJoel/stack-orchestrator/in
 import type * as desktop$0 from "../../../../literallyJoel/stack-orchestrator/internal/desktop/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import type * as desktopapi$0 from "../../../../literallyJoel/stack-orchestrator/internal/desktopapi/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import type * as jobs$0 from "../../../../literallyJoel/stack-orchestrator/internal/jobs/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -43,6 +46,7 @@ declare module "@wailsio/runtime" {
             "mcp:notify": server$0.Notice;
             "mcp:review": server$0.ReviewRequest;
             "plugin.state": host$0.Status;
+            "prompts:changed": desktopapi$0.Pending[] | null;
             "stats.sample": stats$0.Snapshot;
         }
     }
