@@ -1,0 +1,38 @@
+{
+  "id": "tailscale",
+  "name": "Tailscale",
+  "version": "0.1.0",
+  "description": "Share a plugin’s HTTPS service with your tailnet.",
+  "contracts": { "protocol": "^0.1.0", "coreApi": "^0.1.0" },
+  "capabilities": ["events"],
+  "server": { "command": ["bin/tailscale"] },
+  "extensionPoints": [
+    {
+      "name": "tailscale.https",
+      "kind": "additive",
+      "version": "0.1.0",
+      "description": "Offer authenticated HTTP over a private socket. A single running contributor is served on port 443."
+    }
+  ],
+  "settings": {
+    "type": "object",
+    "properties": {
+      "hostname": {
+        "type": "string",
+        "title": "Tailnet hostname",
+        "description": "Name for the HTTPS service on your tailnet. Enable MagicDNS and HTTPS in Tailscale.",
+        "default": "stack-orchestrator",
+        "target": "server",
+        "restart": "plugin"
+      },
+      "authKey": {
+        "type": "string",
+        "title": "Tailscale auth key",
+        "description": "Enter a key from the Tailscale admin console to join. You can clear it once the device connects.",
+        "writeOnly": true,
+        "target": "server",
+        "restart": "plugin"
+      }
+    }
+  }
+}

@@ -40,6 +40,9 @@ var (
 	//go:embed t3/plugin.json
 	T3 manifest
 
+	//go:embed tailscale/plugin.json
+	Tailscale manifest
+
 	//go:embed web/plugin.json
 	Web manifest
 )
