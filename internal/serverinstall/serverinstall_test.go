@@ -95,16 +95,6 @@ func gzipped(t testing.TB, program string) []byte {
 }
 
 var _ = ginkgo.Describe("Server installer", func() {
-	ginkgo.It("ignores startup output from the login shell", func() {
-		goos, goarch, err := parsePlatform("Welcome to the VPS\nplatform: linux arm64\n")
-		Expect(err).NotTo(HaveOccurred())
-		Expect(goos).To(Equal("linux"))
-		Expect(goarch).To(Equal("arm64"))
-		if _, _, err := parsePlatform("Welcome\n"); err == nil {
-			ginkgo.Fail("output without a platform was accepted")
-		}
-	})
-
 	ginkgo.It("installs a release and stops the old server", func(ctx ginkgo.SpecContext) {
 		t := ginkgo.GinkgoTB()
 		if _, err := exec.LookPath("curl"); err != nil {
@@ -148,6 +138,46 @@ var _ = ginkgo.Describe("Server installer", func() {
 		}
 	})
 
+	ginkgo.Context("restarts only the connected server’s systemd unit", func() {
+		for _, tc := range []struct {
+			pid, mainPID string
+			restart      bool
+		}{
+			{"375", "375", true},
+			{"375", "992", false},
+			{"0", "0", false},
+			{"", "375", false},
+		} {
+			ginkgo.It(tc.pid+"-unit-"+tc.mainPID, func(ctx ginkgo.SpecContext) {
+				t := ginkgo.GinkgoTB()
+				if runtime.GOOS != "linux" {
+					ginkgo.Skip("systemd is used on Linux")
+				}
+
+				bin, calls := fakeInstall(t, t.TempDir())
+				t.Setenv("STACK_ORCHESTRATOR_UPDATE_PID", tc.pid)
+				t.Setenv("UNIT_PID", tc.mainPID)
+				t.Setenv("CALLS", calls)
+				const manager = `#!/bin/sh
+case "$2" in
+    show) echo "$UNIT_PID" ;;
+    restart) echo restart >> "$CALLS" ;;
+esac
+`
+				Expect(os.WriteFile(filepath.Join(bin, "systemctl"), []byte(manager), 0o700)).To(Succeed())
+				h := host{run: hostWith(bin)}
+				target := shell.Quote(filepath.Join(bin, "stack-orchestrator-server"))
+				Expect(h.script(ctx, gzipped(t, fakeServer(calls)), "upload", target, fakeContract)).Error().NotTo(HaveOccurred())
+				got, err := os.ReadFile(calls)
+				Expect(err).NotTo(HaveOccurred())
+				restarted := strings.Contains(string(got), "restart\n")
+				stopped := strings.Contains(string(got), "new stop\n")
+				Expect(restarted).To(Equal(tc.restart))
+				Expect(stopped).NotTo(Equal(restarted))
+			})
+		}
+	})
+
 	ginkgo.It("installs the server on a new host", func(ctx ginkgo.SpecContext) {
 		t := ginkgo.GinkgoTB()
 		dir := t.TempDir()
@@ -176,5 +206,37 @@ var _ = ginkgo.Describe("Server installer", func() {
 		err := Install(ctx, hostWith(t.TempDir()), "x", desktopapi.ServerBuild{}, true)
 		Expect(err).To(HaveOccurred())
 		Expect(err.Error()).To(ContainSubstring("development build"))
+	})
+
+	ginkgo.It("updates release servers one step at a time", func(ctx ginkgo.SpecContext) {
+		t := ginkgo.GinkgoTB()
+		bin, calls := fakeInstall(t, t.TempDir())
+		// The server's update command, after what a login shell prints.
+		update := `#!/bin/sh
+echo "$*" >> ` + calls + `
+echo 'Welcome to the VPS'
+case "$2" in
+--check) printf 'running: v0.4.0\nlatest: v0.5.0\nrelease: https://example.com\njobs: 2\nv0.5.0 is available.\n' ;;
+download) printf 'version: v0.5.0\nstaged: /srv/bin/.stack orchestrator.update-1\n' ;;
+install) echo 'Jobs are running on the server.' >&2; exit 4 ;;
+esac
+`
+		server := filepath.Join(bin, "stack-orchestrator-server")
+		Expect(os.WriteFile(server, []byte(update), 0o700)).To(Succeed())
+		run, exe := hostWith(bin), shell.Quote(server)
+
+		check, err := CheckUpdate(ctx, run, exe)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(check).To(Equal((UpdateCheck{Running: "v0.4.0", Jobs: 2})))
+		staged, err := DownloadUpdate(ctx, run, exe, "0.5.0")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(staged).To(Equal("/srv/bin/.stack orchestrator.update-1"))
+		// The refusal keeps the server's message, and says why.
+		if _, err := InstallUpdate(ctx, run, exe, staged); !errors.Is(err, ErrJobsRunning) || err.Error() != "Jobs are running on the server." {
+			ginkgo.Fail(fmt.Sprintf("InstallUpdate while jobs run = %v", err))
+		}
+		if got, _ := os.ReadFile(calls); string(got) != "update --check\nupdate download --version 0.5.0\nupdate install /srv/bin/.stack orchestrator.update-1\n" {
+			ginkgo.Fail(fmt.Sprintf("the server ran:\n%s", got))
+		}
 	})
 })

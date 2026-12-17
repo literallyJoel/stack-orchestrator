@@ -28,7 +28,7 @@ func addMenuBar(app *application.App, window *application.WebviewWindow, conn *C
 		// The previous popup is closed. Release its handlers and rebuild the
 		// existing native menu from the latest jobs and approval requests.
 		menu.Destroy()
-		populateMenu(app, conn, menu)
+		populateMenu(app, conn, menu, window)
 		addPluginItems(menu, plugins)
 		addWindowItems(app, window, menu)
 		tray.SetMenu(menu)
@@ -38,7 +38,7 @@ func addMenuBar(app *application.App, window *application.WebviewWindow, conn *C
 }
 
 // populateMenu adds the connected server's items.
-func populateMenu(app *application.App, connection *Conn, menu *application.Menu) {
+func populateMenu(app *application.App, connection *Conn, menu *application.Menu, window *application.WebviewWindow) {
 	conn := connection.State()
 	if conn.Status != "connected" {
 		label := "Connecting to " + conn.Label + "…"
@@ -49,8 +49,12 @@ func populateMenu(app *application.App, connection *Conn, menu *application.Menu
 		menu.Add("Retry").OnClick(func(_ *application.Context) { connection.wake() })
 		return
 	}
-	if conn.Update != nil {
-		menu.Add("The server on " + conn.Label + " needs an update").SetEnabled(false)
+	if conn.Update.blocks() {
+		message := "The server on " + conn.Label + " needs an update"
+		if conn.Update.UpdateApp {
+			message = "Stack Orchestrator needs an update"
+		}
+		menu.Add(message).SetEnabled(false)
 		return
 	}
 	session, err := connection.current(context.Background())
@@ -78,10 +82,13 @@ func populateMenu(app *application.App, connection *Conn, menu *application.Menu
 	var mcp struct {
 		Running bool `json:"running"`
 	}
-	if err := callServer(session, "mcp.Status", &mcp); err == nil && mcp.Running {
-		menu.Add("MCP server running").SetEnabled(false)
-	} else {
-		menu.Add("MCP server stopped").SetEnabled(false)
+	mcpAvailable := callServer(session, "mcp.Status", &mcp) == nil
+	if mcpAvailable {
+		label := "MCP server stopped"
+		if mcp.Running {
+			label = "MCP server running"
+		}
+		menu.Add(label).SetEnabled(false)
 	}
 
 	if pending, _ := approvalService.Pending(); len(pending) > 0 {
@@ -92,7 +99,12 @@ func populateMenu(app *application.App, connection *Conn, menu *application.Menu
 			if request.Client != "" {
 				label += " · " + request.Client
 			}
-			submenu.Add(label).OnClick(func(_ *application.Context) {
+			submenu.Add(approvals.Abbreviate(label)).OnClick(func(_ *application.Context) {
+				if needsWindow(request) {
+					window.Show()
+					window.Focus()
+					return
+				}
 				askAgentApproval(app, approvalService, request)
 			})
 		}
@@ -104,6 +116,9 @@ func populateMenu(app *application.App, connection *Conn, menu *application.Menu
 		}
 	}
 
+	if !mcpAvailable {
+		return
+	}
 	menu.AddSeparator()
 	connect := menu.AddSubmenu("Connect MCP agent")
 	for _, agent := range agentcli.Agents {

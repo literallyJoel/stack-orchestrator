@@ -70,9 +70,13 @@ type ConnectionState struct {
 	// ServerVersion and ServerHost describe the connected server.
 	ServerVersion string `json:"serverVersion,omitempty"`
 	ServerHost    string `json:"serverHost,omitempty"`
-	// Update is set when the connected server runs another build, which the
-	// app cannot use until it is updated.
+	// Update is set when the connected server runs another build than the
+	// app, which it may not be able to use until one is updated.
 	Update *ServerUpdate `json:"update,omitempty"`
+	// RestartPending is set while the server on this computer runs the app's
+	// previous build because jobs are running on it. It restarts with this
+	// build once they end.
+	RestartPending bool `json:"restartPending,omitempty"`
 }
 
 // Conn is the app's connection to its server. It reconnects when the
@@ -211,7 +215,10 @@ func (c *Conn) loop(ctx context.Context) {
 		}
 
 		backoff = time.Second
-		if c.plugins != nil && client.state.Update == nil {
+		if client.state.RestartPending {
+			go c.restartWhenIdle(ctx, client)
+		}
+		if c.plugins != nil && !client.state.Update.blocks() {
 			go c.loadServerPlugins(ctx, client)
 		}
 		// Anything shown may have changed while the app was away.
@@ -314,8 +321,9 @@ func (c *Conn) dialSession(ctx context.Context, target Target, interactive bool)
 		err    error
 	)
 	session.state.Local = target.isThisComputer()
+	restartPending := false
 	if session.state.Local {
-		client, err = c.dialLocal(ctx, onEvent)
+		client, restartPending, err = c.dialLocal(ctx, onEvent)
 	} else {
 		session.transport, session.state.Local, client, err = c.dialTransport(ctx, target, interactive, onEvent)
 	}
@@ -324,7 +332,7 @@ func (c *Conn) dialSession(ctx context.Context, target Target, interactive bool)
 	}
 	hello := client.Hello()
 	session.Client = client
-	session.state = ConnectionState{Target: target, Label: target.label(), Local: session.state.Local, Status: "connected", ServerVersion: hello.Version, ServerHost: hello.Host, Update: serverUpdate(target, hello)}
+	session.state = ConnectionState{Target: target, Label: target.label(), Local: session.state.Local, Status: "connected", ServerVersion: hello.Version, ServerHost: hello.Host, Update: serverUpdate(target, hello, server.ReleaseVersion()), RestartPending: restartPending}
 	return session, nil
 }
 
@@ -481,7 +489,7 @@ func (c *Conn) deliver(session *serverSession, name string, raw json.RawMessage)
 	if c.client != session {
 		return
 	}
-	if status, ok := data.(host.Status); ok && c.plugins != nil && session.state.Update == nil {
+	if status, ok := data.(host.Status); ok && c.plugins != nil && !session.state.Update.blocks() {
 		c.serverPlugins[status.Plugin] = status.State == host.Running
 		c.plugins.host.ServerPlugins(c.serverPlugins)
 	}

@@ -7,13 +7,20 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/editor"
 )
 
 // ConnectionService chooses the server the app works with: the one on this
 // computer, or a saved server on another, reached through its transport.
-type ConnectionService struct{ c *Conn }
+type ConnectionService struct {
+	c *Conn
+	// progress receives each step of UpdateServer, which updating allows one
+	// at a time.
+	progress func(ServerUpdateProgress)
+	updating sync.Mutex
+}
 
 func (s *ConnectionService) State() ConnectionState { return s.c.State() }
 
