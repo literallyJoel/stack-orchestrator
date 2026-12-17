@@ -1,0 +1,139 @@
+{
+  "id": "agents",
+  "name": "Agent tools",
+  "version": "0.1.0",
+  "description": "Install and sign in to Claude Code, Codex and OpenCode.",
+  "contracts": {"protocol": "^0.1.0", "coreApi": "^0.1.0", "uiSdk": "^0.1.0"},
+  "capabilities": ["annotations", "events"],
+  "annotations": {
+    "agents.createdBy": {"type": "string"}
+  },
+  "server": {"command": ["bin/agents"]},
+  "methods": [
+    {
+      "name": "agents.Status",
+      "description": "Whether each agent is installed and signed in, in the account Stack Orchestrator keeps for it.",
+      "result": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {"type": "string"},
+            "name": {"type": "string"},
+            "installed": {"type": "boolean"},
+            "path": {"type": "string"},
+            "version": {"type": "string"},
+            "install": {"type": "string"},
+            "docs": {"type": "string"},
+            "npmFound": {"type": "boolean"},
+            "signedIn": {"type": "boolean"},
+            "account": {"type": "string"},
+            "home": {"type": "string"}
+          }
+        }
+      }
+    },
+    {
+      "name": "agents.Install",
+      "description": "Installs an agent with its install command, as a job.",
+      "params": [{"name": "id", "schema": {"type": "string"}}],
+      "result": {
+        "type": "object",
+        "format": "job",
+        "properties": {
+          "id": {"type": "string"},
+          "title": {"type": "string"},
+          "status": {"enum": ["running", "succeeded", "failed", "cancelled"]},
+          "startedAt": {"type": "string"},
+          "endedAt": {"type": "string"},
+          "error": {"type": "string"}
+        }
+      }
+    },
+    {
+      "name": "agents.Login",
+      "description": "Starts an agent's sign-in inside the app and returns its first state. Later changes arrive as agents.login events.",
+      "params": [{"name": "id", "schema": {"type": "string"}}],
+      "result": {
+        "type": "object",
+        "properties": {
+          "agent": {"type": "string"},
+          "state": {"enum": ["starting", "waiting", "done", "failed", "cancelled"]},
+          "url": {"type": "string"},
+          "code": {"type": "string"},
+          "needsCode": {"type": "boolean"},
+          "message": {"type": "string"}
+        }
+      }
+    },
+    {
+      "name": "agents.LoginSubmit",
+      "description": "Gives a sign-in the code the user copied from the agent's page.",
+      "params": [
+        {"name": "id", "schema": {"type": "string"}},
+        {"name": "code", "schema": {"type": "string"}}
+      ]
+    },
+    {
+      "name": "agents.LoginCancel",
+      "description": "Ends an agent's sign-in in progress.",
+      "params": [{"name": "id", "schema": {"type": "string"}}]
+    },
+    {
+      "name": "agents.Logout",
+      "description": "Removes the sign-in from the agent's managed home. The machine's own sign-in is not touched.",
+      "params": [{"name": "id", "schema": {"type": "string"}}]
+    },
+    {
+      "name": "agents.RunPrompt",
+      "description": "Runs an agent on a prompt in a folder, writing its output into a running job, and returns when the agent ends. It fails when the agent fails.",
+      "params": [
+        {"name": "id", "schema": {"type": "string"}},
+        {"name": "folder", "schema": {"type": "string"}},
+        {"name": "runtimeMode", "schema": {"type": "string"}},
+        {"name": "model", "schema": {"type": "string"}},
+        {"name": "prompt", "schema": {"type": "string"}},
+        {"name": "job", "schema": {"type": "string"}}
+      ]
+    },
+    {
+      "name": "agents.Models",
+      "description": "The models an agent can use, for model fields.",
+      "readOnly": true,
+      "params": [{"name": "id", "schema": {"type": "string"}}],
+      "result": {"type": "array", "items": {"type": "string"}}
+    },
+    {
+      "name": "agents.SignInCommand",
+      "description": "The shell command that runs the agent's own sign-in in its managed home, for a terminal window.",
+      "params": [{"name": "id", "schema": {"type": "string"}}],
+      "result": {"type": "string"}
+    }
+  ],
+  "ui": {
+    "placements": [
+      {
+        "id": "settings",
+        "slot": "settings.section",
+        "category": "agents",
+        "component": "Settings",
+        "label": "Agent tools",
+        "description": "Install and sign in to Claude Code, Codex and OpenCode."
+      },
+      {
+        "id": "setup",
+        "slot": "setup.step",
+        "order": 200,
+        "component": "Setup",
+        "label": "Set up agent tools (optional)",
+        "description": "Install a command-line agent and sign in to it."
+      },
+      {
+        "id": "createdBy",
+        "slot": "overlay.badges",
+        "component": "AgentBadge",
+        "label": "Created by an agent"
+      }
+    ]
+  }
+}
