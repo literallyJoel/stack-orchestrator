@@ -1,4 +1,4 @@
-import { Suspense, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { Ellipsis } from "lucide-react";
 import type { SlotProps } from "@/sdk";
@@ -12,9 +12,14 @@ import { PluginIdContext, placementKey, usePlacements, type Placed } from "./pla
  * styles are scoped to, with its own error boundary.
  */
 export function Placement({ placement, props }: { placement: Placed; props: object }) {
+  const [attempt, setAttempt] = useState(0);
   const Component = pluginComponent(placement);
+  const retry = () => {
+    pluginComponent(placement, true);
+    setAttempt((n) => n + 1);
+  };
   return (
-    <PluginScope plugin={placement.plugin} label={placement.label}>
+    <PluginScope key={attempt} plugin={placement.plugin} label={placement.label} onRetry={retry}>
       <Suspense fallback={null}>
         <Component {...props} />
       </Suspense>
@@ -23,11 +28,14 @@ export function Placement({ placement, props }: { placement: Placed; props: obje
 }
 
 /** A plugin's content: its style scope, and an inline error with label when it throws. */
-export function PluginScope({ plugin, label, children }: { plugin?: string; label: string; children: ReactNode }) {
+export function PluginScope({ plugin, label, children, onRetry }: { plugin?: string; label: string; children: ReactNode; onRetry?: () => void }) {
   const content = (
     <div data-plugin={plugin} className="contents">
       <ErrorBoundary fallback={(error) => (
-        <span role="alert" className="text-xs text-destructive [overflow-wrap:anywhere]">{label}: {error.message}</span>
+        <span className="inline-flex flex-wrap items-center gap-1 text-xs">
+          <span role="alert" className="text-destructive [overflow-wrap:anywhere]">{label}: {error.message}</span>
+          {onRetry && <Button type="button" variant="outline" size="sm" onClick={onRetry}>Try again</Button>}
+        </span>
       )}>
         {children}
       </ErrorBoundary>
@@ -47,16 +55,22 @@ export function PluginSlot({ name, plugin, props }: { name: string; plugin?: str
     .map((p) => <Placement key={placementKey(p)} placement={p} props={props} />);
 }
 
-type ItemSlot = "repo.actions" | "worktree.actions" | "overlay.actions" | "service.actions" | "stack.actions" | "overlay.badges";
+type ItemSlot = "repo.actions" | "worktree.actions" | "overlay.actions" | "service.actions" | "stack.actions" | "repo.badges" | "overlay.badges";
 
 /**
- * Draws the placements of an item's slot, such as overlay.actions: in the
- * item's row, or for a *.actions placement with display "menu", in a ⋯ menu.
+ * Draws the placements of an item's slot, such as overlay.actions, passing
+ * the item as the prop named after it: overlay.badges passes { overlay }.
  */
 export function Slot<N extends ItemSlot>({ name, item }: { name: N; item: SlotProps[N][keyof SlotProps[N]] }) {
+  return <SlotPlacements name={name} props={{ [name.split(".")[0]]: item }} />;
+}
+
+/**
+ * Draws a slot's placements with props: in a row, or for a *.actions
+ * placement with display "menu", in a ⋯ menu.
+ */
+export function SlotPlacements({ name, props }: { name: keyof SlotProps; props: object }) {
   const placements = usePlacements(name);
-  // The prop is named after the item: overlay.badges passes { overlay }.
-  const props = { [name.split(".")[0]]: item };
   const draw = (p: Placed) => <Placement key={placementKey(p)} placement={p} props={props} />;
   const menu = placements.filter((p) => p.display === "menu");
   return (

@@ -58,8 +58,17 @@ it("shows a placement that throws as an inline error and keeps the others", asyn
     plugin({ placements: [placement({ id: "broken", component: "Broken", label: "Broken badge" }), placement({})] }),
   ]);
   expect((await screen.findByRole("alert")).textContent).toBe("Broken badge: boom");
-  expect(screen.getByText("Hello login")).toBeTruthy();
-  logged.mockRestore();
+  const badge = screen.getByText("Hello login");
+  const broken = components.Broken;
+  components.Broken = () => <span>Recovered badge</span>;
+  try {
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Recovered badge")).toBeTruthy();
+    expect(screen.getByText("Hello login")).toBe(badge);
+  } finally {
+    components.Broken = broken;
+    logged.mockRestore();
+  }
 });
 
 it("draws only placements of enabled, compatible plugins this host can show, by order then plugin", async () => {
