@@ -7,5 +7,6 @@ export type {
     OverlayRepo,
     Stack,
     Step,
-    Steps
+    Steps,
+    TagEdit
 } from "./models.js";

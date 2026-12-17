@@ -24,6 +24,14 @@ export function DescribeFiles(st: config$0.Stack): $CancellablePromise<server$0.
     return $Call.ByID(966489033, st);
 }
 
+export function EditTags(kind: string, stackID: string, id: string, edit: config$0.TagEdit): $CancellablePromise<{ [_ in string]?: string[] | null } | null> {
+    return $Call.ByID(182059962, kind, stackID, id, edit);
+}
+
+export function ExportData(includeAutomation: boolean): $CancellablePromise<string> {
+    return $Call.ByID(4166176065, includeAutomation);
+}
+
 export function Get(): $CancellablePromise<server$0.SettingsView> {
     return $Call.ByID(2990634709);
 }

@@ -126,6 +126,11 @@ export interface Worktree {
      * branch as checked out until the entry is pruned.
      */
     "missing": boolean;
+
+    /**
+     * Git keeps locked worktrees registered even when their drive is offline.
+     */
+    "locked"?: boolean;
     "main": boolean;
 
     /**

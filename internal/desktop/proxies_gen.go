@@ -3,27 +3,51 @@
 package desktop
 
 import (
+	"github.com/literallyJoel/stack-orchestrator/internal/approvals"
+	"github.com/literallyJoel/stack-orchestrator/internal/checks"
 	"github.com/literallyJoel/stack-orchestrator/internal/compose"
 	"github.com/literallyJoel/stack-orchestrator/internal/config"
+	"github.com/literallyJoel/stack-orchestrator/internal/coreapi"
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
 	"github.com/literallyJoel/stack-orchestrator/internal/overlay"
+	"github.com/literallyJoel/stack-orchestrator/internal/plugin/catalogue"
+	"github.com/literallyJoel/stack-orchestrator/internal/plugin/host"
 	"github.com/literallyJoel/stack-orchestrator/internal/server"
+	"github.com/literallyJoel/stack-orchestrator/internal/stats"
 	"github.com/literallyJoel/stack-orchestrator/internal/workspace"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
+// serverContract is the contract of the server these proxies were made for.
+const serverContract = "00283b0304ae02f6"
+
 // serviceProxies are the Wails services that call the server's services.
 func serviceProxies(c *Conn) []application.Service {
 	return []application.Service{
+		application.NewService(&ApprovalService{c: c}),
 		application.NewService(&FilesService{c: c}),
 		application.NewService(&JobService{c: c}),
 		application.NewService(&OverlayService{c: c}),
+		application.NewService(&PluginService{c: c}),
 		application.NewService(&ServerService{c: c}),
 		application.NewService(&SettingsService{c: c}),
 		application.NewService(&StackService{c: c}),
+		application.NewService(&StatsService{c: c}),
 		application.NewService(&WorkspaceService{c: c}),
 	}
+}
+
+type ApprovalService struct{ c endpoint }
+
+func (p *ApprovalService) Decide(id string, approve bool) error {
+	return callServer(p.c, "ApprovalService.Decide", nil, id, approve)
+}
+
+func (p *ApprovalService) Pending() ([]approvals.Request, error) {
+	var out []approvals.Request
+	err := callServer(p.c, "ApprovalService.Pending", &out)
+	return out, err
 }
 
 type FilesService struct{ c endpoint }
@@ -80,6 +104,16 @@ func (p *OverlayService) Delete(id string) error {
 	return callServer(p.c, "OverlayService.Delete", nil, id)
 }
 
+func (p *OverlayService) EndTemporary(id string, mode workspace.RemovalMode, reviewIDs map[string]string) (jobs.Info, error) {
+	var out jobs.Info
+	err := callServer(p.c, "OverlayService.EndTemporary", &out, id, mode, reviewIDs)
+	return out, err
+}
+
+func (p *OverlayService) KeepTemporary(id string) error {
+	return callServer(p.c, "OverlayService.KeepTemporary", nil, id)
+}
+
 func (p *OverlayService) List() ([]server.OverlayView, error) {
 	var out []server.OverlayView
 	err := callServer(p.c, "OverlayService.List", &out)
@@ -110,13 +144,27 @@ func (p *OverlayService) PreviewTeardown(id string, repos []string) ([]workspace
 	return out, err
 }
 
-func (p *OverlayService) Save(id string, name string, repos []config.OverlayRepo, env map[string]string) error {
-	return callServer(p.c, "OverlayService.Save", nil, id, name, repos, env)
+func (p *OverlayService) PreviewTemporaryEnd(id string) ([]workspace.Removal, error) {
+	var out []workspace.Removal
+	err := callServer(p.c, "OverlayService.PreviewTemporaryEnd", &out, id)
+	return out, err
+}
+
+func (p *OverlayService) Save(id string, name string, repos []config.OverlayRepo, env map[string]string) (string, error) {
+	var out string
+	err := callServer(p.c, "OverlayService.Save", &out, id, name, repos, env)
+	return out, err
 }
 
 func (p *OverlayService) SetBranch(id string, repo string, branch string) (jobs.Info, error) {
 	var out jobs.Info
 	err := callServer(p.c, "OverlayService.SetBranch", &out, id, repo, branch)
+	return out, err
+}
+
+func (p *OverlayService) StartTemporary(name string, repos []config.OverlayRepo, env map[string]string) (jobs.Info, error) {
+	var out jobs.Info
+	err := callServer(p.c, "OverlayService.StartTemporary", &out, name, repos, env)
 	return out, err
 }
 
@@ -138,11 +186,101 @@ func (p *OverlayService) Use(id string) (jobs.Info, error) {
 	return out, err
 }
 
+type PluginService struct{ c endpoint }
+
+func (p *PluginService) Available() (catalogue.Catalogue, error) {
+	var out catalogue.Catalogue
+	err := callServer(p.c, "PluginService.Available", &out)
+	return out, err
+}
+
+func (p *PluginService) Bundle(id string) (map[string]string, error) {
+	var out map[string]string
+	err := callServer(p.c, "PluginService.Bundle", &out, id)
+	return out, err
+}
+
+func (p *PluginService) Chunk(id string, hash string) ([]byte, error) {
+	var out []byte
+	err := callServer(p.c, "PluginService.Chunk", &out, id, hash)
+	return out, err
+}
+
+func (p *PluginService) Dependents(id string) ([]host.Dependent, error) {
+	var out []host.Dependent
+	err := callServer(p.c, "PluginService.Dependents", &out, id)
+	return out, err
+}
+
+func (p *PluginService) Disable(id string) error {
+	return callServer(p.c, "PluginService.Disable", nil, id)
+}
+
+func (p *PluginService) Enable(id string) error {
+	return callServer(p.c, "PluginService.Enable", nil, id)
+}
+
+func (p *PluginService) EnsureDependencies(ids []string) error {
+	return callServer(p.c, "PluginService.EnsureDependencies", nil, ids)
+}
+
+func (p *PluginService) Install(id string, version string) error {
+	return callServer(p.c, "PluginService.Install", nil, id, version)
+}
+
+func (p *PluginService) InstallFile(path string) error {
+	return callServer(p.c, "PluginService.InstallFile", nil, path)
+}
+
+func (p *PluginService) List() ([]server.PluginInfo, error) {
+	var out []server.PluginInfo
+	err := callServer(p.c, "PluginService.List", &out)
+	return out, err
+}
+
+func (p *PluginService) Logs(id string, lines int) ([]string, error) {
+	var out []string
+	err := callServer(p.c, "PluginService.Logs", &out, id, lines)
+	return out, err
+}
+
+func (p *PluginService) Pick(point string, plugin string) error {
+	return callServer(p.c, "PluginService.Pick", nil, point, plugin)
+}
+
+func (p *PluginService) Remove(id string) error {
+	return callServer(p.c, "PluginService.Remove", nil, id)
+}
+
+func (p *PluginService) Restart(id string) error {
+	return callServer(p.c, "PluginService.Restart", nil, id)
+}
+
+func (p *PluginService) Rollback(id string) error {
+	return callServer(p.c, "PluginService.Rollback", nil, id)
+}
+
+func (p *PluginService) SetSettings(id string, values map[string]any) error {
+	return callServer(p.c, "PluginService.SetSettings", nil, id, values)
+}
+
+func (p *PluginService) Settings(id string) (map[string]any, error) {
+	var out map[string]any
+	err := callServer(p.c, "PluginService.Settings", &out, id)
+	return out, err
+}
+
 type ServerService struct{ c endpoint }
 
 func (p *ServerService) Info() (server.ServerInfo, error) {
 	var out server.ServerInfo
 	err := callServer(p.c, "ServerService.Info", &out)
+	return out, err
+}
+
+func (p *ServerService) Permissions() ([]string, error) {
+	var out []string
+	err := callServer(p.c, "ServerService.Permissions", &out)
 	return out, err
 }
 
@@ -165,6 +303,18 @@ func (p *SettingsService) DeleteStack(id string) error {
 func (p *SettingsService) DescribeFiles(st config.Stack) (server.StackFiles, error) {
 	var out server.StackFiles
 	err := callServer(p.c, "SettingsService.DescribeFiles", &out, st)
+	return out, err
+}
+
+func (p *SettingsService) EditTags(kind string, stackID string, id string, edit config.TagEdit) (map[string][]string, error) {
+	var out map[string][]string
+	err := callServer(p.c, "SettingsService.EditTags", &out, kind, stackID, id, edit)
+	return out, err
+}
+
+func (p *SettingsService) ExportData(includeAutomation bool) (string, error) {
+	var out string
+	err := callServer(p.c, "SettingsService.ExportData", &out, includeAutomation)
 	return out, err
 }
 
@@ -200,6 +350,12 @@ func (p *StackService) Build(id string) (jobs.Info, error) {
 	return out, err
 }
 
+func (p *StackService) CheckReport(id string) (checks.Report, error) {
+	var out checks.Report
+	err := callServer(p.c, "StackService.CheckReport", &out, id)
+	return out, err
+}
+
 func (p *StackService) Checkouts(id string) ([]server.StackCheckout, error) {
 	var out []server.StackCheckout
 	err := callServer(p.c, "StackService.Checkouts", &out, id)
@@ -212,9 +368,31 @@ func (p *StackService) Down(id string) (jobs.Info, error) {
 	return out, err
 }
 
+func (p *StackService) EditChecks(id string, expected []config.Check, definitions []config.Check) error {
+	return callServer(p.c, "StackService.EditChecks", nil, id, expected, definitions)
+}
+
+func (p *StackService) EditServiceTags(id string, service string, edit config.TagEdit) (map[string][]string, error) {
+	var out map[string][]string
+	err := callServer(p.c, "StackService.EditServiceTags", &out, id, service, edit)
+	return out, err
+}
+
 func (p *StackService) FetchServiceRepos(id string, service string) (jobs.Info, error) {
 	var out jobs.Info
 	err := callServer(p.c, "StackService.FetchServiceRepos", &out, id, service)
+	return out, err
+}
+
+func (p *StackService) FixCheck(id string, check string, report string, fix string) (jobs.Info, error) {
+	var out jobs.Info
+	err := callServer(p.c, "StackService.FixCheck", &out, id, check, report, fix)
+	return out, err
+}
+
+func (p *StackService) Gates(id string) ([]server.GatePoint, error) {
+	var out []server.GatePoint
+	err := callServer(p.c, "StackService.Gates", &out, id)
 	return out, err
 }
 
@@ -227,6 +405,12 @@ func (p *StackService) Logs(id string, service string) (jobs.Info, error) {
 func (p *StackService) Restart(id string, service string) (jobs.Info, error) {
 	var out jobs.Info
 	err := callServer(p.c, "StackService.Restart", &out, id, service)
+	return out, err
+}
+
+func (p *StackService) RunChecks(id string) (jobs.Info, error) {
+	var out jobs.Info
+	err := callServer(p.c, "StackService.RunChecks", &out, id)
 	return out, err
 }
 
@@ -248,6 +432,14 @@ func (p *StackService) Services(id string) ([]server.ServiceView, error) {
 	return out, err
 }
 
+func (p *StackService) SetChecks(id string, definitions []config.Check) error {
+	return callServer(p.c, "StackService.SetChecks", nil, id, definitions)
+}
+
+func (p *StackService) SetGateOrder(id string, point string, plugins []string) error {
+	return callServer(p.c, "StackService.SetGateOrder", nil, id, point, plugins)
+}
+
 func (p *StackService) SetProfiles(id string, profiles []string) error {
 	return callServer(p.c, "StackService.SetProfiles", nil, id, profiles)
 }
@@ -258,15 +450,41 @@ func (p *StackService) SetServiceTags(id string, service string, tags []string) 
 	return out, err
 }
 
+func (p *StackService) SetStrategy(id string, service string, plugin string) error {
+	return callServer(p.c, "StackService.SetStrategy", nil, id, service, plugin)
+}
+
+func (p *StackService) SetStrategyFallback(id string, on bool) error {
+	return callServer(p.c, "StackService.SetStrategyFallback", nil, id, on)
+}
+
 func (p *StackService) Status(id string) ([]compose.Container, error) {
 	var out []compose.Container
 	err := callServer(p.c, "StackService.Status", &out, id)
 	return out, err
 }
 
+func (p *StackService) Strategies(id string) (server.StackStrategies, error) {
+	var out server.StackStrategies
+	err := callServer(p.c, "StackService.Strategies", &out, id)
+	return out, err
+}
+
+func (p *StackService) UnavailableStrategies(id string) (map[string]string, error) {
+	var out map[string]string
+	err := callServer(p.c, "StackService.UnavailableStrategies", &out, id)
+	return out, err
+}
+
 func (p *StackService) Up(id string) (jobs.Info, error) {
 	var out jobs.Info
 	err := callServer(p.c, "StackService.Up", &out, id)
+	return out, err
+}
+
+func (p *StackService) UpWithRecreate(id string) (jobs.Info, error) {
+	var out jobs.Info
+	err := callServer(p.c, "StackService.UpWithRecreate", &out, id)
 	return out, err
 }
 
@@ -280,6 +498,18 @@ func (p *StackService) UpdateServiceRepos(id string, service string, reviewed []
 	var out jobs.Info
 	err := callServer(p.c, "StackService.UpdateServiceRepos", &out, id, service, reviewed)
 	return out, err
+}
+
+type StatsService struct{ c endpoint }
+
+func (p *StatsService) Snapshot(stackID string) (stats.Snapshot, error) {
+	var out stats.Snapshot
+	err := callServer(p.c, "StatsService.Snapshot", &out, stackID)
+	return out, err
+}
+
+func (p *StatsService) Watch(on bool) error {
+	return callServer(p.c, "StatsService.Watch", nil, on)
 }
 
 type WorkspaceService struct{ c endpoint }
@@ -357,9 +587,17 @@ func (p *WorkspaceService) Update(repo string, stash bool) (jobs.Info, error) {
 }
 
 func init() {
+	application.RegisterEvent[coreapi.AnnotationChange]("annotations.changed")
+	application.RegisterEvent[approvals.Closed]("approval.closed")
+	application.RegisterEvent[approvals.Request]("approval.requested")
 	application.RegisterEvent[server.JobDone]("client:job-done")
 	application.RegisterEvent[string]("client:open-url")
 	application.RegisterEvent[bool]("config:changed")
 	application.RegisterEvent[jobs.Output]("job:output")
 	application.RegisterEvent[jobs.Info]("job:update")
+	application.RegisterEvent[approvals.AuditEntry]("mcp:audit")
+	application.RegisterEvent[server.Notice]("mcp:notify")
+	application.RegisterEvent[server.ReviewRequest]("mcp:review")
+	application.RegisterEvent[host.Status]("plugin.state")
+	application.RegisterEvent[stats.Snapshot]("stats.sample")
 }

@@ -7,23 +7,43 @@ import type { Events } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import type * as approvals$0 from "../../../../literallyJoel/stack-orchestrator/internal/approvals/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import type * as coreapi$0 from "../../../../literallyJoel/stack-orchestrator/internal/coreapi/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import type * as desktop$0 from "../../../../literallyJoel/stack-orchestrator/internal/desktop/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import type * as jobs$0 from "../../../../literallyJoel/stack-orchestrator/internal/jobs/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import type * as host$0 from "../../../../literallyJoel/stack-orchestrator/internal/plugin/host/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import type * as server$0 from "../../../../literallyJoel/stack-orchestrator/internal/server/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import type * as stats$0 from "../../../../literallyJoel/stack-orchestrator/internal/stats/models.js";
 
 declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
+            "annotations.changed": coreapi$0.AnnotationChange;
+            "approval.closed": approvals$0.Closed;
+            "approval.requested": approvals$0.Request;
             "client:job-done": server$0.JobDone;
             "client:open-url": string;
             "config:changed": boolean;
             "connection:changed": desktop$0.ConnectionState;
             "job:output": jobs$0.Output;
             "job:update": jobs$0.Info;
+            "mcp:audit": approvals$0.AuditEntry;
+            "mcp:notify": server$0.Notice;
+            "mcp:review": server$0.ReviewRequest;
+            "plugin.state": host$0.Status;
+            "stats.sample": stats$0.Snapshot;
         }
     }
 }
