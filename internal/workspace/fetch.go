@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -75,24 +76,15 @@ func (f *Fetcher) FetchAll(repos []Repo, auto bool) jobs.Func {
 			err error
 		}
 		results := make([]result, len(work))
-		sem := make(chan struct{}, fetchConcurrency)
-		var wg sync.WaitGroup
-		for i, w := range work {
-			wg.Add(1)
-			go func(i int, w Repo) {
-				defer wg.Done()
-				sem <- struct{}{}
-				defer func() { <-sem }()
-				fctx, cancel := context.WithTimeout(ctx, fetchTimeout)
-				defer cancel()
-				out, err := Git(fctx, w.Path, fetchArgs...)
-				results[i] = result{out, err}
-				if ctx.Err() == nil {
-					f.record(w.Path, err)
-				}
-			}(i, w)
-		}
-		wg.Wait()
+		inParallel(len(work), fetchConcurrency, func(i int) {
+			fctx, cancel := context.WithTimeout(ctx, fetchTimeout)
+			defer cancel()
+			out, err := Git(fctx, work[i].Path, fetchArgs...)
+			results[i] = result{out, err}
+			if ctx.Err() == nil {
+				f.record(work[i].Path, err)
+			}
+		})
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -149,4 +141,31 @@ func HasOrigin(ctx context.Context, path string) bool {
 		}
 	}
 	return false
+}
+
+// OriginURL omits credentials and query tokens from shared remotes. SSH
+// needs the login name, as in both ssh://git@host/repo and git@host:repo.
+func OriginURL(ctx context.Context, path string) string {
+	out, err := Git(ctx, path, "remote", "get-url", "origin")
+	if err != nil {
+		return ""
+	}
+	raw := strings.TrimSpace(out)
+	if !strings.Contains(raw, "://") {
+		return raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" {
+		return ""
+	}
+	u.RawQuery, u.ForceQuery, u.Fragment = "", false, ""
+	switch u.Scheme {
+	case "ssh", "git+ssh", "ssh+git":
+		if u.User != nil {
+			u.User = url.User(u.User.Username())
+		}
+	default:
+		u.User = nil
+	}
+	return u.String()
 }
