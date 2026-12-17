@@ -99,7 +99,7 @@ var _ = ginkgo.Describe("Extension points", func() {
 
 	ginkgo.It("identify dependents affected by removal", func() {
 		t3 := &manifest.Manifest{ID: "t3",
-			Dependencies: manifest.Dependencies{Required: []string{"handoff"}},
+			Dependencies: manifest.Dependencies{Required: []manifest.Dependency{{ID: "handoff"}}},
 			Contributes: []manifest.Contribution{
 				{Point: "handoff.provider", Version: "^0.1.0"},
 				{Point: "agents.tool", Version: "^1.0.0"},
@@ -109,7 +109,7 @@ var _ = ginkgo.Describe("Extension points", func() {
 				{ID: "badge", Slot: "overlay.badges"},
 			}},
 		}
-		mcp := &manifest.Manifest{ID: "mcp", Dependencies: manifest.Dependencies{Optional: []string{"handoff"}}}
+		mcp := &manifest.Manifest{ID: "mcp", Dependencies: manifest.Dependencies{Optional: []manifest.Dependency{{ID: "handoff"}}}}
 		unrelated := &manifest.Manifest{ID: "deploy"}
 
 		got := Dependents("handoff", []*manifest.Manifest{t3, unrelated, mcp})

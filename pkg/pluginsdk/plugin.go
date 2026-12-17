@@ -47,6 +47,7 @@ type Plugin struct {
 	watched   []string
 	onConnect []func(ctx context.Context) error
 	jobs      map[string]context.CancelFunc // RunJob's running jobs, by ID
+	features  map[string]featureState       // the plugin's features, by ID
 }
 
 // New returns the plugin with the ID and version its manifest states.
@@ -263,6 +264,8 @@ func (p *Plugin) onEvent(name string, data json.RawMessage) {
 	switch name {
 	case protocol.SettingsChangedEvent:
 		p.settings = data
+	case featuresEvent:
+		p.setFeatures(data)
 	case protocol.CancelJobEvent:
 		var e protocol.JobRef
 		if json.Unmarshal(data, &e) == nil && p.jobs[e.ID] != nil {

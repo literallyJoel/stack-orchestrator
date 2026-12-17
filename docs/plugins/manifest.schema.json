@@ -32,8 +32,22 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "required": { "$ref": "#/$defs/pluginIds" },
-        "optional": { "$ref": "#/$defs/pluginIds" }
+        "required": { "$ref": "#/$defs/dependencies" },
+        "optional": { "$ref": "#/$defs/dependencies" }
+      }
+    },
+    "features": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "plugins"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "#/$defs/featureId" },
+          "label": { "type": "string", "minLength": 1 },
+          "description": { "type": "string" },
+          "plugins": { "$ref": "#/$defs/dependencies", "minItems": 1 }
+        }
       }
     },
     "server": { "$ref": "#/$defs/part" },
@@ -185,13 +199,29 @@
       "type": "string",
       "maxLength": 32,
       "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
-      "not": { "enum": ["annotations", "approvals", "checks", "clients", "compose", "env", "events", "forward", "jobs", "messages", "overlays", "points", "repos", "secrets", "settings", "stacks", "stats", "swap", "tags", "tools", "workspace", "keychain", "menu", "notifications", "open", "prompt", "server", "core", "plugin"] }
+      "not": { "enum": ["annotations", "approvals", "checks", "clients", "compose", "env", "events", "forward", "jobs", "messages", "overlays", "points", "repos", "secrets", "settings", "stacks", "stats", "swap", "tags", "tools", "workspace", "keychain", "menu", "notifications", "open", "prompt", "server", "core", "plugin", "plugins"] }
     },
     "pluginIds": {
       "type": "array",
       "uniqueItems": true,
       "items": { "$ref": "#/$defs/pluginId" }
     },
+    "dependencies": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "anyOf": [
+          { "$ref": "#/$defs/pluginId" },
+          {
+            "type": "object",
+            "required": ["id"],
+            "additionalProperties": false,
+            "properties": { "id": { "$ref": "#/$defs/pluginId" }, "version": { "$ref": "#/$defs/range" } }
+          }
+        ]
+      }
+    },
+    "featureId": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
     "version": {
       "type": "string",
       "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$"
@@ -236,7 +266,8 @@
         "description": { "type": "string", "minLength": 1 },
         "input": { "$ref": "#/$defs/objectSchema" },
         "badge": { "enum": ["read", "reversible", "interrupting"] },
-        "askFirst": { "type": "boolean" }
+        "askFirst": { "type": "boolean" },
+        "feature": { "$ref": "#/$defs/featureId" }
       }
     },
     "pointName": {
@@ -316,7 +347,8 @@
             "sparkles", "terminal", "timer", "upload", "users", "workflow", "wrench", "zap"
           ]
         },
-        "accent": { "enum": ["sun", "teal", "pink", "purple", "orange"] }
+        "accent": { "enum": ["sun", "teal", "pink", "purple", "orange"] },
+        "feature": { "$ref": "#/$defs/featureId" }
       },
       "allOf": [
         {

@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/config"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/catalogue"
@@ -79,6 +80,9 @@ type PluginInfo struct {
 	Dependencies manifest.Dependencies `json:"dependencies"`
 	// Settings is the plugin's settings JSON Schema, or null.
 	Settings json.RawMessage `json:"settings"`
+	// Features are the plugin's features and whether each is available. Its
+	// placements, tools and settings properties name the one they belong to.
+	Features []host.Feature `json:"features"`
 }
 
 // PluginTool is an MCP tool a plugin declares, with its default for "Ask first".
@@ -87,6 +91,7 @@ type PluginTool struct {
 	Description string `json:"description"`
 	Badge       string `json:"badge"`
 	AskFirst    bool   `json:"askFirst"`
+	Feature     string `json:"feature,omitempty"`
 }
 
 func (s *PluginService) List() ([]PluginInfo, error) {
@@ -95,12 +100,13 @@ func (s *PluginService) List() ([]PluginInfo, error) {
 		return nil, err
 	}
 	states := s.host.States()
+	features := s.host.FeaturesFor(installed)
 	list := make([]PluginInfo, 0, len(installed))
 	for _, id := range slices.Sorted(maps.Keys(installed)) {
 		p := installed[id]
 		info := PluginInfo{ID: id, Name: id, Version: p.Version, Enabled: p.Enabled, State: host.Stopped,
 			Incompatible: []string{}, CanRollback: p.Previous != "", Placements: []manifest.Placement{}, Tools: []PluginTool{},
-			Dependencies: manifest.Dependencies{Required: []string{}, Optional: []string{}}}
+			Dependencies: manifest.Dependencies{Required: []manifest.Dependency{}, Optional: []manifest.Dependency{}}, Features: []host.Feature{}}
 		if st, ok := states[id]; ok {
 			info.State, info.Message = st.State, st.Message
 		}
@@ -115,12 +121,13 @@ func (s *PluginService) List() ([]PluginInfo, error) {
 			}
 			if m.MCP != nil {
 				for _, t := range m.MCP.Tools {
-					info.Tools = append(info.Tools, PluginTool{Name: t.Name, Description: t.Description, Badge: t.Badge, AskFirst: t.AsksByDefault()})
+					info.Tools = append(info.Tools, PluginTool{Name: t.Name, Description: t.Description, Badge: t.Badge, AskFirst: t.AsksByDefault(), Feature: t.Feature})
 				}
 			}
 			info.Dependencies.Required = append(info.Dependencies.Required, m.Dependencies.Required...)
 			info.Dependencies.Optional = append(info.Dependencies.Optional, m.Dependencies.Optional...)
 			info.Settings = m.Settings
+			info.Features = features(m)
 		}
 		list = append(list, info)
 	}
@@ -141,7 +148,22 @@ func (s *PluginService) drawable(id string, placements []manifest.Placement) []m
 	})
 }
 
-func (s *PluginService) Enable(id string) error { return s.host.Enable(id) }
+// Enable turns the plugin on and starts it, unless a required dependency is
+// installed at a version outside its range.
+func (s *PluginService) Enable(id string) error {
+	m, err := s.store.CurrentManifest(id)
+	if err != nil {
+		return err
+	}
+	unmet, err := s.host.UnmetVersions(m)
+	if err != nil {
+		return err
+	}
+	if len(unmet) > 0 {
+		return errors.New(strings.Join(unmet, "; "))
+	}
+	return s.host.Enable(id)
+}
 
 func (s *PluginService) Disable(id string) error { return s.host.Disable(id) }
 

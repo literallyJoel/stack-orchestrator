@@ -329,8 +329,8 @@ var _ = ginkgo.Describe("Plugin service", func() {
 		Expect(asks["hello.look"]).To(BeFalse())
 		Expect(asks["hello.stop"]).To(BeTrue())
 		Expect(asks["hello.nudge"]).To(BeTrue())
-		Expect(slices.Equal(info.Dependencies.Required, []string{"base"})).To(BeTrue())
-		Expect(slices.Equal(info.Dependencies.Optional, []string{"extra"})).To(BeTrue())
+		Expect(slices.Equal(info.Dependencies.Required, []manifest.Dependency{{ID: "base"}})).To(BeTrue())
+		Expect(slices.Equal(info.Dependencies.Optional, []manifest.Dependency{{ID: "extra"}})).To(BeTrue())
 		Expect(string(info.Settings)).To(ContainSubstring("writeOnly"))
 	})
 
@@ -348,6 +348,48 @@ var _ = ginkgo.Describe("Plugin service", func() {
 			ginkgo.Fail(fmt.Sprintf("after Disable: %+v", list[0]))
 		}
 		Expect(s.Enable("nope")).To(HaveOccurred(), "enabled a plugin that is not installed")
+	})
+
+	ginkgo.It("refuses incompatible required dependencies", func() {
+		t := ginkgo.GinkgoTB()
+		s := newPluginService(t)
+		s.installUI(t, "base", "0.1.0", nil)
+		m := `{"id": "hello", "name": "Hello", "version": "1.0.0", "contracts": {"protocol": "^0.1.0"},
+		"dependencies": {"required": [{"id": "base", "version": "^0.2.0"}]}}`
+		if _, _, err := s.store.InstallFile(writePluginArchive(t, m, nil), nil); err != nil {
+			ginkgo.Fail(fmt.Sprint(err))
+		}
+		err := s.Enable("hello")
+		Expect(err).To(HaveOccurred())
+		Expect(err.Error()).To(Equal("hello needs base version ^0.2.0 needed, 0.1.0 installed"))
+		if list := pluginList(t, s); list[1].Enabled {
+			ginkgo.Fail("the plugin was enabled")
+		}
+	})
+
+	ginkgo.It("lists features and their requirements", func() {
+		t := ginkgo.GinkgoTB()
+		s := newPluginService(t)
+		s.installUI(t, "extra", "1.0.0", nil)
+		m := `{"id": "hello", "name": "Hello", "version": "1.0.0",
+		"contracts": {"protocol": "^0.1.0", "coreApi": "^0.1.0", "uiSdk": "^0.1.0"},
+		"server": {"command": ["./hello"]},
+		"dependencies": {"optional": ["extra", "absent"]},
+		"features": [{"id": "withExtra", "label": "With extra", "plugins": ["extra"]},
+			{"id": "withAbsent", "label": "With absent", "plugins": ["absent"]}],
+		"mcp": {"tools": [{"name": "hello.look", "description": "Looks.", "badge": "read", "input": {"type": "object"}, "feature": "withAbsent"}]},
+		"ui": {"placements": [{"id": "badge", "slot": "overlay.badges", "label": "B", "component": "B", "feature": "withExtra"}]}}`
+		if _, _, err := s.store.InstallFile(writePluginArchive(t, m, nil), nil); err != nil {
+			ginkgo.Fail(fmt.Sprint(err))
+		}
+		hello := pluginList(t, s)[1]
+		want := []host.Feature{
+			{ID: "withExtra", Label: "With extra", Missing: []host.Missing{{Plugin: "extra", Reason: "disabled"}}},
+			{ID: "withAbsent", Label: "With absent", Missing: []host.Missing{{Plugin: "absent", Reason: "not installed"}}},
+		}
+		Expect(fmt.Sprint(hello.Features)).To(Equal(fmt.Sprint(want)))
+		Expect(hello.Tools[0].Feature).To(Equal("withAbsent"))
+		Expect(hello.Placements[0].Feature).To(Equal("withExtra"))
 	})
 
 	ginkgo.It("restores the previous version on rollback", func() {

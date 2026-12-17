@@ -42,6 +42,9 @@ func main() {
 		os.Exit(1)
 	}
 	params := map[string]string{"token": strings.TrimSpace(token), "id": "fake", "version": version, "protocol": "0.1.0"}
+	if len(os.Args) > 3 {
+		params["id"] = os.Args[3]
+	}
 	switch mode {
 	case "wait-handshake":
 		gate, err := net.Dial("unix", os.Getenv("FAKE_HANDSHAKE_GATE")) // #nosec G704 -- Local socket created by the test.
