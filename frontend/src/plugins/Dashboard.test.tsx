@@ -49,7 +49,7 @@ const card = (columns: number) => ({
 const deploy = (columns: number): PluginInfo => ({
   id: "deploy", name: "Deploy", version: "1.0.0", description: "", enabled: true, state: "running", message: "",
   incompatible: [], canRollback: false, placements: [card(columns)], tools: [], dependencies: { required: [], optional: [] },
-  settings: null,
+  settings: null, features: [],
 });
 
 const history = { stackId: "shop", intervalSeconds: 10, times: [], host: { cpuPercent: [], memoryUsedBytes: [], diskUsedBytes: [] },

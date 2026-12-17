@@ -6,6 +6,20 @@
   "contracts": {"protocol": "^0.1.0", "coreApi": "^0.1.0", "uiSdk": "^0.1.0"},
   "capabilities": ["annotations", "secrets"],
   "dependencies": {"optional": ["handoff", "mcp"]},
+  "features": [
+    {
+      "id": "handoffs",
+      "label": "Handoffs to T3 threads",
+      "description": "Hand repo work to a T3 thread from the handoff form.",
+      "plugins": ["handoff"]
+    },
+    {
+      "id": "agentLink",
+      "label": "Agents link their threads",
+      "description": "An agent in T3 Code links its thread to the overlay it creates.",
+      "plugins": ["mcp"]
+    }
+  ],
   "contributes": [{"point": "handoff.provider", "version": "^0.1.0"}],
   "server": {"command": ["bin/t3"]},
   "methods": [
@@ -204,7 +218,8 @@
           },
           "required": ["overlayId", "threadLink"]
         },
-        "badge": "reversible"
+        "badge": "reversible",
+        "feature": "agentLink"
       }
     ]
   },
@@ -214,10 +229,12 @@
       "baseUrl": {"type": "string", "title": "T3 address", "default": "http://127.0.0.1:3773"},
       "model": {
         "type": "object",
-        "properties": {"providerInstanceId": {"type": "string"}, "model": {"type": "string"}}
+        "properties": {"providerInstanceId": {"type": "string"}, "model": {"type": "string"}},
+        "feature": "handoffs"
       },
       "backupModels": {
         "type": "array",
+        "feature": "handoffs",
         "items": {
           "type": "object",
           "properties": {"providerInstanceId": {"type": "string"}, "model": {"type": "string"}},
@@ -257,7 +274,8 @@
         "id": "handoffFields",
         "slot": "handoff.providerOptions",
         "component": "HandoffFields",
-        "label": "T3 Code"
+        "label": "T3 Code",
+        "feature": "handoffs"
       }
     ]
   }

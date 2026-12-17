@@ -1,14 +1,12 @@
 import { useEffect, useMemo } from "react";
 import { Layers } from "lucide-react";
-import { pluginApi } from "@/lib/api";
 import { ActionsContext } from "@/lib/actions";
 import { JobsContext } from "@/lib/inlineJob";
-import { useAsync } from "@/lib/useAsync";
 import { useJobList } from "@/lib/useJobList";
 import { dashboardOnly } from "@/lib/host";
 import { useTheme } from "@/lib/theme";
 import { Toaster } from "@/components/ui/sonner";
-import { PlacementsContext, placementKey, placementsOf } from "@/plugins/placements";
+import { PlacementsContext, PluginsContext, placementKey, useLivePlugins, usePluginPlacements } from "@/plugins/placements";
 import { Placement } from "@/plugins/Slot";
 import { DashboardDisplayContext, leaveDisplayAddress } from "@/plugins/DashboardCards";
 import "@/plugins/dashboard.css";
@@ -29,12 +27,13 @@ const dashboard = "web.dashboard";
 export default function DashboardApp() {
   const { theme } = useTheme();
   const { jobs } = useJobList();
-  const plugins = useAsync(pluginApi.list);
+  const plugins = useLivePlugins();
+  const { known, placements: live } = usePluginPlacements(plugins);
   // Placements of any other slot, such as another plugin's page or background
   // work, are not drawn: they may call what the dashboard may not.
   const placements = useMemo(
-    () => placementsOf(plugins.data ?? []).filter((p) => placementKey(p) === dashboard || p.slot === "dashboard.card"),
-    [plugins.data],
+    () => live.filter((p) => placementKey(p) === dashboard || p.slot === "dashboard.card"),
+    [live],
   );
   const page = placements.find((p) => placementKey(p) === dashboard);
   const display = useMemo(() => ({
@@ -47,6 +46,7 @@ export default function DashboardApp() {
   return (
     <JobsContext.Provider value={jobs}>
       <ActionsContext.Provider value={noActions}>
+        <PluginsContext.Provider value={known}>
         <PlacementsContext.Provider value={placements}>
           <Toaster theme={theme} />
           <div className="app-shell" data-mode="dashboard">
@@ -72,6 +72,7 @@ export default function DashboardApp() {
             </main>
           </div>
         </PlacementsContext.Provider>
+        </PluginsContext.Provider>
       </ActionsContext.Provider>
     </JobsContext.Provider>
   );

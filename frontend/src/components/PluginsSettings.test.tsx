@@ -16,6 +16,8 @@ vi.mock("@/lib/api", () => ({
     logs: vi.fn(),
     settings: vi.fn(),
     setSettings: vi.fn(),
+    available: vi.fn(),
+    install: vi.fn(),
   },
   clientPluginApi: {
     list: vi.fn(),
@@ -40,7 +42,7 @@ import { RestartsProvider } from "@/lib/restarts";
 const plugin = (over: Partial<PluginInfo> = {}): PluginInfo => ({
   id: "hello", name: "Hello", version: "1.2.0", description: "Says hello.", enabled: false, state: "stopped" as PluginInfo["state"],
   message: "", incompatible: [], canRollback: false, placements: [], tools: [], dependencies: { required: [], optional: [] },
-  settings: null, ...over,
+  settings: null, features: [], ...over,
 });
 
 const show = async (...plugins: PluginInfo[]) => {
@@ -113,6 +115,36 @@ describe("PluginsSettings", () => {
     expect((await screen.findByLabelText("Last log lines")).textContent).toBe("starting\npanic: boom");
   });
 
+  it("lists each feature as on or off, with what one that is off needs and a way to get it", async () => {
+    const user = userEvent.setup();
+    const needs = (plugin: string, reason: string) => [{ plugin, reason }];
+    await show(
+      plugin({
+        enabled: true,
+        state: "running" as PluginInfo["state"],
+        features: [
+          { id: "status", label: "Status badges", description: "", available: true, missing: [] },
+          { id: "pullRequests", label: "Pull requests", description: "", available: false, missing: needs("forge", "disabled") },
+          { id: "agentAssist", label: "Help from agents", description: "", available: false, missing: needs("agents", "not installed") },
+        ],
+      }),
+      plugin({ id: "forge", name: "Forge" }),
+    );
+    const row = (label: string) => within(screen.getByText(label).closest("li") as HTMLElement);
+    expect(row("Status badges").getByText("On")).toBeTruthy();
+    expect(row("Pull requests").getByText("Off")).toBeTruthy();
+    expect(row("Pull requests").getByText("Needs Forge (disabled)")).toBeTruthy();
+    expect(row("Help from agents").getByText("Needs agents (not installed)")).toBeTruthy();
+
+    await user.click(row("Pull requests").getByRole("button", { name: "Enable" }));
+    expect(pluginApi.enable).toHaveBeenCalledWith("forge");
+
+    vi.mocked(pluginApi.available).mockResolvedValue({ plugins: { agents: [{ version: "0.1.0" }, { version: "0.2.0" }] } } as never);
+    vi.mocked(pluginApi.install).mockResolvedValue();
+    await user.click(row("Help from agents").getByRole("button", { name: "Install" }));
+    expect(pluginApi.install).toHaveBeenCalledWith("agents", "0.2.0");
+  });
+
   it("enables a plugin with nothing to review straight away", async () => {
     const user = userEvent.setup();
     await show(plugin());
@@ -128,7 +160,7 @@ describe("PluginsSettings", () => {
         { name: "hello.nudge", description: "Nudges.", badge: "reversible", askFirst: false },
         { name: "hello.stop", description: "Stops work.", badge: "interrupting", askFirst: true },
       ],
-      dependencies: { required: ["base"], optional: ["extra"] },
+      dependencies: { required: [{ id: "base" }], optional: [{ id: "extra" }] },
     }));
     await user.click(toggle("Hello"));
 
@@ -149,7 +181,7 @@ describe("PluginsSettings", () => {
   it("leaves out dependencies that are already enabled, and asks nothing when none are left", async () => {
     const user = userEvent.setup();
     await show(
-      plugin({ dependencies: { required: ["base"], optional: ["extra"] } }),
+      plugin({ dependencies: { required: [{ id: "base" }], optional: [{ id: "extra" }] } }),
       plugin({ id: "base", name: "Base", enabled: true }),
       plugin({ id: "extra", name: "Extra", enabled: true }),
     );
@@ -161,7 +193,7 @@ describe("PluginsSettings", () => {
   it("names only the dependencies still to enable", async () => {
     const user = userEvent.setup();
     await show(
-      plugin({ dependencies: { required: ["base", "core"], optional: ["extra"] } }),
+      plugin({ dependencies: { required: [{ id: "base" }, { id: "core" }], optional: [{ id: "extra" }] } }),
       plugin({ id: "base", name: "Base", enabled: true }),
     );
     await user.click(toggle("Hello"));
@@ -324,6 +356,17 @@ describe("PluginsSettings", () => {
         admins: { type: "array", items: { type: "string" }, title: "Admins", group: "Access" },
       },
     };
+
+    it("shows what a field needs in its place while its feature is off", async () => {
+      await show(plugin({
+        settings: { type: "object", properties: { ...schema.properties, model: { type: "string", title: "Model", feature: "agentAssist" } } },
+        features: [{ id: "agentAssist", label: "Help from agents", description: "", available: false, missing: [{ plugin: "agents", reason: "stopped" }] }],
+      }));
+      await open();
+      expect(await screen.findByLabelText("Server URL")).toBeTruthy();
+      expect(screen.queryByLabelText("Model")).toBeNull();
+      expect(within(screen.getByText("Model").closest("p") as HTMLElement).getByText("Needs agents")).toBeTruthy();
+    });
 
     it("lists fields under their groups and shows a field only while its switch is on", async () => {
       const user = userEvent.setup();
