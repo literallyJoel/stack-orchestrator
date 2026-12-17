@@ -13,7 +13,7 @@ import (
 // ReadJSON decodes the file at path into v. A missing file leaves v untouched
 // and is not an error.
 func ReadJSON(path string, v any) error {
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) // #nosec G304 -- Reads the settings file selected by the caller; workspace and app settings locations can be configured.
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
@@ -27,7 +27,7 @@ func ReadJSON(path string, v any) error {
 }
 
 func WriteJSON(path string, v any) error {
-	return WriteJSONFile(path, v, 0o644)
+	return WriteJSONFile(path, v, 0o600)
 }
 
 func WriteJSONFile(path string, v any, perm os.FileMode) error {
@@ -42,27 +42,33 @@ func WriteJSONFile(path string, v any, perm os.FileMode) error {
 // tighter permissions. Replacement never follows the destination's symlink.
 func WriteFile(path string, data []byte, perm os.FileMode) error {
 	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	info, err := os.Lstat(path)
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	name := filepath.Base(path)
+	info, err := root.Lstat(name)
 	switch {
 	case err == nil && info.Mode().IsRegular():
 		perm &= info.Mode().Perm()
 	case err != nil && !errors.Is(err, os.ErrNotExist):
 		return err
 	}
-	tmp := filepath.Join(dir, ".orchestrator-"+rand.Text()+".tmp")
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, perm)
+	tmp := ".orchestrator-" + rand.Text() + ".tmp"
+	f, err := root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, perm)
 	if err != nil {
 		return err
 	}
 	_, writeErr := f.Write(data)
 	if err := errors.Join(writeErr, f.Close()); err != nil {
-		return errors.Join(err, os.Remove(tmp))
+		return errors.Join(err, root.Remove(tmp))
 	}
-	if err := os.Rename(tmp, path); err != nil {
-		return errors.Join(err, os.Remove(tmp))
+	if err := root.Rename(tmp, name); err != nil {
+		return errors.Join(err, root.Remove(tmp))
 	}
 	return nil
 }
