@@ -4,14 +4,14 @@ import { useUnanswered } from "./hooks.js";
 /** Every card draws the same chrome: a title, an optional control beside it, and its content. */
 export function Panel({ title, action, children }) {
   return (
-    <Card size="sm">
+    <Card size="sm" className="dashboard-panel">
       <CardHeader>
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <CardTitle>{title}</CardTitle>
           {action}
         </div>
       </CardHeader>
-      <CardContent className="grid gap-3">{children}</CardContent>
+      <CardContent className="@container grid grid-cols-1 gap-3">{children}</CardContent>
     </Card>
   );
 }

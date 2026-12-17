@@ -23,7 +23,7 @@ export function openCleanUp() {
 }
 
 // Docker reports named and anonymous volumes together. Only anonymous volumes
-// can be pruned, so their upper bound is shown separately from this estimate.
+// can be pruned, so they aren't included in the estimate.
 function removalPlan({ containers, images, buildCache }) {
   return [
     { name: "Stopped containers", count: containers.count - containers.active, bytes: containers.reclaimableBytes },
@@ -69,20 +69,19 @@ function CleanUp({ close }) {
       <ul aria-label="What is removed" className="m-0 grid list-none gap-1 p-0">
         {plan.map((item) => <Removed key={item.name} {...item} />)}
       </ul>
-      <p className="m-0 font-medium">Frees about {formatBytes(frees)}.</p>
+      <p className="m-0 font-medium">Docker estimates {formatBytes(frees)} can be reclaimed without volumes.</p>
       <p className="m-0 text-muted-foreground">
-        A stopped stack's containers are removed too, and its images unless something else uses them. Its data in
-        named volumes stays. Starting it again makes new containers, pulling or building the images first, so that
-        start takes longer.
+        Stopped stacks lose their containers. Docker can also remove images those containers still use,
+        so the actual amount may be higher. Starting the stack again may require pulling or rebuilding images.
       </p>
       <label className="flex items-start gap-2">
         <Checkbox checked={volumes} onCheckedChange={setVolumes} />
         <span>
           Also remove anonymous volumes no container uses
           <span className="block text-xs text-muted-foreground">
-            What is in them is deleted for good, such as the data a stopped stack's database keeps in a volume
-            its Compose file doesn't name. Named volumes are kept. Docker counts every unused volume, named or
-            not, so this frees up to {formatBytes(usage.volumes.reclaimableBytes)} more.
+            This permanently deletes their data, including anonymous volumes attached to containers removed
+            during cleanup. Named volumes are kept. Docker counts both kinds together, so the extra space
+            cannot be estimated separately.
           </span>
         </span>
       </label>
@@ -108,38 +107,53 @@ export function DiskCard() {
       {usage === null ? (
         <Empty>Not measured yet. The server measures Docker's disk use every 10 minutes.</Empty>
       ) : usage && (
-        <>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>What</TableHead>
-                <TableHead className="text-right">Size</TableHead>
-                <TableHead className="text-right">Reclaimable</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {kinds.map(([name, key]) => {
-                const kind = usage[key];
-                return (
-                  <TableRow key={key}>
-                    <TableCell>
-                      <div className="font-medium">{name}</div>
-                      <div className="text-muted-foreground">{kind.count} total, {kind.active} in use</div>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-right tabular-nums">{formatBytes(kind.sizeBytes)}</TableCell>
-                    <TableCell className="whitespace-nowrap text-right tabular-nums">{formatBytes(kind.reclaimableBytes)}</TableCell>
+        <div className="dashboard-list grid gap-2 tabular-nums">
+          <div className="flex min-h-5 items-center justify-between gap-2">
+            <span>Used by Docker</span><span className="font-semibold">{formatBytes(usage.totalBytes)}</span>
+          </div>
+          <div className="flex min-h-5 items-center justify-between gap-2">
+            <span>Reclaimable</span><span className="font-semibold">{formatBytes(usage.reclaimableBytes)}</span>
+          </div>
+          <details className="min-w-0">
+            <summary className="min-h-5 cursor-pointer rounded-sm font-medium hover:underline">
+              Breakdown
+              {usage.time && <span className="float-right font-normal text-muted-foreground">Measured {ago(usage.time)}.</span>}
+            </summary>
+            <div className="pt-2">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>What</TableHead>
+                    <TableHead className="text-right">Size</TableHead>
+                    <TableHead className="text-right">Reclaimable</TableHead>
                   </TableRow>
-                );
-              })}
-              <TableRow className="border-t-2 border-outline">
-                <TableCell className="font-semibold">Total</TableCell>
-                <TableCell className="whitespace-nowrap text-right font-semibold tabular-nums">{formatBytes(usage.totalBytes)}</TableCell>
-                <TableCell className="whitespace-nowrap text-right font-semibold tabular-nums">{formatBytes(usage.reclaimableBytes)}</TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
-          {usage.time && <p className="m-0 text-muted-foreground">Measured {ago(usage.time)}.</p>}
-        </>
+                </TableHeader>
+                <TableBody>
+                  {kinds.map(([name, key]) => {
+                    const kind = usage[key];
+                    return (
+                      <TableRow key={key}>
+                        <TableCell>
+                          <div className="flex flex-wrap items-center gap-x-2">
+                            <span className="font-medium">{name}</span>
+                            <span className="text-muted-foreground">{kind.count} total, {kind.active} in use</span>
+                          </div>
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-right tabular-nums">{formatBytes(kind.sizeBytes)}</TableCell>
+                        <TableCell className="whitespace-nowrap text-right tabular-nums">{formatBytes(kind.reclaimableBytes)}</TableCell>
+                      </TableRow>
+                    );
+                  })}
+                  <TableRow className="border-t-2 border-outline">
+                    <TableCell className="font-semibold">Total</TableCell>
+                    <TableCell className="whitespace-nowrap text-right font-semibold tabular-nums">{formatBytes(usage.totalBytes)}</TableCell>
+                    <TableCell className="whitespace-nowrap text-right font-semibold tabular-nums">{formatBytes(usage.reclaimableBytes)}</TableCell>
+                  </TableRow>
+                </TableBody>
+              </Table>
+            </div>
+          </details>
+        </div>
       )}
     </Loaded>
   );

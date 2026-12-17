@@ -6,6 +6,7 @@ import { useNow } from "./hooks.js";
 import { ArrowUp, CircleAlert, CircleCheck, Dot, Heart, Layers, Play, Restart, Server, Square, Undo, Zap } from "./icons.jsx";
 import { Empty, Loaded } from "./parts.jsx";
 
+const initialCount = 5;
 const pageSize = 12;
 const fetched = 100;
 
@@ -49,8 +50,8 @@ function sinceOf(item) {
 function Row({ item, now }) {
   const Icon = iconOf(item);
   return (
-    <li className="flex items-start gap-2" data-kind={item.kind}>
-      <Icon className={`mt-0.5 size-4 flex-none ${tones[item.severity] ?? tones.info}`} />
+    <li className="flex items-center gap-2" data-kind={item.kind}>
+      <Icon className={`size-4 flex-none ${tones[item.severity] ?? tones.info}`} />
       <span className="min-w-0 flex-1">
         {severityNames[item.severity] && <span className="sr-only">{severityNames[item.severity]}: </span>}
         {item.message}
@@ -67,24 +68,24 @@ function Row({ item, now }) {
 export function TimelineCard() {
   const items = useActivity(fetched);
   const now = useNow();
-  const [shown, setShown] = useState(pageSize);
+  const [shown, setShown] = useState(initialCount);
   return (
     <Loaded title="Activity" value={items}>
       {items && items.length === 0 ? (
         <Empty>Nothing has happened since the server started.</Empty>
       ) : items && (
         <>
-          <ol aria-label="Recent activity" className="m-0 grid list-none gap-2 p-0">
+          <ol aria-label="Recent activity" className="dashboard-list m-0 grid grid-cols-1 list-none gap-2 p-0">
             {items.slice(0, shown).map((item) => <Row key={item.id} item={item} now={now} />)}
           </ol>
-          {items.length > pageSize && (
+          {items.length > initialCount && (
             <div className="dashboard-link flex gap-2">
               {shown < items.length && (
                 <Button size="sm" variant="outline" onClick={() => setShown((n) => n + pageSize)}>
                   Show more ({items.length - shown})
                 </Button>
               )}
-              {shown > pageSize && <Button size="sm" variant="ghost" onClick={() => setShown(pageSize)}>Show less</Button>}
+              {shown > initialCount && <Button size="sm" variant="ghost" onClick={() => setShown(initialCount)}>Show less</Button>}
             </div>
           )}
         </>
