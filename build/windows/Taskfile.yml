@@ -30,7 +30,7 @@ tasks:
     vars:
       BUILD_FLAGS:
         sh: |
-          TARGET_OS=windows DEV='{{.DEV}}' EXTRA_TAGS='{{.EXTRA_TAGS}}' OBFUSCATED='{{.OBFUSCATED}}'
+          TARGET_OS=windows SOURCE_DIR='{{.ROOT_DIR}}' DEV='{{.DEV}}' EXTRA_TAGS='{{.EXTRA_TAGS}}' OBFUSCATED='{{.OBFUSCATED}}'
           . "{{.ROOT_DIR}}/build/go-flags.sh"
           print_build_flags "$@"
       CGO_ENABLED: '{{.CGO_ENABLED | default "0"}}'

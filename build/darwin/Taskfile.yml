@@ -27,7 +27,7 @@ tasks:
     vars:
       BUILD_FLAGS:
         sh: |
-          TARGET_OS=darwin DEV='{{.DEV}}' EXTRA_TAGS='{{.EXTRA_TAGS}}' OBFUSCATED='{{.OBFUSCATED}}'
+          TARGET_OS=darwin SOURCE_DIR='{{.ROOT_DIR}}' DEV='{{.DEV}}' EXTRA_TAGS='{{.EXTRA_TAGS}}' OBFUSCATED='{{.OBFUSCATED}}'
           . "{{.ROOT_DIR}}/build/go-flags.sh"
           print_build_flags "$@"
       DEFAULT_OUTPUT: '{{.BIN_DIR}}/{{.APP_NAME}}'
@@ -163,7 +163,7 @@ tasks:
     vars:
       DMG_BACKGROUND: '{{.DMG_BACKGROUND | default "build/darwin/dmg-background.png"}}'
       DMG_VOLUME_ICON: '{{.DMG_VOLUME_ICON | default "build/darwin/icons.icns"}}'
-      DMG_FILE_ICON: '{{.DMG_FILE_ICON | default "build/darwin/dmg-file-icon.icns"}}'
+      DMG_FILE_ICON: '{{.DMG_FILE_ICON | default "build/darwin/icons.icns"}}'
       DMG_WINDOW_WIDTH: '{{.DMG_WINDOW_WIDTH | default "540"}}'
       DMG_WINDOW_HEIGHT: '{{.DMG_WINDOW_HEIGHT | default "380"}}'
       DMG_FILES: '{{.DMG_FILES | default ""}}'
