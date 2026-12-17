@@ -1,14 +1,25 @@
+import * as ClientPlugins from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/clientpluginservice";
 import * as Connection from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/connectionservice";
+import * as Files from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/filesservice";
+import * as Approvals from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/approvalservice";
 import * as Jobs from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/jobservice";
 import * as Overlays from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/overlayservice";
+import * as Plugins from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/pluginservice";
+import * as Prompts from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/promptservice";
 import * as Settings from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/settingsservice";
+import * as Stats from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/statsservice";
 import * as Stacks from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/stackservice";
 import * as Workspace from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/workspaceservice";
 import type * as desktop from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/models";
+import type * as approvals from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/approvals/models";
+import type * as checks from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/checks/models";
 import type * as compose from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/compose/models";
+import type * as editor from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/editor/models";
 import type * as config from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/config/models";
+import type * as desktopapi from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktopapi/models";
 import type * as jobs from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/jobs/models";
 import type * as overlay from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/overlay/models";
+import type * as manifest from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest/models";
 import type * as server from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/server/models";
 import type * as workspace from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/workspace/models";
 
@@ -30,11 +41,15 @@ type SentValue<T> =
     : T;
 
 export type Stack = Sent<config.Stack>;
+export type CheckDefinition = Sent<config.Check>;
+export type CheckFix = Sent<config.CheckFix>;
+export type CheckReport = Sent<checks.Report>;
 export type OverlayStep = Sent<config.Step>;
 export type OverlayRepo = Sent<config.OverlayRepo>;
 export type SettingsView = Sent<server.SettingsView>;
+export type TagEdit = Sent<config.TagEdit>;
 export type TagMap = Record<string, string[]>;
-export type TagKind = "overlays" | "repos";
+export type TagKind = "checks" | "overlays" | "repos";
 export type FileService = Sent<server.FileService>;
 export type RepoStatus = Sent<workspace.RepoStatus>;
 export type RepoUpdate = Sent<workspace.CheckoutPreview>;
@@ -42,6 +57,8 @@ export type Branch = Sent<workspace.Branch>;
 export type Container = Sent<compose.Container>;
 export type ServiceView = Sent<server.ServiceView>;
 export type StackCheckout = Sent<server.StackCheckout>;
+export type GatePoint = Sent<server.GatePoint>;
+export type StackStrategies = Sent<server.StackStrategies>;
 export type WorktreeStatus = Sent<overlay.RepoStatus>;
 export type WorktreeRemoval = Sent<workspace.Removal>;
 export type Overlay = Sent<server.OverlayView>;
@@ -49,17 +66,25 @@ export type OverlayPreview = Sent<overlay.Preview>;
 export type OrphanOverlay = Sent<overlay.Orphan>;
 export type JobInfo = Sent<jobs.Info>;
 export type JobStatus = JobInfo["status"];
+export type Approval = Sent<approvals.Request>;
+export type EditorInfo = Sent<editor.Editor>;
+export type EditorChoice = Sent<desktop.EditorChoice>;
+/** A placement as its manifest has it, where order, hosts and requires may be left out. */
+export type PluginPlacement = manifest.Placement;
+export type PluginInfo = Omit<Sent<server.PluginInfo>, "placements"> & { placements: PluginPlacement[] };
 
+export { Tone } from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/server/models";
 export { RemovalMode } from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/workspace/models";
 
 const sent = <T>(call: Promise<T>) => call as Promise<Sent<T>>;
 
 export const api = {
   settings: () => sent(Settings.Get()),
+  exportSettings: (includeAutomation: boolean) => Settings.Export(includeAutomation),
   pickFolder: () => sent(Settings.PickFolder()),
   pickComposeFiles: () => sent(Settings.PickComposeFiles()),
   setWorkspaceRoot: (path: string) => Settings.SetWorkspaceRoot(path),
-  setTags: (kind: TagKind, stack: string, id: string, tags: string[]) => sent(Settings.SetTags(kind, stack, id, tags)),
+  editTags: (kind: TagKind, stack: string, id: string, edit: TagEdit) => sent(Settings.EditTags(kind, stack, id, edit)),
   composeProfiles: (files: string[]) => sent(Settings.ComposeProfiles(files)),
   describeFiles: (stack: Stack) => sent(Settings.DescribeFiles(stack)),
   saveStack: (stack: Stack) => Settings.SaveStack(stack),
@@ -78,13 +103,25 @@ export const api = {
   previewWorktreeRemoval: (repo: string, path: string) => sent(Workspace.PreviewWorktreeRemoval(repo, path)),
   removeWorktreeWithMode: (repo: string, path: string, mode: workspace.RemovalMode, reviewId: string) =>
     sent(Workspace.RemoveWorktreeWithMode(repo, path, mode, reviewId)),
+  /** Opens a folder in the editor chosen on this computer. */
   openInEditor: (path: string) => Workspace.OpenInEditor(path),
+  editor: () => sent(Connection.Editor()),
+  setEditor: (id: string) => Connection.SetEditor(id),
 
   stackStatus: (id: string) => sent(Stacks.Status(id)),
   stackServices: (id: string) => sent(Stacks.Services(id)),
   stackCheckouts: (id: string) => sent(Stacks.Checkouts(id)),
   setStackProfiles: (id: string, profiles: string[]) => Stacks.SetProfiles(id, profiles),
-  setServiceTags: (id: string, service: string, tags: string[]) => sent(Stacks.SetServiceTags(id, service, tags)),
+  editServiceTags: (id: string, service: string, edit: TagEdit) => sent(Stacks.EditServiceTags(id, service, edit)),
+  stackGates: (id: string) => sent(Stacks.Gates(id)),
+  /** Sets the order of the gates at a point; an empty order goes back to the plugins' own. */
+  setGateOrder: (id: string, point: string, plugins: string[]) => Stacks.SetGateOrder(id, point, plugins),
+  stackStrategies: (id: string) => sent(Stacks.Strategies(id)),
+  /** Picks the plugin whose swap strategy replaces a service's containers; "" goes back to recreate. */
+  setStrategy: (id: string, service: string, plugin: string) => Stacks.SetStrategy(id, service, plugin),
+  setStrategyFallback: (id: string, on: boolean) => Stacks.SetStrategyFallback(id, on),
+  /** Why each service's picked strategy cannot run, unless the stack falls back to recreate. */
+  unavailableStrategies: (id: string) => sent(Stacks.UnavailableStrategies(id)),
   serviceRepoStatus: (id: string, service: string) => sent(Stacks.ServiceRepoStatus(id, service)),
   serviceUpdates: (id: string) => sent(Stacks.ServiceUpdates(id)),
   fetchServiceRepos: (id: string, service: string) => sent(Stacks.FetchServiceRepos(id, service)),
@@ -93,10 +130,15 @@ export const api = {
   updateAndRestart: (id: string, service: string, repos: RepoStatus[]) =>
     sent(Stacks.UpdateAndRestart(id, service, repos)),
   stackUp: (id: string) => sent(Stacks.Up(id)),
+  stackUpWithRecreate: (id: string) => sent(Stacks.UpWithRecreate(id)),
   stackDown: (id: string) => sent(Stacks.Down(id)),
   stackBuild: (id: string) => sent(Stacks.Build(id)),
   stackRestart: (id: string, service: string) => sent(Stacks.Restart(id, service)),
   stackLogs: (id: string, service: string) => sent(Stacks.Logs(id, service)),
+  editChecks: (id: string, expected: CheckDefinition[], checks: CheckDefinition[]) => Stacks.EditChecks(id, expected, checks),
+  checkReport: (id: string) => sent(Stacks.CheckReport(id)),
+  runChecks: (id: string) => sent(Stacks.RunChecks(id)),
+  fixCheck: (id: string, check: string, report: string, fix: string) => sent(Stacks.FixCheck(id, check, report, fix)),
 
   overlays: () => sent(Overlays.List()),
   saveOverlay: (id: string, name: string, repos: OverlayRepo[], env: Record<string, string>) =>
@@ -114,6 +156,14 @@ export const api = {
   bringOverlayIntoMain: (id: string) => sent(Overlays.BringIntoMain(id)),
   setOverlayBranch: (id: string, repo: string, branch: string) =>
     sent(Overlays.SetBranch(id, repo, branch)),
+  /** Creates a temporary overlay and runs from it. name may be empty, which names it after its first branch. */
+  startTemporaryOverlay: (name: string, repos: OverlayRepo[], env: Record<string, string>) =>
+    sent(Overlays.StartTemporary(name, repos, env)),
+  previewTemporaryEnd: (id: string) => sent(Overlays.PreviewTemporaryEnd(id)),
+  /** Returns to the run before the temporary overlay, then removes its worktrees and the overlay. */
+  endTemporaryOverlay: (id: string, mode: workspace.RemovalMode, reviewIds: Record<string, string>) =>
+    sent(Overlays.EndTemporary(id, mode, reviewIds)),
+  keepTemporaryOverlay: (id: string) => Overlays.KeepTemporary(id),
   previewTeardown: (id: string, repos: string[]) => sent(Overlays.PreviewTeardown(id, repos)),
   teardownOverlayWithMode: (id: string, repos: string[], mode: workspace.RemovalMode, reviewIds: Record<string, string>) =>
     sent(Overlays.TeardownWithMode(id, repos, mode, reviewIds)),
@@ -121,11 +171,86 @@ export const api = {
   jobs: () => sent(Jobs.List()),
   jobOutput: (id: string) => sent(Jobs.Output(id)),
   cancelJob: (id: string) => Jobs.Cancel(id),
+
+};
+
+export const approvalApi = {
+  pending: () => sent(Approvals.Pending()),
+  decide: (id: string, approve: boolean) => Approvals.Decide(id, approve),
+};
+
+export const statsApi = {
+  /** Measures the active stack, which an empty ID names, and the host. */
+  snapshot: () => sent(Stats.Snapshot("")),
+  /** While on, the server sends "stats.sample" every few seconds to this connection. */
+  watch: (on: boolean) => Stats.Watch(on),
+};
+
+export const pluginApi = {
+  list: () => Plugins.List() as Promise<PluginInfo[]>,
+  /** Calls a plugin method, <id>.<Method>, for the UI SDK. */
+  call: (method: string, args: unknown[]) => Plugins.Call(method, args),
+  /** Opens a terminal window running a shell command on the server, over SSH when it is remote. */
+  openTerminal: (command: string) => Plugins.OpenTerminal(command),
+  enable: (id: string) => Plugins.Enable(id),
+  disable: (id: string) => Plugins.Disable(id),
+  /** Stops an enabled plugin and starts it again, which applies settings it reads only as it starts. */
+  restart: (id: string) => Plugins.Restart(id),
+  /** What stops working in other plugins if this one is disabled. */
+  dependents: (id: string) => sent(Plugins.Dependents(id)),
+  logs: (id: string, lines: number) => sent(Plugins.Logs(id, lines)),
+  /** The plugin's settings; each secret that is set comes back as "[hidden]", and sending that back keeps it. */
+  settings: (id: string) => sent(Plugins.Settings(id)),
+  setSettings: (id: string, values: Record<string, unknown>) => Plugins.SetSettings(id, values),
+};
+
+/** The calls the Plugins page makes for a group of plugins: the server's, or this computer's. */
+export type PluginGroupApi = Pick<typeof pluginApi, "list" | "enable" | "disable" | "restart" | "dependents" | "logs" | "settings" | "setSettings">;
+
+/** The plugins installed on this computer, whose desktop parts the app runs. */
+export const clientPluginApi = {
+  list: () => ClientPlugins.List() as Promise<PluginInfo[]>,
+  enable: (id: string) => ClientPlugins.Enable(id),
+  disable: (id: string) => ClientPlugins.Disable(id),
+  restart: (id: string) => ClientPlugins.Restart(id),
+  dependents: (id: string) => sent(ClientPlugins.Dependents(id)),
+  logs: (id: string, lines: number) => sent(ClientPlugins.Logs(id, lines)),
+  settings: (id: string) => sent(ClientPlugins.Settings(id)),
+  setSettings: (id: string, values: Record<string, unknown>) => ClientPlugins.SetSettings(id, values),
+  /** The catalogue's versions, oldest first, of the plugins with a desktop part built for this computer. */
+  available: () => sent(ClientPlugins.Available()),
+  install: (id: string, version: string) => ClientPlugins.Install(id, version),
+  /** Installs the newest version this app supports and turns it on: Install and Update for a server that needs the plugin. */
+  installCompatible: (id: string) => ClientPlugins.InstallCompatible(id),
+  /** What the latest app release would stop working, or null when nothing. */
+  appUpdate: () => ClientPlugins.AppUpdate(),
 };
 
 export type ConnectionState = desktop.ConnectionState;
+/** A saved server: the transport that reaches it, and that transport's own settings for it. */
+export type Target = desktop.Target;
 
 export const connectionApi = {
   state: () => Connection.State(),
   useLocal: () => Connection.UseLocal(),
+  /** The saved servers on other computers. */
+  servers: () => sent(Connection.Servers()),
+  saveServer: (server: Target) => Connection.SaveServer(server),
+  useServer: (id: string): Promise<void> => Connection.UseServer(id),
+  deleteServer: (id: string) => Connection.DeleteServer(id),
+  cancelConnect: () => Connection.CancelConnect(),
+  /** Makes the connected server run this app's build, then reconnects. */
+  updateServer: () => Connection.UpdateServer(),
+  listFiles: (path: string) => sent(Files.List(path)),
+};
+
+/** A question for the user, from the app or a desktop part, such as the ssh plugin's. */
+export type Prompt = Sent<desktopapi.Pending>;
+
+export const promptApi = {
+  /** The prompts waiting for the user, oldest first. */
+  pending: () => sent(Prompts.Pending()),
+  /** Answers a prompt; the answer goes only to whoever asked. */
+  answer: (id: string, answer: string) => Prompts.Answer(id, answer),
+  cancel: (id: string) => Prompts.Cancel(id),
 };
