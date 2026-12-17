@@ -2,25 +2,27 @@ import { createContext, useContext, useEffect, useEffectEvent, useState, type Re
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { Menu } from "@base-ui/react/menu";
 import { capabilities } from "@/lib/host";
-import { Check, ChevronDown, Monitor, Plus, Server } from "lucide-react";
+import { Check, ChevronDown, Monitor, Plus, Puzzle, Server } from "lucide-react";
 import { clientPluginApi, connectionApi, type ConnectionState, type PluginInfo, type Target } from "@/lib/api";
 import { errorMessage } from "@/lib/format";
 import { useAsync } from "@/lib/useAsync";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { placementsOf, type Placed } from "@/plugins/placements";
+import { ErrorDetails } from "./ErrorDetails";
 import { Placement } from "@/plugins/Slot";
 
 /** A saved server being added or changed, and the form of the transport that reaches it. */
 type Editing = { server: Target; form: Placed };
 type Pending = { name: string; cancel?: () => void };
-const ServerPopover = createContext<ReturnType<typeof PopoverPrimitive.createHandle> | undefined>(undefined);
+type OpenTransports = () => void;
+const ServerPopover = createContext<ReturnType<typeof PopoverPrimitive.createHandle<OpenTransports>> | undefined>(undefined);
 
 export function ServerConnection({ state, children }: { state?: ConnectionState; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState<Pending>();
   const [editing, setEditing] = useState(false);
-  const [handle] = useState(() => PopoverPrimitive.createHandle());
+  const [handle] = useState(() => PopoverPrimitive.createHandle<OpenTransports>());
   // The recovery screen and the workspace have different picker triggers.
   // A background reconnect must not discard an unfinished server form.
   const connected = state?.status === "connected";
@@ -41,22 +43,34 @@ export function ServerConnection({ state, children }: { state?: ConnectionState;
     <ServerPopover.Provider value={handle}>
       {children}
       <Popover handle={handle} open={open} onOpenChange={(next, details) => change(next, details.reason)}>
-        <PopoverContent align="end" className="w-[26rem] transform-gpu wrap-anywhere">
+        {({ payload: openTransports }) => <PopoverContent align="end" className="w-[26rem] transform-gpu wrap-anywhere">
           <PopoverHeader>
-            <PopoverTitle>Servers</PopoverTitle>
+            <div className="flex flex-wrap items-center justify-between gap-1">
+              <PopoverTitle>Servers</PopoverTitle>
+              {openTransports && !editing && !pending && (
+                <Button type="button" size="sm" variant="ghost" onClick={() => { setOpen(false); openTransports(); }}>
+                  <Puzzle aria-hidden="true" /> Manage Transports
+                </Button>
+              )}
+            </div>
             <PopoverDescription>Choose where Stack Orchestrator runs Git and Docker Compose.</PopoverDescription>
           </PopoverHeader>
           {open && (
             <ServerList state={state} pending={pending} setPending={setPending} onEditing={setEditing}
-              onConnected={() => setOpen(false)} />
+              hasPluginSettings={!!openTransports} onConnected={() => setOpen(false)} />
           )}
-        </PopoverContent>
+        </PopoverContent>}
       </Popover>
     </ServerPopover.Provider>
   );
 }
 
-export function ServerConnectionTrigger({ state, children }: { state?: ConnectionState; /** Replaces the server name with a quieter ghost button. */ children?: ReactNode }) {
+export function ServerConnectionTrigger({ state, children, onManageTransports }: {
+  state?: ConnectionState;
+  children?: ReactNode;
+  /** Setup and connection recovery have no workspace settings yet. */
+  onManageTransports?: OpenTransports;
+}) {
   const label = state?.label === "this computer" ? "This computer" : state?.label ?? "Servers";
   const handle = useContext(ServerPopover);
   if (!capabilities.transports) return null;
@@ -69,7 +83,7 @@ export function ServerConnectionTrigger({ state, children }: { state?: Connectio
   }
   return (
     // Keep an unfinished form anchored when reconnection replaces the sidebar.
-    <PopoverTrigger id="server-picker-trigger" handle={handle} render={<Button variant="outline" size="sm" className="group w-fit max-w-full" aria-label={`Servers · ${label}`} />}>
+    <PopoverTrigger id="server-picker-trigger" handle={handle} payload={onManageTransports} render={<Button variant="outline" size="sm" className="group w-fit max-w-full" aria-label={`Servers · ${label}`} />}>
       {state?.target.transport === "local" ? <Monitor aria-hidden="true" /> : <Server aria-hidden="true" />}
       <span className="truncate">{label}</span>
       <ChevronDown aria-hidden="true" className="-me-0.5 opacity-70 transition-transform group-data-[popup-open]:rotate-180" />
@@ -77,7 +91,8 @@ export function ServerConnectionTrigger({ state, children }: { state?: Connectio
   );
 }
 
-function ServerList({ state, pending, setPending, onEditing, onConnected }: {
+function ServerList({ state, pending, setPending, onEditing, onConnected, hasPluginSettings }: {
+  hasPluginSettings: boolean;
   state?: ConnectionState;
   pending?: Pending;
   setPending: (attempt?: Pending) => void;
@@ -158,9 +173,10 @@ function ServerList({ state, pending, setPending, onEditing, onConnected }: {
               const form = forms.find((p) => p.plugin === server.transport);
               const plugin = clientPlugins.data?.find((p) => p.id === server.transport);
               // Until the plugins are listed, nothing is known to be missing.
-              const needs = clientPlugins.data && fixFor(plugin) ? { id: server.transport, plugin, onFixed: clientPlugins.reload, onError: setError } : undefined;
+              const needs = clientPlugins.data && fixFor(plugin) ? { id: server.transport, plugin, onFixed: clientPlugins.reload } : undefined;
               return (
                 <ServerRow key={server.id} name={server.label ?? server.id} needs={needs} transport={plugin?.name ?? server.transport}
+                  showInstall={!hasPluginSettings}
                   active={state?.target.id === server.id} status={state?.status}
                   changed={server.label !== state?.target.label || JSON.stringify(server.settings) !== JSON.stringify(state?.target.settings)}
                   onConnect={() => void connect(server.label ?? server.id, () => connectionApi.useServer(server.id), server.id)}
@@ -168,6 +184,9 @@ function ServerList({ state, pending, setPending, onEditing, onConnected }: {
               );
             })}
           </ul>
+          {!hasPluginSettings && forms.length === 0 && servers.data?.length === 0 && clientPlugins.data && (
+            <FirstConnection plugins={clientPlugins.data} onFixed={clientPlugins.reload} />
+          )}
           <AddServer forms={forms} onChoose={(form) => {
             setEditing({ server: { id: "", transport: form.plugin }, form });
             setError(undefined);
@@ -210,44 +229,93 @@ function AddServer({ forms, onChoose }: { forms: Placed[]; onChoose: (form: Plac
 
 /** What a saved server's transport plugin needs before the server can be used, if anything. */
 type Fix = "Install" | "Enable" | "Update";
-type Needs = { id: string; plugin?: PluginInfo; onFixed: () => void; onError: (message: string) => void };
+type Needs = { id: string; plugin?: PluginInfo; onFixed: () => void };
 
 function fixFor(plugin?: PluginInfo): Fix | undefined {
   if (!plugin) return "Install";
-  if (!plugin.enabled) return "Enable";
   if (plugin.incompatible.length > 0) return "Update";
+  if (!plugin.enabled) return "Enable";
 }
 
-/** Says which plugin a saved server needs, with the button that gets it: the server stays saved meanwhile. */
-function NeedsPlugin({ id, plugin, onFixed, onError }: Needs) {
-  const [busy, setBusy] = useState(false);
-  // An installed plugin has its name; a missing one is named by the catalogue.
+// Settings is only reachable after the first stack. A remote-only user
+// needs a way to make their first connection before choosing a local folder.
+function FirstConnection({ plugins, onFixed }: Pick<Needs, "onFixed"> & { plugins: PluginInfo[] }) {
+  const offers = useAsync(clientPluginApi.offers);
+  const installed = plugins.filter((p) => p.placements.some((placement) => placement.slot === "connection.targetForm") && fixFor(p));
+  const available = Object.entries(offers.data ?? {}).filter(([, offer]) => offer.transport && !offer.from);
+  return (
+    <div className="grid gap-2">
+      <p className="text-sm font-medium">Connect to another computer</p>
+      {available.length > 0 && <p className="text-sm text-muted-foreground">Installing a connection plugin also enables it in this app.</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        {installed.map((plugin) => (
+          <ConnectionPluginButton key={plugin.id} id={plugin.id} name={plugin.name} plugin={plugin} onFixed={onFixed} />
+        ))}
+        {available.map(([id, offer]) => (
+          <ConnectionPluginButton key={id} id={id} name={offer.name} onFixed={onFixed} />
+        ))}
+        {offers.error && <>
+          <span role="alert" className="text-sm text-muted-foreground">Couldn’t check for connection plugins.</span>
+          <Button size="sm" variant="outline" onClick={offers.reload}>Try again</Button>
+        </>}
+        {!installed.length && !available.length && !offers.error && (
+          <span role="status" className="text-sm text-muted-foreground">
+            {offers.loading ? "Checking for connection plugins…" : "No compatible connection plugins found."}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function NeedsPlugin(needs: Needs) {
+  const { id, plugin } = needs;
   const catalogue = useAsync(() => plugin ? Promise.resolve(undefined) : clientPluginApi.available());
   const versions = catalogue.data?.plugins[id];
   const name = plugin?.name ?? versions?.[versions.length - 1]?.name ?? id;
+  return (
+    <>
+      <span className="text-xs text-muted-foreground">Needs the {name} plugin</span>
+      <ConnectionPluginButton {...needs} name={name} />
+    </>
+  );
+}
+
+function ConnectionPluginButton({ id, name, plugin, onFixed }: Needs & { name: string }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
   const fix = fixFor(plugin);
+  if (!fix) return null;
   const run = async () => {
     setBusy(true);
+    setError(undefined);
     try {
       await (fix === "Enable" ? clientPluginApi.enable(id) : clientPluginApi.installCompatible(id));
       onFixed();
     } catch (failure) {
-      onError(errorMessage(failure));
+      setError(errorMessage(failure));
     } finally {
       setBusy(false);
     }
   };
   return (
     <>
-      <span className="text-xs text-muted-foreground">Needs the {name} plugin</span>
-      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void run()}>{fix} {name}</Button>
+      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void run()}>
+        {busy ? "Working…" : `${fix} ${name}`}
+      </Button>
+      {error && (
+        <div className="min-w-0 basis-full">
+          <ErrorDetails message={`Couldn’t ${fix.toLowerCase()} ${name}.`} error={error} />
+        </div>
+      )}
     </>
   );
 }
 
-function ServerRow({ name, local, active, status, changed, needs, transport, onConnect, onEdit }: {
+function ServerRow({ name, local, active, status, changed, needs, transport, showInstall, onConnect, onEdit }: {
   name: string;
   transport?: string;
+  showInstall?: boolean;
   local?: boolean;
   active?: boolean;
   status?: string;
@@ -265,7 +333,8 @@ function ServerRow({ name, local, active, status, changed, needs, transport, onC
         <p className="truncate text-sm font-medium" title={name}>{name}</p>
         {transport && <p className="truncate text-xs text-muted-foreground">{transport}</p>}
       </div>
-      {needs && <NeedsPlugin {...needs} />}
+      {needs && (needs.plugin || showInstall ? <NeedsPlugin {...needs} /> :
+        <span className="text-xs text-muted-foreground">Transport missing</span>)}
       {connected && (
         <span className="flex items-center gap-1 text-xs text-muted-foreground"><Check className="size-3.5" aria-hidden="true" /> Connected</span>
       )}

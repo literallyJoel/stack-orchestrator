@@ -23,7 +23,13 @@ export function useServerConnection() {
   useEffect(() => capabilities.transports ? liveSnapshot<ConnectionState>(
     (receive) => onEvent("connection:changed", (event) => receive(event.data)),
     connectionApi.state,
-    (value) => { setState(value); setError(undefined); },
+    (value) => {
+      // Keep the recovery controls mounted while the same server retries.
+      setState((previous) => previous?.status === "disconnected" && value.status === "connecting" &&
+        previous.target.id === value.target.id && previous.target.transport === value.target.transport
+        ? previous : value);
+      setError(undefined);
+    },
     (failure) => setError(errorMessage(failure)),
   ) : undefined, []);
   return { state, error };
