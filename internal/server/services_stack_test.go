@@ -4,10 +4,13 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/literallyJoel/stack-orchestrator/internal/compose"
 	"github.com/literallyJoel/stack-orchestrator/internal/config"
 	"github.com/literallyJoel/stack-orchestrator/internal/gittest"
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
@@ -178,6 +181,8 @@ var _ = ginkgo.Describe("Stack service", func() {
 		})).To(Succeed())
 		service := StackService{d: &Deps{AppDir: app}}
 		Expect(service.ServiceRepoStatus("local", "web")).Error().To(MatchError(ContainSubstring("linked worktree")))
+		m := newAgentTools(service.d, nil)
+		Expect(callTool[any](t, m, "overlay_changes", map[string]any{"id": "preview", "repo": "repo"})).Error().To(MatchError(ContainSubstring("linked worktree")))
 	})
 
 	ginkgo.It("reads shared checkouts once in service order", func() {
@@ -217,5 +222,75 @@ esac
 		calls, err := os.ReadFile(filepath.Join(dir, "calls"))
 		Expect(err).NotTo(HaveOccurred())
 		Expect(strings.Fields(string(calls))).To(HaveLen(4))
+	})
+
+	ginkgo.It("removes disabled profile containers on start or stop", ginkgo.Label("docker"), func(specCtx ginkgo.SpecContext) {
+		t := ginkgo.GinkgoTB()
+		if exec.Command("docker", "info").Run() != nil {
+			ginkgo.Skip("docker is not available")
+		}
+		file := filepath.Join(t.TempDir(), "compose.yml")
+		const configYAML = `services:
+  web:
+    image: alpine:latest
+    command: ["sleep", "600"]
+    stop_grace_period: 1s
+  worker:
+    image: alpine:latest
+    command: ["sleep", "600"]
+    stop_grace_period: 1s
+    profiles: [jobs]
+`
+		Expect(os.WriteFile(file, []byte(configYAML), 0o600)).To(Succeed())
+		p := compose.Project{Name: fmt.Sprintf("so-profiles-%d", time.Now().UnixNano()), Files: []string{file}}
+		ginkgo.DeferCleanup(func() {
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			p.Profiles = []string{"jobs"}
+			_ = compose.Down(p)(ctx, func(string) {})
+		})
+		app := t.TempDir()
+		Expect(config.WriteWorkspace(app, filepath.Dir(file))).To(Succeed())
+		Expect(config.UpdateSettings(filepath.Dir(file), func(set *config.Settings) error {
+			set.PutStack(config.Stack{ID: "prod", ComposeFiles: p.Files, ProjectName: p.Name})
+			return nil
+		})).To(Succeed())
+		d := &Deps{AppDir: app, Jobs: jobs.NewManager(nil)}
+		stacks := &StackService{d: d}
+		wait := func(job jobs.Info, err error) {
+			t.Helper()
+			Expect(err).NotTo(HaveOccurred())
+			if done, err := d.Jobs.Wait(specCtx, job.ID); err != nil || done.Status != jobs.Succeeded {
+				ginkgo.Fail(fmt.Sprintf("%s: %+v, %v", job.Title, done, err))
+			}
+		}
+		profiles := func(names ...string) {
+			t.Helper()
+			Expect(stacks.SetProfiles("prod", names)).To(Succeed())
+		}
+		check := func(want ...string) {
+			t.Helper()
+			got, err := stacks.Status("prod")
+			Expect(err).NotTo(HaveOccurred())
+			names := make([]string, len(got))
+			for i, c := range got {
+				names[i] = c.Service
+			}
+			slices.Sort(names)
+			Expect(slices.Equal(names, want)).To(BeTrue())
+		}
+
+		profiles("jobs")
+		wait(stacks.Up("prod"))
+		check("web", "worker")
+		profiles()
+		Expect((pluginStacks{d: d}).Up(specCtx, "prod", func(line string) { t.Log(line) })).To(Succeed())
+		check("web")
+		profiles("jobs")
+		wait(stacks.Up("prod"))
+		check("web", "worker")
+		profiles()
+		wait(stacks.Down("prod"))
+		check()
 	})
 })

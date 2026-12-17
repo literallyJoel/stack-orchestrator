@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/compose"
 	"github.com/literallyJoel/stack-orchestrator/internal/config"
@@ -16,12 +17,13 @@ import (
 type SettingsService struct{ d *Deps }
 
 type SettingsView struct {
-	WorkspaceRoot   string              `json:"workspaceRoot"`
-	ActiveStackID   string              `json:"activeStackId"`
-	Stacks          []config.Stack      `json:"stacks"`
-	ActiveOverlayID string              `json:"activeOverlayId"`
-	RepoTags        map[string][]string `json:"repoTags,omitempty"`
-	OverlayTags     map[string][]string `json:"overlayTags,omitempty"`
+	WorkspaceRoot   string                         `json:"workspaceRoot"`
+	ActiveStackID   string                         `json:"activeStackId"`
+	Stacks          []config.Stack                 `json:"stacks"`
+	ActiveOverlayID string                         `json:"activeOverlayId"`
+	RepoTags        map[string][]string            `json:"repoTags,omitempty"`
+	OverlayTags     map[string][]string            `json:"overlayTags,omitempty"`
+	CheckTags       map[string]map[string][]string `json:"checkTags,omitempty"`
 	// Overlays lists every overlay, most recently run first.
 	Overlays []OverlaySummary `json:"overlays"`
 	// PreviousOverlayID is what the active stack ran from before its latest
@@ -35,12 +37,16 @@ type OverlaySummary struct {
 	ID string `json:"id"`
 	// LastActive is when the overlay last ran, in Unix seconds, or 0 if never.
 	LastActive int64 `json:"lastActive"`
+	// Temporary is true for a temporary overlay, which ends with its worktrees.
+	// ReturnTo is the run it goes back to, "" for the main checkouts.
+	Temporary bool   `json:"temporary,omitempty"`
+	ReturnTo  string `json:"returnTo,omitempty"`
 }
 
 func overlaySummaries(set config.Settings) []OverlaySummary {
 	out := make([]OverlaySummary, 0, len(set.Overlays))
 	for _, o := range set.RecentOverlays() {
-		out = append(out, OverlaySummary{ID: o.ID, LastActive: set.OverlayLastActive[o.ID]})
+		out = append(out, OverlaySummary{ID: o.ID, LastActive: set.OverlayLastActive[o.ID], Temporary: o.Temporary != nil, ReturnTo: returnTo(o)})
 	}
 	return out
 }
@@ -56,6 +62,12 @@ func (s *SettingsService) Get() (SettingsView, error) {
 	if err != nil {
 		return SettingsView{}, err
 	}
+	// Clients expect a list even for stacks saved before profiles were configured.
+	for i := range set.Stacks {
+		if set.Stacks[i].Profiles == nil {
+			set.Stacks[i].Profiles = []string{}
+		}
+	}
 	var previous *string
 	if id, ok := set.Previous(set.ActiveStackID); ok {
 		previous = &id
@@ -69,7 +81,19 @@ func (s *SettingsService) Get() (SettingsView, error) {
 		ActiveOverlayID:   set.ActiveOverlayID,
 		RepoTags:          set.RepoTags,
 		OverlayTags:       set.OverlayTags,
+		CheckTags:         set.CheckTags,
 	}, nil
+}
+
+// ExportData returns a shareable copy of the workspace settings, as JSON. The
+// client saves it where the user chooses.
+func (s *SettingsService) ExportData(includeAutomation bool) (string, error) {
+	root, err := s.d.root()
+	if err != nil {
+		return "", err
+	}
+	data, err := config.Export(root, includeAutomation)
+	return string(data), err
 }
 
 // SetWorkspaceRoot records the workspace folder. Settings already stored
@@ -83,7 +107,11 @@ func (s *SettingsService) SetWorkspaceRoot(path string) error {
 		return fmt.Errorf("%s is not a folder", path)
 	}
 	return s.d.overlays.change(func() error {
-		return s.d.settingsChanged(config.WriteWorkspace(s.d.AppDir, path))
+		err := config.WriteWorkspace(s.d.AppDir, path)
+		if err == nil {
+			s.d.approvals.Invalidate()
+		}
+		return s.d.settingsChanged(err)
 	})
 }
 
@@ -198,9 +226,6 @@ func (d *Deps) saveStack(ctx context.Context, root string, st config.Stack, chec
 		return config.Stack{}, err
 	}
 	defer release()
-	if st.ID == "" {
-		st.ID = config.NewStackID(st.Name)
-	}
 	if st.ProjectName == "" {
 		st.ProjectName = config.DefaultProjectName(st.ComposeFiles)
 	}
@@ -235,9 +260,30 @@ func (d *Deps) saveStack(ctx context.Context, root string, st config.Stack, chec
 				return err
 			}
 		}
-		if current, err := set.FindStack(st.ID); err == nil {
+		if st.ID == "" {
+			st.ID = set.NewStackID(st.Name)
+		}
+		current, err := set.FindStack(st.ID)
+		if current.Name != st.Name {
+			for _, other := range set.Stacks {
+				if other.ID != st.ID && strings.EqualFold(strings.TrimSpace(other.Name), strings.TrimSpace(st.Name)) {
+					return fmt.Errorf("a stack named %q already exists. Choose a different name or edit that stack", other.Name)
+				}
+			}
+		}
+		if err == nil {
+			if st.Checks == nil {
+				st.Checks = current.Checks
+			}
 			if st.ServiceTags == nil {
 				st.ServiceTags = current.ServiceTags
+			}
+			if st.GateOrder == nil {
+				st.GateOrder = current.GateOrder
+			}
+			// The stack form does not edit strategies.
+			if st.Strategies == nil {
+				st.Strategies, st.StrategyFallback = current.Strategies, current.StrategyFallback
 			}
 		}
 		set.PutStack(st)

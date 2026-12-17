@@ -107,6 +107,9 @@ func shareableSettings(root string, settings Settings, includeAutomation bool) w
 		out.Stacks = append(out.Stacks, item)
 	}
 	for _, overlay := range settings.Overlays {
+		if overlay.Temporary != nil {
+			continue
+		}
 		item := overlayExport{ID: overlay.ID, Repos: make([]overlayRepoExport, 0, len(overlay.Repos))}
 		for _, repo := range overlay.Repos {
 			export := overlayRepoExport{Repo: repo.Repo, Branch: repo.Branch}
