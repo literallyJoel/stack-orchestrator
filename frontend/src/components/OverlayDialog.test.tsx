@@ -4,6 +4,9 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { api } from "@/lib/api";
 import { OverlayDialog } from "./OverlayDialog";
+import { asAdmin } from "@/test/permissions";
+
+asAdmin();
 
 vi.mock("@/lib/api", () => ({
   api: {
@@ -11,11 +14,38 @@ vi.mock("@/lib/api", () => ({
     repoBranches: vi.fn(),
     fetchRepo: vi.fn(),
     saveOverlay: vi.fn(),
+    startTemporaryOverlay: vi.fn(),
   },
 }));
 
 
 describe("OverlayDialog", () => {
+  it("keeps the active checkouts fixed while allowing edits to their steps", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.saveOverlay).mockResolvedValue("review");
+    render(
+      <OverlayDialog
+        trigger="Edit"
+        title="Edit review"
+        overlay={{
+          id: "review", active: true, env: {}, worktrees: [], services: [], lastActive: 0,
+          repos: [{ repo: "api", branch: "feature/one" }],
+        }}
+        onSaved={vi.fn()}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    expect(await screen.findByText("feature/one")).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "Branch for api" })).toBeNull();
+    await user.click(screen.getByRole("checkbox", { name: "api" }));
+    await user.click(screen.getByText(/^Steps/));
+    await user.click(screen.getAllByRole("button", { name: "Add step" })[0]);
+    await user.type(screen.getByLabelText("Before activating step 1 command"), "make");
+    await user.click(screen.getByRole("button", { name: "Save overlay" }));
+    expect(api.saveOverlay).toHaveBeenCalledWith("review", "review", [
+      { repo: "api", branch: "feature/one", pre: [{ name: "", run: "make" }] },
+    ], {});
+  });
 
   it("needs a name and a branch for every repo before it can create the overlay", async () => {
     const user = userEvent.setup();
@@ -37,11 +67,36 @@ describe("OverlayDialog", () => {
     await waitFor(() => expect((create as HTMLButtonElement).disabled).toBe(false));
   });
 
+  it("starts a temporary overlay with its steps instead of saving, and needs no name", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.repoNames).mockResolvedValue(["api"]);
+    vi.mocked(api.repoBranches).mockResolvedValue([]);
+    vi.mocked(api.saveOverlay).mockClear();
+    vi.mocked(api.startTemporaryOverlay).mockResolvedValue({ id: "j", status: "running", title: "t", startedAt: "", endedAt: "" });
+    render(<OverlayDialog trigger="New overlay" title="New overlay" onSaved={vi.fn()} />);
+
+    await user.click(screen.getByRole("button", { name: "New overlay" }));
+    await user.click(await screen.findByRole("switch"));
+    const start = await screen.findByRole("button", { name: "Start temporary overlay" });
+    await user.click(await screen.findByRole("checkbox", { name: "api" }));
+    await user.type(screen.getByRole("combobox", { name: "Branch for api" }), "feature/admin");
+    await user.click(screen.getByText(/^Steps/));
+    await user.click(screen.getAllByRole("button", { name: "Add step" })[0]);
+    await user.type(screen.getByLabelText("Before activating step 1 command"), "vpr build");
+    await waitFor(() => expect((start as HTMLButtonElement).disabled).toBe(false));
+    await user.click(start);
+
+    expect(api.saveOverlay).not.toHaveBeenCalled();
+    expect(api.startTemporaryOverlay).toHaveBeenCalledWith("", [
+      { repo: "api", branch: "feature/admin", pre: [{ name: "", run: "vpr build" }], post: undefined },
+    ], {});
+  });
+
   it("saves named steps in order and drops blank ones", async () => {
     const user = userEvent.setup();
     vi.mocked(api.repoNames).mockResolvedValue(["api"]);
     vi.mocked(api.repoBranches).mockResolvedValue([]);
-    vi.mocked(api.saveOverlay).mockResolvedValue("review");
+    vi.mocked(api.saveOverlay).mockResolvedValue("accounts-admin");
     render(
       <OverlayDialog trigger="New overlay" title="New overlay" onSaved={vi.fn()} />,
     );
@@ -80,7 +135,7 @@ describe("OverlayDialog", () => {
     const user = userEvent.setup();
     vi.mocked(api.repoNames).mockResolvedValue(["api"]);
     vi.mocked(api.repoBranches).mockResolvedValue([]);
-    vi.mocked(api.saveOverlay).mockResolvedValue("accounts-admin");
+    vi.mocked(api.saveOverlay).mockResolvedValue("feature");
     render(
       <OverlayDialog
         trigger="Edit"
@@ -111,7 +166,7 @@ describe("OverlayDialog", () => {
     const user = userEvent.setup();
     vi.mocked(api.repoNames).mockResolvedValue(["api"]);
     vi.mocked(api.repoBranches).mockResolvedValue([]);
-    vi.mocked(api.saveOverlay).mockResolvedValue("feature");
+    vi.mocked(api.saveOverlay).mockResolvedValue("accounts-admin");
     render(
       <OverlayDialog trigger="New overlay" title="New overlay" onSaved={vi.fn()} />,
     );
@@ -155,5 +210,9 @@ describe("OverlayDialog", () => {
     expect(screen.getByRole("checkbox", { name: "worker" })).toBeTruthy();
     expect(screen.queryByRole("checkbox", { name: "web" })).toBeNull();
     expect(screen.getByRole("checkbox", { name: "api" })).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "New overlay" }));
+    expect(await screen.findByRole("checkbox", { name: "web" })).toBeTruthy();
   });
 });

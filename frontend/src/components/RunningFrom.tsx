@@ -1,3 +1,4 @@
+import { can } from "@/lib/host";
 import { ArrowUpRight, FolderGit2, GitBranch, Layers } from "lucide-react";
 import { api, type Stack, type StackCheckout } from "@/lib/api";
 import { useActions } from "@/lib/actions";
@@ -25,7 +26,7 @@ export function RunningFrom({ stack, activeOverlayId }: { stack: Stack; activeOv
           ) : <p className="stack-run-name">Main checkouts</p>}
         </div>
         <div className="flex flex-wrap gap-2">
-          {activeOverlayId ? <DeactivateButton /> : parkable(checkouts.data ?? []).length > 0 && <ParkDialog checkouts={parkable(checkouts.data ?? [])} />}
+          {activeOverlayId ? <DeactivateButton /> : can("OverlayService.Park") && parkable(checkouts.data ?? []).length > 0 && <ParkDialog checkouts={parkable(checkouts.data ?? [])} />}
         </div>
       </div>
       {checkouts.error ? (

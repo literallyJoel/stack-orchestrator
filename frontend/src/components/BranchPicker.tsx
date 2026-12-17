@@ -1,3 +1,4 @@
+import { can } from "@/lib/host";
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -63,18 +64,20 @@ export function BranchPicker({ repo, value, onChange }: Props) {
         }}
       >
         <ComboboxInput placeholder="Search or type a branch" aria-label={`Branch for ${repo}`}>
-          <InputGroupAddon align="inline-end">
-            <InputGroupButton
-              size="icon-xs"
-              aria-label={`Fetch ${repo} from origin`}
-              title="Fetch from origin"
-              aria-busy={fetch.running}
-              disabled={fetch.running}
-              onClick={() => void fetch.run(() => api.fetchRepo(repo))}
-            >
-              <RefreshCw aria-hidden="true" className={fetch.running ? "animate-spin" : undefined} />
-            </InputGroupButton>
-          </InputGroupAddon>
+          {can("WorkspaceService.FetchRepo") && (
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton
+                size="icon-xs"
+                aria-label={`Fetch ${repo} from origin`}
+                title="Fetch from origin"
+                aria-busy={fetch.running}
+                disabled={fetch.running}
+                onClick={() => void fetch.run(() => api.fetchRepo(repo))}
+              >
+                <RefreshCw aria-hidden="true" className={fetch.running ? "animate-spin" : undefined} />
+              </InputGroupButton>
+            </InputGroupAddon>
+          )}
         </ComboboxInput>
         <ComboboxContent>
           <ComboboxEmpty>{list.loading ? "Loading branches…" : "No matching branches."}</ComboboxEmpty>
@@ -101,16 +104,18 @@ export function BranchPicker({ repo, value, onChange }: Props) {
               : `${stale.length} branches are held by worktrees whose folders were deleted.`}{" "}
             Git still counts them as in use, so they cannot be checked out.
           </p>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="w-fit"
-            disabled={prune.running}
-            onClick={() => void prune.run(() => api.pruneWorktrees(repo))}
-          >
-            {prune.running ? "Pruning…" : "Prune stale worktrees"}
-          </Button>
+          {can("WorkspaceService.PruneWorktrees") && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="w-fit"
+              disabled={prune.running}
+              onClick={() => void prune.run(() => api.pruneWorktrees(repo))}
+            >
+              {prune.running ? "Pruning…" : "Prune stale worktrees"}
+            </Button>
+          )}
           {prune.error && <p className="text-destructive">{prune.error}</p>}
         </div>
       )}

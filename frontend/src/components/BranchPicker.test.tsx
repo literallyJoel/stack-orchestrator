@@ -4,6 +4,9 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { api, type Branch } from "@/lib/api";
 import { BranchPicker } from "./BranchPicker";
+import { asAdmin } from "@/test/permissions";
+
+asAdmin();
 
 vi.mock("@/lib/api", () => ({
   api: {

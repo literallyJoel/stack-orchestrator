@@ -3,6 +3,9 @@ import { render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { api, type Stack } from "@/lib/api";
 import { RunningFrom } from "./RunningFrom";
+import { asAdmin } from "@/test/permissions";
+
+asAdmin();
 
 vi.mock("@/lib/api", () => ({ api: { stackCheckouts: vi.fn() } }));
 

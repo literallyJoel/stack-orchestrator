@@ -7,8 +7,12 @@ import { useMediaQuery, widePanelQuery } from "@/lib/useMediaQuery";
 import { useTagBrowser, type TagPanelProps } from "@/lib/useTagBrowser";
 import { ItemTags, TagBadges, TaggedList, TagFilters, tagIndent } from "./TagBrowser";
 import { useActions } from "@/lib/actions";
+import { Slot } from "@/plugins/Slot";
+import { EditorButton, useEditor } from "@/lib/editor";
+import { can, capabilities } from "@/lib/host";
 import { overlayElementId, timeAgo } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
+import { Surface } from "@/components/ui/surface";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
@@ -19,6 +23,7 @@ import { CheckoutPreview } from "./CheckoutPreview";
 import { ConfirmButton } from "./ConfirmButton";
 import { OverlayDialog } from "./OverlayDialog";
 import { OverlayPreview } from "./OverlayPreview";
+import { EndTemporaryOverlayButton } from "./TemporaryOverlay";
 import { WorktreeRemovalDialog } from "./WorktreeRemovalDialog";
 
 type OverlayFilter = "all" | "attention" | "orphaned";
@@ -36,10 +41,15 @@ function overlayRepoLabel(count: number) {
   return `${count} ${count === 1 ? "repo" : "repos"}`;
 }
 
-/** Every created worktree is on a branch that was merged or whose remote branch was deleted. */
-export function overlayFinished(overlay: Overlay): boolean {
-  const created = overlay.worktrees.filter((worktree) => worktree.exists && !worktree.error);
-  return created.length > 0 && created.every(({ landing }) => landing.merged || landing.upstreamGone);
+function overlayMerged({ repos, worktrees }: Overlay): boolean {
+  return repos.length > 0 && repos.every(({ repo, branch }) =>
+    worktrees.some((w) => w.repo === repo && w.branch === branch && w.exists && !w.error && w.landing.merged),
+  );
+}
+
+/** An overlay as the plugins' item slots receive it. */
+function overlayItem(overlay: Overlay) {
+  return { id: overlay.id, active: overlay.active, repos: overlay.repos.map(({ repo, branch }) => ({ repo, branch })), annotations: overlay.annotations ?? {} };
 }
 
 export default function OverlaysPanel({ target, ...tagProps }: TagPanelProps & { target?: string | null }) {
@@ -86,7 +96,7 @@ export default function OverlaysPanel({ target, ...tagProps }: TagPanelProps & {
     { name: "Orphaned worktrees", entries: visible.filter((entry) => entry.kind === "orphaned") },
   ];
   const { select } = tags;
-  const { rows: tagRows, selectedRow: selectedTagRow, selected } = tags.browse(
+  const { rows: tagRows, selectedRow: selectedTagRow, selected, groupControls } = tags.browse(
     entries, visible, (entry) => entry.data.id, groups.find((group) => group.entries.length > 0)?.entries[0],
   );
   const selectedEntryId = selected?.data.id;
@@ -133,7 +143,9 @@ export default function OverlaysPanel({ target, ...tagProps }: TagPanelProps & {
             {entry.kind === "saved" && entry.data.lastActive > 0 && !entry.data.active && (
               <span>· used {timeAgo(entry.data.lastActive)}</span>
             )}
-            {entry.kind === "saved" && overlayFinished(entry.data) && <Badge variant="outline">Merged</Badge>}
+            {entry.kind === "saved" && <Slot name="overlay.badges" item={overlayItem(entry.data)} />}
+            {entry.kind === "saved" && entry.data.temporary && <Badge variant="outline">Temporary</Badge>}
+            {entry.kind === "saved" && overlayMerged(entry.data) && <Badge variant="outline">Merged</Badge>}
             {entry.changed > 0 && <Badge variant="secondary">{entry.changed} with changes</Badge>}
             {entry.problems > 0 && <Badge variant="destructive">{entry.problems} need attention</Badge>}
           </span>
@@ -143,17 +155,8 @@ export default function OverlaysPanel({ target, ...tagProps }: TagPanelProps & {
       </button>
     )} />;
   };
-  const tagEditor = selected && (
-    <ItemTags
-      name={selected.data.id}
-      label="Overlay tags"
-      tags={tags.tagsFor(selected.data.id)}
-      suggestions={tags.availableTags}
-      onSave={(next) => {
-        select(selected.data.id, selectedTagRow?.path);
-        return tags.save(selected.data.id, next);
-      }}
-    />
+  const tagEditor = selected && can("SettingsService.EditTags") && (
+    <ItemTags name={selected.data.id} label="Overlay tags" {...tags.editorProps(selected.data.id, selectedTagRow?.path)} />
   );
   const details = selected && (
     <section
@@ -178,13 +181,20 @@ export default function OverlaysPanel({ target, ...tagProps }: TagPanelProps & {
 
   return (
     <div className="overlays-workspace">
-      <section className="overlays-overview surface" aria-labelledby="overlays-heading">
+      <Surface render={<section />} className="overlays-overview" aria-labelledby="overlays-heading">
         <header className="overlays-heading">
           <div className="flex min-w-0 items-center gap-3">
             <span className="overlays-mark" aria-hidden="true"><Layers size={24} /></span>
             <h1 id="overlays-heading" className="page-title">Overlays</h1>
           </div>
-          <OverlayDialog trigger="New overlay" title="New overlay" onSaved={reload} />
+          <div className="flex flex-wrap gap-2">
+            {can("OverlayService.Save") && (
+              <OverlayDialog trigger="New overlay" title="New overlay" onSaved={(id) => {
+                reload();
+                reveal(id);
+              }} />
+            )}
+          </div>
         </header>
         {overlays.data && (
           <div className="overlay-active-summary" data-active={active ? true : undefined}>
@@ -199,22 +209,22 @@ export default function OverlaysPanel({ target, ...tagProps }: TagPanelProps & {
             {active && <span className="text-sm font-semibold">{overlayRepoLabel(active.repos.length)}</span>}
           </div>
         )}
-      </section>
+      </Surface>
 
       {overlays.error && <p role="alert" className="text-sm text-destructive">{overlays.error}</p>}
       {orphans.error && <p role="alert" className="text-sm text-destructive">{orphans.error}</p>}
 
       {entries.length === 0 ? (
         overlays.loading || orphans.loading ? (
-          <p className="surface px-4 py-5 text-sm text-muted-foreground">Loading overlays…</p>
+          <Surface render={<p />} className="px-4 py-5 text-sm text-muted-foreground">Loading overlays…</Surface>
         ) : overlays.data && orphans.data && (
-          <section className="surface grid gap-1 px-4 py-5">
+          <Surface render={<section />} className="grid gap-1 px-4 py-5">
             <h2 className="font-bold">No overlays yet</h2>
             <p className="text-sm text-muted-foreground">Create an overlay to run selected branches in their own worktrees.</p>
-          </section>
+          </Surface>
         )
       ) : (
-        <section className="surface overlays-browser" aria-labelledby="overlay-browser-heading">
+        <Surface render={<section />} className="overlays-browser" aria-labelledby="overlay-browser-heading">
           <div className="overlays-toolbar">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <h2 className="section-title" id="overlay-browser-heading">Browse overlays</h2>
@@ -238,7 +248,7 @@ export default function OverlaysPanel({ target, ...tagProps }: TagPanelProps & {
             <div className="overlays-browser-body">
               <div className="overlays-list">
                 {tagRows ? (
-                  <TaggedList rows={tagRows} selected={selectedTagRow} groupControls={tags.groupControls} inlineDetails={!sideBySide && details}
+                  <TaggedList rows={tagRows} selected={selectedTagRow} groupControls={groupControls} inlineDetails={!sideBySide && details}
                     renderItem={(row, isSelected) => renderEntry(row.item.value, isSelected, row.path, row.depth)} />
                 ) : groups.filter((group) => group.entries.length > 0).map((group) => (
                   <section key={group.name} aria-label={group.name}>
@@ -261,7 +271,7 @@ export default function OverlaysPanel({ target, ...tagProps }: TagPanelProps & {
               {sideBySide && details}
             </div>
           )}
-        </section>
+        </Surface>
       )}
     </div>
   );
@@ -269,17 +279,28 @@ export default function OverlaysPanel({ target, ...tagProps }: TagPanelProps & {
 
 function OverlayDetails({ overlay, onChanged, tagEditor }: { overlay: Overlay; onChanged: () => void; tagEditor: React.ReactNode }) {
   const { perform } = useActions();
+  const item = overlayItem(overlay);
   return (
     <>
       <header className="overlay-detail-header">
         <div className="flex flex-wrap items-center gap-2">
           <h3>{overlay.id}</h3>
           {overlay.active && <Badge className="overlay-active-badge">Active</Badge>}
+          {overlay.temporary && <Badge variant="outline">Temporary</Badge>}
+          <Slot name="overlay.badges" item={item} />
         </div>
         <div className="flex flex-wrap gap-2">
-          {overlay.active ? <DeactivateButton /> : <ActivateButton overlay={overlay} />}
-          <BringIntoMainButton overlay={overlay} />
-          <OverlayDialog trigger="Edit" title={`Edit ${overlay.id}`} overlay={overlay} onSaved={onChanged} />
+          {overlay.temporary && <EndTemporaryOverlayButton id={overlay.id} returnTo={overlay.returnTo ?? ""} active={overlay.active} />}
+          {overlay.temporary && can("OverlayService.KeepTemporary") && (
+            <Button variant="outline" size="sm" title="Make this a normal overlay that stays after you switch away"
+              onClick={() => void perform(api.keepTemporaryOverlay(overlay.id)).then((ok) => ok && onChanged())}>
+              Keep as overlay
+            </Button>
+          )}
+          {overlay.active ? <DeactivateButton /> : can("OverlayService.Activate") && <ActivateButton overlay={overlay} />}
+          {can("OverlayService.BringIntoMain") && <BringIntoMainButton overlay={overlay} />}
+          {can("OverlayService.Save") && <OverlayDialog trigger="Edit" title={`Edit ${overlay.id}`} overlay={overlay} onSaved={onChanged} />}
+          <Slot name="overlay.actions" item={item} />
         </div>
       </header>
       <div className="overlay-detail-body">
@@ -307,36 +328,7 @@ function OverlayDetails({ overlay, onChanged, tagEditor }: { overlay: Overlay; o
           </ul>
         </section>
         {tagEditor}
-        {!overlay.active && overlayFinished(overlay) && (
-          <section className="overlay-finished" aria-label="Ready to clean up">
-            <p className="text-sm">
-              Every branch in this overlay has been merged or deleted on origin. Remove its worktrees and delete it when
-              you no longer need it.
-            </p>
-            <RemoveWorktreesButton overlayId={overlay.id} repos={overlay.repos.map(({ repo }) => repo)} />
-          </section>
-        )}
-        {!overlay.active && (
-          <Collapsible className="overlay-management">
-            <CollapsibleTrigger className="overlay-disclosure group">
-              <ChevronDown className="size-4 -rotate-90 transition-transform duration-150 group-data-[panel-open]:rotate-0 motion-reduce:transition-none" aria-hidden="true" />
-              Manage overlay
-            </CollapsibleTrigger>
-            <CollapsibleContent className="flex flex-wrap gap-2 pb-2">
-              <RemoveWorktreesButton overlayId={overlay.id} repos={overlay.repos.map(({ repo }) => repo)} />
-              <ConfirmButton
-                label="Delete overlay"
-                title={`Delete overlay ${overlay.id}?`}
-                description="This removes the overlay definition. Its worktrees on disk are kept."
-                confirmLabel="Delete"
-                confirmVariant="destructive"
-                onConfirm={async () => {
-                  if (await perform(api.deleteOverlay(overlay.id))) onChanged();
-                }}
-              />
-            </CollapsibleContent>
-          </Collapsible>
-        )}
+        {!overlay.active && <OverlayManagement overlay={overlay} onChanged={onChanged} />}
       </div>
     </>
   );
@@ -360,7 +352,7 @@ function OrphanDetails({ orphan, onAdopted, tagEditor }: { orphan: OrphanOverlay
           <h3>{orphan.id}</h3>
           <Badge variant="secondary">Orphaned</Badge>
         </div>
-        <Button size="sm" disabled={adopting} onClick={() => void adopt()}>{adopting ? "Adopting…" : "Adopt overlay"}</Button>
+        {can("OverlayService.Adopt") && <Button size="sm" disabled={adopting} onClick={() => void adopt()}>{adopting ? "Adopting…" : "Adopt overlay"}</Button>}
       </header>
       <div className="overlay-detail-body">
         <p className="text-sm text-muted-foreground">
@@ -397,14 +389,57 @@ function OrphanDetails({ orphan, onAdopted, tagEditor }: { orphan: OrphanOverlay
   );
 }
 
-function RemoveWorktreesButton({ overlayId, repos }: { overlayId: string; repos: string[] }) {
-  return (
+function OverlayManagement({ overlay, onChanged }: { overlay: Overlay; onChanged: () => void }) {
+  const { perform } = useActions();
+  const { id, worktrees } = overlay;
+  const canDelete = can("OverlayService.Delete");
+  const hasWorktrees = worktrees.some((worktree) => worktree.exists);
+  const canRemove = hasWorktrees && can("OverlayService.TeardownWithMode");
+  if (!canDelete && !canRemove) return null;
+
+  const repos = overlay.repos.map(({ repo }) => repo);
+  const remove = canRemove && (
     <WorktreeRemovalDialog
       label="Remove worktrees"
-      title={`Remove worktrees for ${overlayId}?`}
-      load={() => api.previewTeardown(overlayId, repos)}
-      remove={(mode, reviews) => api.teardownOverlayWithMode(overlayId, repos, mode, reviews)}
+      title={`Remove worktrees for ${id}?`}
+      load={() => api.previewTeardown(id, repos)}
+      remove={(mode, reviews) => api.teardownOverlayWithMode(id, repos, mode, reviews)}
     />
+  );
+  const ready = canRemove && overlayMerged(overlay) && worktrees.every((worktree) => worktree.changed === 0);
+  const manualRemoval = !ready && remove;
+  return (
+    <>
+      {ready && (
+        <section className="overlay-finished" aria-label="Ready to clean up">
+          <p className="text-sm">Every branch in this overlay has been merged. You can remove the worktrees when you no longer need them.</p>
+          {remove}
+        </section>
+      )}
+      {canDelete ? (
+        <Collapsible className="overlay-management">
+          <CollapsibleTrigger className="overlay-disclosure group">
+            <ChevronDown className="size-4 -rotate-90 transition-transform duration-150 group-data-[panel-open]:rotate-0 motion-reduce:transition-none" aria-hidden="true" />
+            Manage overlay
+          </CollapsibleTrigger>
+          <CollapsibleContent className="flex flex-wrap gap-2 pb-2">
+            {manualRemoval}
+            <ConfirmButton
+              label="Delete overlay"
+              title={`Delete overlay ${id}?`}
+              description={hasWorktrees
+                ? "This removes the overlay definition. Its worktrees on disk are kept."
+                : "This removes the overlay definition. Its Git branches are kept."}
+              confirmLabel="Delete"
+              confirmVariant="destructive"
+              onConfirm={async () => {
+                if (await perform(api.deleteOverlay(id))) onChanged();
+              }}
+            />
+          </CollapsibleContent>
+        </Collapsible>
+      ) : manualRemoval}
+    </>
   );
 }
 
@@ -435,23 +470,15 @@ function ActivateButton({ overlay }: { overlay: Overlay }) {
         <DialogHeader>
           <DialogTitle>Activate {overlay.id}?</DialogTitle>
         </DialogHeader>
-        <OverlayPreview overlayId={overlay.id} />
-        <p className="text-xs text-muted-foreground">
-          Your main checkouts are not changed. Services that don't use its repos keep running.
-        </p>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)}>
-            Cancel
-          </Button>
-          <Button
-            onClick={async () => {
-              setOpen(false);
-              await startJob(api.activateOverlay(overlay.id));
-            }}
-          >
-            Activate
-          </Button>
-        </DialogFooter>
+        <OverlayPreview
+          key={overlay.id}
+          overlayId={overlay.id}
+          onCancel={() => setOpen(false)}
+          onActivate={() => {
+            setOpen(false);
+            void startJob(api.activateOverlay(overlay.id));
+          }}
+        />
       </DialogContent>
     </Dialog>
   );
@@ -463,7 +490,7 @@ function RepoTile({
   branch,
   status,
 }: { overlayId: string; repo: string; branch: string; status?: WorktreeStatus }) {
-  const { perform } = useActions();
+  const editor = useEditor();
   return (
     <div className="overlay-worktree">
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
@@ -472,28 +499,33 @@ function RepoTile({
           <p className="mt-0.5 flex items-start gap-1.5 font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">
             <GitBranch size={14} className="shrink-0" aria-hidden="true" />{branch}
           </p>
+          {status?.exists && status.branch !== branch && (
+            <p className="mt-1 break-all text-xs text-muted-foreground">Worktree currently on {status.branch}</p>
+          )}
         </div>
-        {status?.exists && (
-          <Button
+        {capabilities.editor && status?.exists && (
+          <EditorButton
             size="sm"
             variant="ghost"
-            aria-label={`Open ${repo} in VS Code`}
-            title="Open in VS Code"
-            onClick={() => perform(api.openInEditor(status.path))}
+            aria-label={`Open ${repo} in ${editor.name}`}
+            title={`Open in ${editor.name}`}
+            path={status.path}
           >
             <Code aria-hidden="true" />
-            VS Code
-          </Button>
+            {editor.choice ? editor.name : "Open"}
+          </EditorButton>
         )}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <WorktreeState status={status} />
-        <SwitchBranch
-          overlayId={overlayId}
-          repo={repo}
-          branch={branch}
-          snapshot={status?.snapshot ?? false}
-        />
+        {status?.exists && can("OverlayService.SetBranch") && (
+          <SwitchBranch
+            overlayId={overlayId}
+            repo={repo}
+            branch={status.branch}
+            snapshot={status.snapshot ?? false}
+          />
+        )}
       </div>
     </div>
   );
