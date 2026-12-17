@@ -1,0 +1,264 @@
+{
+  "id": "t3",
+  "name": "T3 Code",
+  "version": "0.1.0",
+  "description": "Connect to T3 Code and link its threads to overlays.",
+  "contracts": {"protocol": "^0.1.0", "coreApi": "^0.1.0", "uiSdk": "^0.1.0"},
+  "capabilities": ["annotations", "secrets"],
+  "dependencies": {"optional": ["handoff", "mcp"]},
+  "contributes": [{"point": "handoff.provider", "version": "^0.1.0"}],
+  "server": {"command": ["bin/t3"]},
+  "methods": [
+    {
+      "name": "t3.Status",
+      "description": "The connection to T3 Code and the access it was approved at. It does not start a sign-in.",
+      "readOnly": true,
+      "result": {
+        "type": "object",
+        "properties": {
+          "installed": {"type": "boolean"},
+          "cliFound": {"type": "boolean"},
+          "connected": {"type": "boolean"},
+          "hasSignIn": {"type": "boolean"},
+          "expired": {"type": "boolean"},
+          "ceiling": {"type": "string"},
+          "ceilingLabel": {"type": "string"},
+          "maxBackups": {"type": "integer"},
+          "limited": {"type": "boolean"},
+          "problem": {"type": "string"},
+          "preferences": {
+            "type": "object",
+            "properties": {
+              "baseUrl": {"type": "string"},
+              "providerInstanceId": {"type": "string"},
+              "model": {"type": "string"},
+              "backupModels": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {"providerInstanceId": {"type": "string"}, "model": {"type": "string"}},
+                  "required": ["providerInstanceId", "model"]
+                }
+              }
+            },
+            "required": ["baseUrl"]
+          }
+        }
+      }
+    },
+    {
+      "name": "t3.Connect",
+      "description": "Starts the sign-in to T3 Code as a job.",
+      "result": {
+        "type": "object",
+        "format": "job",
+        "properties": {
+          "id": {"type": "string"},
+          "title": {"type": "string"},
+          "status": {"enum": ["running", "succeeded", "failed", "cancelled"]},
+          "startedAt": {"type": "string"},
+          "endedAt": {"type": "string"},
+          "error": {"type": "string"}
+        }
+      }
+    },
+    {"name": "t3.Disconnect", "description": "Forgets the stored sign-in."},
+    {
+      "name": "t3.SetPreferences",
+      "description": "Saves the T3 address and the models a handoff uses.",
+      "params": [
+        {
+          "name": "preferences",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "baseUrl": {"type": "string"},
+              "providerInstanceId": {"type": "string"},
+              "model": {"type": "string"},
+              "backupModels": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {"providerInstanceId": {"type": "string"}, "model": {"type": "string"}},
+                  "required": ["providerInstanceId", "model"]
+                }
+              }
+            },
+            "required": ["baseUrl"]
+          }
+        }
+      ]
+    },
+    {
+      "name": "t3.Options",
+      "description": "The projects, models and run modes a handoff of the repo can choose from.",
+      "params": [{"name": "repoPath", "schema": {"type": "string"}}],
+      "result": {
+        "type": "object",
+        "properties": {
+          "problem": {"type": "string"},
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {"type": "string"},
+                "title": {"type": "string"},
+                "workspaceRoot": {"type": "string"}
+              }
+            }
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {"type": "string"},
+                  "title": {"type": "string"},
+                  "workspaceRoot": {"type": "string"}
+                }
+              },
+              {"type": "null"}
+            ]
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "providerInstanceId": {"type": "string"},
+                "providerName": {"type": "string"},
+                "model": {"type": "string"},
+                "label": {"type": "string"}
+              }
+            }
+          },
+          "modes": {"type": "array", "items": {"type": "object"}},
+          "choice": {
+            "type": "object",
+            "properties": {
+              "projectId": {"type": "string"},
+              "providerInstanceId": {"type": "string"},
+              "model": {"type": "string"},
+              "noProject": {"type": "boolean"}
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "t3.AddProject",
+      "description": "Registers a repo folder with T3 as a project and returns its ID.",
+      "params": [
+        {"name": "repoPath", "schema": {"type": "string"}},
+        {"name": "title", "schema": {"type": "string"}}
+      ],
+      "result": {"type": "string"}
+    },
+    {
+      "name": "t3.PendingCode",
+      "description": "The sign-in code waiting to be used, if a sign-in is in progress.",
+      "result": {
+        "type": "object",
+        "properties": {
+          "code": {"type": "string"},
+          "expiresAt": {"type": "string"},
+          "approvalUrl": {"type": "string"}
+        }
+      }
+    },
+    {
+      "name": "t3.OpenThread",
+      "description": "Opens a thread in T3 Code's web app.",
+      "params": [
+        {
+          "name": "thread",
+          "schema": {
+            "type": "object",
+            "properties": {"environmentId": {"type": "string"}, "threadId": {"type": "string"}},
+            "required": ["environmentId", "threadId"]
+          }
+        }
+      ]
+    },
+    {
+      "name": "t3.OpenApprovalPage",
+      "description": "Lets a sign-in in progress open its approval page."
+    },
+    {
+      "name": "t3.OpenApprovalPageFor",
+      "description": "Opens the approval page of the sign-in that made this code.",
+      "params": [{"name": "code", "schema": {"type": "string"}}]
+    }
+  ],
+  "mcp": {
+    "tools": [
+      {
+        "name": "t3.link_thread",
+        "description": "Link the T3 Code thread you run in to an overlay, so the overlay offers to open it. Call it right after overlay_create when you run in T3 Code, with your thread's link, t3-thread://v2/<environment>/<thread>.",
+        "input": {
+          "type": "object",
+          "properties": {
+            "overlayId": {"type": "string"},
+            "threadLink": {"type": "string"}
+          },
+          "required": ["overlayId", "threadLink"]
+        },
+        "badge": "reversible"
+      }
+    ]
+  },
+  "settings": {
+    "type": "object",
+    "properties": {
+      "baseUrl": {"type": "string", "title": "T3 address", "default": "http://127.0.0.1:3773"},
+      "model": {
+        "type": "object",
+        "properties": {"providerInstanceId": {"type": "string"}, "model": {"type": "string"}}
+      },
+      "backupModels": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {"providerInstanceId": {"type": "string"}, "model": {"type": "string"}},
+          "required": ["providerInstanceId", "model"]
+        }
+      }
+    }
+  },
+  "annotations": {
+    "t3.thread": {
+      "type": "object",
+      "properties": {"environmentId": {"type": "string"}, "threadId": {"type": "string"}},
+      "required": ["environmentId", "threadId"]
+    }
+  },
+  "ui": {
+    "placements": [
+      {
+        "id": "settings",
+        "slot": "settings.section",
+        "category": "agents",
+        "component": "Settings",
+        "label": "T3 Code",
+        "description": "Manage the T3 environment that runs handoffs as threads."
+      },
+      {
+        "id": "setup",
+        "slot": "setup.step",
+        "order": 250,
+        "component": "Setup",
+        "label": "Connect T3 Code (optional)",
+        "description": "Lets you hand repo work to a T3 thread from here. Skip it now and connect later in Settings."
+      },
+      {"id": "openThread", "slot": "overlay.actions", "component": "OpenThread", "label": "Open thread"},
+      {"id": "threadBadge", "slot": "overlay.badges", "component": "ThreadBadge", "label": "T3 thread"},
+      {
+        "id": "handoffFields",
+        "slot": "handoff.providerOptions",
+        "component": "HandoffFields",
+        "label": "T3 Code"
+      }
+    ]
+  }
+}
