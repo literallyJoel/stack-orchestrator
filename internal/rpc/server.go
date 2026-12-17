@@ -53,11 +53,15 @@ func (s *Server) Register(name string, svc any) {
 // Handle serves the function fn as method, for names that are not a Go
 // service's, such as the core API's "jobs.start". Its arguments may start
 // with a context, and its results must be nothing, a value, an error, or a
-// value and an error.
+// value and an error. Serving a name twice panics, since the later handler
+// would silently replace the earlier one.
 func (s *Server) Handle(method string, fn any) {
 	v := reflect.ValueOf(fn)
 	if err := checkResults(v.Type()); err != nil {
 		panic(fmt.Sprintf("rpc: %s: %v", method, err))
+	}
+	if _, ok := s.methods[method]; ok {
+		panic("rpc: " + method + " is already served")
 	}
 	s.methods[method] = describeHandler(v)
 }
