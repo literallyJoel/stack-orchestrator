@@ -17,8 +17,10 @@ export function inRestartLoop(health, now = Date.now()) {
   return health.state === "running" && health.restarts >= loopRestarts && started !== undefined && now - started < loopWindowMs;
 }
 
-// Hidden where the card is narrower than 48rem, which is when the table would scroll sideways in display mode.
-const networkColumn = "hidden @3xl:table-cell";
+const columns = {
+  service: "Service", status: "Status", uptime: "Uptime", cpu: "CPU",
+  memory: "Memory", network: "Network", restarts: "Restarts", exit: "Last exit",
+};
 
 const stateTones = { running: "positive", restarting: "destructive", dead: "destructive", removing: "neutral", paused: "neutral", created: "neutral" };
 
@@ -29,54 +31,49 @@ function stateTone(health) {
 
 const healthTones = { healthy: "positive", unhealthy: "destructive", starting: "warning" };
 
-/** Each container of the stack: how it is doing (state, health check, uptime, restarts, last exit) beside what it uses. */
-export function ServicesCard({ containers }) {
-  const health = useHealth();
-  const now = useNow();
+export function useServiceRows(containers, stackId) {
+  const health = useHealth(stackId);
+  if (health === undefined && containers === undefined) return undefined;
   // Health lists every container, stats only those that run. A container that just started may be in one and not yet the other.
   const stats = new Map((containers ?? []).map((c) => [c.container, c]));
   const known = new Set((health ?? []).map((h) => h.container));
-  const rows = [
-    ...(health ?? []).map((h) => ({ key: h.container, service: h.service, health: h, stats: stats.get(h.container) })),
-    ...(containers ?? []).filter((c) => !known.has(c.container)).map((c) => ({ key: c.container, service: c.service, stats: c })),
+  return [
+    ...(health ?? []).map((h) => ({ key: h.container, service: h.service, running: h.state === "running", health: h, stats: stats.get(h.container) })),
+    ...(containers ?? []).filter((c) => !known.has(c.container)).map((c) => ({ key: c.container, service: c.service, running: true, stats: c })),
   ];
-  const ready = health !== undefined || containers !== undefined;
-  const running = rows.filter((r) => (r.health ? r.health.state === "running" : true)).length;
+}
+
+/** Each container's health, uptime, restarts and last exit beside what it uses. */
+export function ServicesCard({ rows }) {
+  const now = useNow();
+  if (!rows) return <Loaded title="Services" text="Waiting for the first measurements…" />;
+  const running = rows.filter((r) => r.running).length;
   const looping = rows.filter((r) => inRestartLoop(r.health, now)).length;
   const unhealthy = rows.filter((r) => r.health?.health === "unhealthy").length;
 
+  const summary = rows.length > 0 && (
+    <p className="m-0 text-muted-foreground" data-summary>
+      {running} of {plural(rows.length, "container")} running
+      {unhealthy > 0 && ` · ${unhealthy} unhealthy`}
+      {looping > 0 && ` · ${looping} restarting in a loop`}
+    </p>
+  );
+
   return (
-    <Loaded title="Services" value={ready ? rows : undefined} text="Waiting for the first measurements…">
+    <Loaded title="Services" action={summary} value={rows}>
       {rows.length === 0 ? (
-        <Empty>No containers yet. Start the stack and they will appear here.</Empty>
+        <Empty>No containers yet. They appear here when the stack starts.</Empty>
       ) : (
-        <>
-          <p className="m-0 text-muted-foreground" data-summary>
-            {running} of {plural(rows.length, "container")} running
-            {unhealthy > 0 && ` · ${unhealthy} unhealthy`}
-            {looping > 0 && ` · ${looping} restarting in a loop`}
-          </p>
-          {/* The table drops its Network column where the card is narrow, in rem so display mode's larger type counts: its width is a card's, not the screen's. */}
-          <div className="@container">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Service</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Uptime</TableHead>
-                  <TableHead>CPU</TableHead>
-                  <TableHead>Memory</TableHead>
-                  <TableHead className={networkColumn}>Network</TableHead>
-                  <TableHead>Restarts</TableHead>
-                  <TableHead>Last exit</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((row) => <ServiceRow key={row.key} row={row} now={now} />)}
-              </TableBody>
-            </Table>
-          </div>
-        </>
+        <Table className="dashboard-services">
+          <TableHeader>
+            <TableRow>
+              {Object.values(columns).map((name) => <TableHead key={name}>{name}</TableHead>)}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((row) => <ServiceRow key={row.key} row={row} now={now} />)}
+          </TableBody>
+        </Table>
       )}
     </Loaded>
   );
@@ -91,22 +88,22 @@ function ServiceRow({ row, now }) {
     <TableRow data-looping={loop ? "" : undefined} className={loop ? "bg-destructive/10" : undefined}>
       <TableCell className="font-medium">{row.service}</TableCell>
       <TableCell>
-        <div className="flex flex-wrap gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           {health ? <StatusBadge tone={stateTone(health)}>{health.state}</StatusBadge> : <StatusBadge tone="positive">running</StatusBadge>}
           {health && healthTones[health.health] && <StatusBadge tone={healthTones[health.health]}>{health.health}</StatusBadge>}
           {loop && <StatusBadge tone="destructive">restart loop</StatusBadge>}
           {health?.oomKilled && <StatusBadge tone="destructive">out of memory</StatusBadge>}
         </div>
       </TableCell>
-      <TableCell className="whitespace-nowrap tabular-nums">
+      <TableCell data-label={columns.uptime} className="whitespace-nowrap tabular-nums">
         {running && started !== undefined ? duration(now - started) : health?.finishedAt ? `stopped ${ago(health.finishedAt, now)}` : "–"}
       </TableCell>
-      <TableCell className="tabular-nums">{stats ? percent(stats.cpuPercent) : "–"}</TableCell>
-      <TableCell className="whitespace-nowrap tabular-nums">{stats ? formatBytes(stats.memoryBytes) : "–"}</TableCell>
-      <TableCell className={`${networkColumn} whitespace-nowrap tabular-nums`}>
+      <TableCell data-label={columns.cpu} className="tabular-nums">{stats ? percent(stats.cpuPercent) : "–"}</TableCell>
+      <TableCell data-label={columns.memory} className="whitespace-nowrap tabular-nums">{stats ? formatBytes(stats.memoryBytes) : "–"}</TableCell>
+      <TableCell data-label={columns.network} className="whitespace-nowrap tabular-nums">
         {stats ? <>↓{formatBytes(stats.networkInBytes)} ↑{formatBytes(stats.networkOutBytes)}</> : "–"}
       </TableCell>
-      <TableCell className="whitespace-nowrap">
+      <TableCell data-label={columns.restarts} className="whitespace-nowrap">
         {health ? (
           <>
             <span className="tabular-nums">{health.restarts}</span>
@@ -118,7 +115,7 @@ function ServiceRow({ row, now }) {
           stats?.restarts ?? "–"
         )}
       </TableCell>
-      <TableCell className="whitespace-nowrap tabular-nums">
+      <TableCell data-label={columns.exit} className="whitespace-nowrap tabular-nums">
         {health && (running ? (health.exitCode !== 0 ? `exit ${health.exitCode}` : "–") : `exit ${health.exitCode}`)}
       </TableCell>
     </TableRow>

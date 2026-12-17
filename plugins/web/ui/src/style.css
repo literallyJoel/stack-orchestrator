@@ -20,3 +20,67 @@
 .dashboard-display .dashboard-link {
   display: none;
 }
+
+.dashboard-panel { overflow-wrap: anywhere; }
+.dashboard-meters { grid-template-columns: auto minmax(3rem, 1fr) auto auto; }
+
+/* Display mode increases the type size even when four cards share a row. */
+@container (width < 21em) {
+  .dashboard-meters { grid-template-columns: auto 1fr auto; }
+  .dashboard-meters [role="meter"] { grid-area: 2 / 1 / auto / -1; }
+  .dashboard-meter-detail { font-size: max(0.75rem, 0.85em); }
+}
+
+.dashboard-services :is(th, td):nth-child(n+3) { text-align: right; }
+.dashboard-services :is(th, td):first-child { width: 15%; }
+.dashboard-services :is(th, td):nth-child(2) { width: 20%; }
+
+[data-density="compact"] .dashboard-panel > [data-slot="card-content"] { gap: 0.5rem; }
+[data-density="compact"] .dashboard-list { row-gap: 0.25rem; }
+[data-density="compact"] .dashboard-chart [role="img"] { max-height: 2.25rem; }
+[data-density="compact"] .dashboard-chart svg { max-height: 2.25rem; }
+
+/* The card can be narrow even on a wide screen, including in display mode. */
+@container (width < 43rem) {
+  .dashboard-services, .dashboard-services tbody { display: block; }
+  .dashboard-services thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .dashboard-services tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    padding: 0.25rem;
+  }
+  .dashboard-services tbody tr td:nth-child(n) {
+    width: auto;
+    white-space: normal;
+    text-align: left;
+    padding: 0.25rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .dashboard-services td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted-foreground);
+  }
+}
+
+.dashboard-panel .dashboard-chart-toggle { display: none; }
+[data-density="compact"] .dashboard-panel .dashboard-chart-toggle {
+  display: inline-flex;
+  justify-self: start;
+}
+[data-density="compact"] .dashboard-container-charts[data-collapsed="true"] { display: none; }
+
+[data-density="compact"] .dashboard-alerts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.75rem;
+}
+[data-density="compact"] .dashboard-alerts ul { flex: 1 1 18rem; }
