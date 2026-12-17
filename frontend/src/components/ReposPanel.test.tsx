@@ -34,32 +34,32 @@ describe("ReposPanel", () => {
 
   it("offers Update only for repos behind upstream, and shows progress in place", async () => {
     const user = userEvent.setup();
-    vi.mocked(api.inventory).mockResolvedValue([repo("secure", 2), repo("api", 0)]);
+    vi.mocked(api.inventory).mockResolvedValue([repo("accounts", 2), repo("api", 0)]);
     vi.mocked(api.updateRepo).mockResolvedValue({ id: "job-1" } as never);
     render(<ReposPanel />);
 
-    const updates = await screen.findAllByRole("button", { name: "Update secure" });
+    const updates = await screen.findAllByRole("button", { name: "Update accounts" });
     expect(updates).toHaveLength(1);
     await user.click(updates[0]);
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Update" }));
 
-    await waitFor(() => expect(api.updateRepo).toHaveBeenCalledWith("secure", false));
+    await waitFor(() => expect(api.updateRepo).toHaveBeenCalledWith("accounts", false));
     expect(await screen.findByText("Updating…")).toBeTruthy();
   });
 
   it("links each overlay to its card by ID", async () => {
     const user = userEvent.setup();
     const openOverlay = vi.fn();
-    const secure = repo("secure", 0);
-    secure.worktrees = ["a", "b", "c"].map((o) => ({
-      path: `/work/.worktrees/${o}/secure`,
+    const accounts = repo("accounts", 0);
+    accounts.worktrees = ["a", "b", "c"].map((o) => ({
+      path: `/work/.worktrees/${o}/accounts`,
       branch: "feature/x",
       missing: false,
       main: false,
       overlay: o,
     }));
-    vi.mocked(api.inventory).mockResolvedValue([secure]);
+    vi.mocked(api.inventory).mockResolvedValue([accounts]);
     function WithNavigation() {
       const actions = useActions();
       return (
@@ -81,13 +81,13 @@ describe("ReposPanel", () => {
 
   it("filters to repos behind upstream and lists them first", async () => {
     const user = userEvent.setup();
-    vi.mocked(api.inventory).mockResolvedValue([repo("api", 0), repo("secure", 2)]);
+    vi.mocked(api.inventory).mockResolvedValue([repo("api", 0), repo("accounts", 2)]);
     render(<ReposPanel />);
 
     expect(await screen.findByRole("button", { name: /^api main/ })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Show behind" }));
     expect(screen.queryByRole("button", { name: /^api main/ })).toBeNull();
-    expect(screen.getByRole("button", { name: /^secure main/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^accounts main/ })).toBeTruthy();
   });
 
   it("fetches every repo when the tab opens, but not again straight away", async () => {

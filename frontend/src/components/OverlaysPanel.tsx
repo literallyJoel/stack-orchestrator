@@ -7,7 +7,7 @@ import { useMediaQuery, widePanelQuery } from "@/lib/useMediaQuery";
 import { useTagBrowser, type TagPanelProps } from "@/lib/useTagBrowser";
 import { ItemTags, TagBadges, TaggedList, TagFilters, tagIndent } from "./TagBrowser";
 import { useActions } from "@/lib/actions";
-import { overlayElementId } from "@/lib/format";
+import { overlayElementId, timeAgo } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -34,6 +34,12 @@ const filters: { value: OverlayFilter; label: string }[] = [
 
 function overlayRepoLabel(count: number) {
   return `${count} ${count === 1 ? "repo" : "repos"}`;
+}
+
+/** Every created worktree is on a branch that was merged or whose remote branch was deleted. */
+export function overlayFinished(overlay: Overlay): boolean {
+  const created = overlay.worktrees.filter((worktree) => worktree.exists && !worktree.error);
+  return created.length > 0 && created.every(({ landing }) => landing.merged || landing.upstreamGone);
 }
 
 export default function OverlaysPanel({ target, ...tagProps }: TagPanelProps & { target?: string | null }) {
@@ -124,6 +130,10 @@ export default function OverlaysPanel({ target, ...tagProps }: TagPanelProps & {
           <span className="font-semibold [overflow-wrap:anywhere]">{id}</span>
           <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
             {overlayRepoLabel(entry.data.repos.length)}
+            {entry.kind === "saved" && entry.data.lastActive > 0 && !entry.data.active && (
+              <span>· used {timeAgo(entry.data.lastActive)}</span>
+            )}
+            {entry.kind === "saved" && overlayFinished(entry.data) && <Badge variant="outline">Merged</Badge>}
             {entry.changed > 0 && <Badge variant="secondary">{entry.changed} with changes</Badge>}
             {entry.problems > 0 && <Badge variant="destructive">{entry.problems} need attention</Badge>}
           </span>
@@ -179,12 +189,12 @@ export default function OverlaysPanel({ target, ...tagProps }: TagPanelProps & {
         {overlays.data && (
           <div className="overlay-active-summary" data-active={active ? true : undefined}>
             <div className="min-w-0">
-              <h2 className="section-label">Active overlay</h2>
+              <h2 className="section-label">Running from</h2>
               {active ? (
                 <button type="button" className="stack-overlay-link" onClick={() => reveal(active.id)}>
                   {active.id}<ArrowUpRight size={15} aria-hidden="true" />
                 </button>
-              ) : <p className="text-sm text-muted-foreground">No active overlay</p>}
+              ) : <p className="text-sm font-semibold">Main checkouts</p>}
             </div>
             {active && <span className="text-sm font-semibold">{overlayRepoLabel(active.repos.length)}</span>}
           </div>
@@ -268,6 +278,7 @@ function OverlayDetails({ overlay, onChanged, tagEditor }: { overlay: Overlay; o
         </div>
         <div className="flex flex-wrap gap-2">
           {overlay.active ? <DeactivateButton /> : <ActivateButton overlay={overlay} />}
+          <BringIntoMainButton overlay={overlay} />
           <OverlayDialog trigger="Edit" title={`Edit ${overlay.id}`} overlay={overlay} onSaved={onChanged} />
         </div>
       </header>
@@ -296,6 +307,15 @@ function OverlayDetails({ overlay, onChanged, tagEditor }: { overlay: Overlay; o
           </ul>
         </section>
         {tagEditor}
+        {!overlay.active && overlayFinished(overlay) && (
+          <section className="overlay-finished" aria-label="Ready to clean up">
+            <p className="text-sm">
+              Every branch in this overlay has been merged or deleted on origin. Remove its worktrees and delete it when
+              you no longer need it.
+            </p>
+            <RemoveWorktreesButton overlayId={overlay.id} repos={overlay.repos.map(({ repo }) => repo)} />
+          </section>
+        )}
         {!overlay.active && (
           <Collapsible className="overlay-management">
             <CollapsibleTrigger className="overlay-disclosure group">
@@ -388,6 +408,23 @@ function RemoveWorktreesButton({ overlayId, repos }: { overlayId: string; repos:
   );
 }
 
+function BringIntoMainButton({ overlay }: { overlay: Overlay }) {
+  const { startJob } = useActions();
+  const created = overlay.worktrees.some((worktree) => worktree.exists);
+  return (
+    <ConfirmButton
+      label="Bring into main"
+      title={`Bring ${overlay.id} into the main checkouts?`}
+      description={"Checks out its branches in the main checkouts, with their uncommitted changes, then removes its worktrees and the overlay. "
+        + (overlay.active ? "The stack then runs from the main checkouts, which are on the same branches. " : "")
+        + "Each main checkout must have no uncommitted changes of its own."}
+      confirmLabel="Bring into main"
+      disabled={!created}
+      onConfirm={() => startJob(api.bringOverlayIntoMain(overlay.id))}
+    />
+  );
+}
+
 function ActivateButton({ overlay }: { overlay: Overlay }) {
   const { startJob } = useActions();
   const [open, setOpen] = useState(false);
@@ -400,7 +437,7 @@ function ActivateButton({ overlay }: { overlay: Overlay }) {
         </DialogHeader>
         <OverlayPreview overlayId={overlay.id} />
         <p className="text-xs text-muted-foreground">
-          Your main checkouts and the base stack are not changed. Other services keep running.
+          Your main checkouts are not changed. Services that don't use its repos keep running.
         </p>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>
@@ -468,6 +505,8 @@ function WorktreeState({ status }: { status?: WorktreeStatus }) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {status.snapshot && <Badge variant="outline">Snapshot</Badge>}
+      {status.landing.merged && <Badge variant="outline" title="Every commit on this branch is on the default branch">Merged</Badge>}
+      {status.landing.upstreamGone && <Badge variant="outline" title="The branch it tracked was deleted on origin">Remote branch deleted</Badge>}
       {status.changed > 0 ? (
         <CheckoutPreview updates={status.preview ? [status.preview] : []}
           trigger={<Badge variant="secondary" tabIndex={0}>{status.changed} changed</Badge>} />

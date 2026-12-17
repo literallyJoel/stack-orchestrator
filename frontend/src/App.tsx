@@ -12,6 +12,7 @@ import { useTheme } from "@/lib/theme";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SetupView } from "@/components/SetupView";
 import { StackPanel } from "@/components/StackPanel";
+import { RunSwitcher } from "@/components/RunSwitcher";
 import { JobsContext } from "@/lib/inlineJob";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -143,6 +144,7 @@ function WorkspaceApp({ appearance }: { appearance: ReturnType<typeof useTheme> 
             }}>
               <div className="workspace-rail">
                 <WorkspaceIdentity path={data.workspaceRoot} />
+                {activeStack && <RunSwitcher settings={data} onShowOverlays={() => openOverlay(data.activeOverlayId)} />}
                 <TabsList className="app-tab-list" aria-label="Workspace sections">
                   {sections.map(({ id, name, icon: Icon }) => (
                     <TabsTrigger key={id} value={id} className="app-tab" data-section={id}>

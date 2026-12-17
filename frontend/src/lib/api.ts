@@ -40,6 +40,7 @@ export type RepoUpdate = Sent<workspace.CheckoutPreview>;
 export type Branch = Sent<workspace.Branch>;
 export type Container = Sent<compose.Container>;
 export type ServiceView = Sent<server.ServiceView>;
+export type StackCheckout = Sent<server.StackCheckout>;
 export type WorktreeStatus = Sent<overlay.RepoStatus>;
 export type WorktreeRemoval = Sent<workspace.Removal>;
 export type Overlay = Sent<server.OverlayView>;
@@ -80,6 +81,7 @@ export const api = {
 
   stackStatus: (id: string) => sent(Stacks.Status(id)),
   stackServices: (id: string) => sent(Stacks.Services(id)),
+  stackCheckouts: (id: string) => sent(Stacks.Checkouts(id)),
   setStackProfiles: (id: string, profiles: string[]) => Stacks.SetProfiles(id, profiles),
   setServiceTags: (id: string, service: string, tags: string[]) => sent(Stacks.SetServiceTags(id, service, tags)),
   serviceRepoStatus: (id: string, service: string) => sent(Stacks.ServiceRepoStatus(id, service)),
@@ -104,6 +106,11 @@ export const api = {
   adoptOverlay: (id: string) => Overlays.Adopt(id),
   activateOverlay: (id: string) => sent(Overlays.Activate(id)),
   deactivateOverlay: () => sent(Overlays.Deactivate()),
+  /** Runs the active stack from an overlay, or from the main checkouts when id is "". */
+  useOverlay: (id: string) => sent(Overlays.Use(id)),
+  /** Moves the main checkouts' branches for these repos into a new overlay. */
+  parkInOverlay: (name: string, repos: string[]) => sent(Overlays.Park(name, repos)),
+  bringOverlayIntoMain: (id: string) => sent(Overlays.BringIntoMain(id)),
   setOverlayBranch: (id: string, repo: string, branch: string) =>
     sent(Overlays.SetBranch(id, repo, branch)),
   previewTeardown: (id: string, repos: string[]) => sent(Overlays.PreviewTeardown(id, repos)),
