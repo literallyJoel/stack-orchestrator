@@ -27,12 +27,12 @@ import * as server$0 from "../server/models.js";
 import * as $models from "./models.js";
 
 /**
- * AppUpdate says what updating the app to its latest release would do to the
- * enabled plugins on this computer. It returns nil when this app is the latest
- * release (or a development build), or every plugin would still run.
+ * AppUpdate says what updating the app to its release version, such as 1.4.0,
+ * would do to the enabled plugins on this computer. It returns nil when every
+ * plugin would still run.
  */
-export function AppUpdate(): $CancellablePromise<$models.AppUpdate | null> {
-    return $Call.ByID(37040796);
+export function AppUpdate(version: string): $CancellablePromise<$models.AppUpdate | null> {
+    return $Call.ByID(37040796, version);
 }
 
 /**
@@ -87,6 +87,13 @@ export function List(): $CancellablePromise<server$0.PluginInfo[] | null> {
 
 export function Logs(id: string, lines: number): $CancellablePromise<string[] | null> {
     return $Call.ByID(1214605037, id, lines);
+}
+
+/**
+ * Offers lists the compatible installs and updates for this computer.
+ */
+export function Offers(): $CancellablePromise<{ [_ in string]?: server$0.PluginOffer } | null> {
+    return $Call.ByID(1253735881);
 }
 
 /**

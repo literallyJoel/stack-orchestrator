@@ -19,6 +19,11 @@ export const ActivityItem = "activity.item";
 export const AnnotationsChanged = "annotations.changed";
 
 /**
+ * Name of the custom event "app:update".
+ */
+export const AppUpdate = "app:update";
+
+/**
  * Name of the custom event "approval.closed".
  */
 export const ApprovalClosed = "approval.closed";
@@ -82,6 +87,16 @@ export const PluginState = "plugin.state";
  * Name of the custom event "prompts:changed".
  */
 export const PromptsChanged = "prompts:changed";
+
+/**
+ * Name of the custom event "server-update:progress".
+ */
+export const ServerUpdateProgress = "server-update:progress";
+
+/**
+ * Name of the custom event "server:update".
+ */
+export const ServerUpdate = "server:update";
 
 /**
  * Name of the custom event "stats.sample".

@@ -15,6 +15,7 @@ export const Install: Remote<typeof $service.Install> = (...args) => call("Plugi
 export const InstallFile: Remote<typeof $service.InstallFile> = (...args) => call("PluginService.InstallFile", args);
 export const List: Remote<typeof $service.List> = (...args) => call("PluginService.List", args);
 export const Logs: Remote<typeof $service.Logs> = (...args) => call("PluginService.Logs", args);
+export const Offers: Remote<typeof $service.Offers> = (...args) => call("PluginService.Offers", args);
 export const OpenTerminal: Remote<typeof $service.OpenTerminal> = unavailable;
 export const Pick: Remote<typeof $service.Pick> = (...args) => call("PluginService.Pick", args);
 export const Remove: Remote<typeof $service.Remove> = (...args) => call("PluginService.Remove", args);

@@ -38,6 +38,7 @@ declare module "@wailsio/runtime" {
         interface CustomEvents {
             "activity.item": activity$0.Item;
             "annotations.changed": coreapi$0.AnnotationChange;
+            "app:update": desktop$0.AppUpdates;
             "approval.closed": approvals$0.Closed;
             "approval.requested": approvals$0.Request;
             "client:job-done": server$0.JobDone;
@@ -51,6 +52,8 @@ declare module "@wailsio/runtime" {
             "mcp:review": server$0.ReviewRequest;
             "plugin.state": host$0.Status;
             "prompts:changed": desktopapi$0.Pending[] | null;
+            "server-update:progress": desktop$0.ServerUpdateProgress;
+            "server:update": server$0.UpdateInfo;
             "stats.sample": stats$0.Snapshot;
         }
     }

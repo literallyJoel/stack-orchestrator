@@ -14,6 +14,7 @@ import (
 	"github.com/literallyJoel/stack-orchestrator/internal/overlay"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/catalogue"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/host"
+	"github.com/literallyJoel/stack-orchestrator/internal/release"
 	"github.com/literallyJoel/stack-orchestrator/internal/server"
 	"github.com/literallyJoel/stack-orchestrator/internal/stats"
 	"github.com/literallyJoel/stack-orchestrator/internal/workspace"
@@ -22,7 +23,7 @@ import (
 )
 
 // serverContract is the contract of the server these proxies were made for.
-const serverContract = "18249c08a61746b5"
+const serverContract = "abdcf160bb9093cc"
 
 // serviceProxies are the Wails services that call the server's services.
 func serviceProxies(c *Conn) []application.Service {
@@ -255,6 +256,12 @@ func (p *PluginService) Logs(id string, lines int) ([]string, error) {
 	return out, err
 }
 
+func (p *PluginService) Offers() (map[string]server.PluginOffer, error) {
+	var out map[string]server.PluginOffer
+	err := callServer(p.c, "PluginService.Offers", &out)
+	return out, err
+}
+
 func (p *PluginService) Pick(point string, plugin string) error {
 	return callServer(p.c, "PluginService.Pick", nil, point, plugin)
 }
@@ -295,8 +302,26 @@ func (p *ServerService) Permissions() ([]string, error) {
 	return out, err
 }
 
+func (p *ServerService) ReleaseNotes(plugin string, from string, to string) ([]release.Note, error) {
+	var out []release.Note
+	err := callServer(p.c, "ServerService.ReleaseNotes", &out, plugin, from, to)
+	return out, err
+}
+
 func (p *ServerService) Stop(force bool) error {
 	return callServer(p.c, "ServerService.Stop", nil, force)
+}
+
+func (p *ServerService) Update() (server.ServerUpdated, error) {
+	var out server.ServerUpdated
+	err := callServer(p.c, "ServerService.Update", &out)
+	return out, err
+}
+
+func (p *ServerService) Updates() (server.UpdateInfo, error) {
+	var out server.UpdateInfo
+	err := callServer(p.c, "ServerService.Updates", &out)
+	return out, err
 }
 
 type SettingsService struct{ c endpoint }
@@ -653,5 +678,6 @@ func init() {
 	application.RegisterEvent[server.Notice]("mcp:notify")
 	application.RegisterEvent[server.ReviewRequest]("mcp:review")
 	application.RegisterEvent[host.Status]("plugin.state")
+	application.RegisterEvent[server.UpdateInfo]("server:update")
 	application.RegisterEvent[stats.Snapshot]("stats.sample")
 }
