@@ -8,9 +8,11 @@
     "build:dev": "tsc && vite build --minify false --mode development",
     "build": "tsc && vite build --mode production",
     "build:web": "tsc && vite build --mode web",
-    "check": "npm test && npm run test:web && npm run build && vite build --mode web",
+    "build:all": "npm run build && vite build --mode web",
+    "check": "npm run test:all && npm run build:all",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:all": "npm test && npm run test:web",
     "test:web": "vitest run --mode web",
     "test:watch": "vitest"
   },
