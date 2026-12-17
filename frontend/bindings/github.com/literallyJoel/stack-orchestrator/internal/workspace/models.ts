@@ -15,6 +15,11 @@ export interface Branch {
     "remote": boolean;
 
     /**
+     * Tip pins cleanup decisions to the local commit, even if origin has moved.
+     */
+    "tip"?: string;
+
+    /**
      * Updated is the time of the branch's latest commit, in Unix seconds.
      */
     "updated": number;
@@ -24,6 +29,22 @@ export interface Branch {
      * one still holds the branch until it is pruned.
      */
     "checkedOutIn": Worktree[] | null;
+
+    /**
+     * Upstream is the ref a local branch tracks, such as refs/remotes/origin/x,
+     * or "" when it tracks none. Ahead and Behind count against it.
+     */
+    "upstream"?: string;
+    "ahead"?: number;
+    "behind"?: number;
+    "upstreamGone"?: boolean;
+
+    /**
+     * Merged is true when a local branch other than the default one has no
+     * commit that is not on the default branch (BaseRef). A new branch with no
+     * commits of its own counts as merged.
+     */
+    "merged"?: boolean;
 }
 
 /**
@@ -89,6 +110,11 @@ export interface RepoStatus {
      * Branch is the branch checked out, or "" when HEAD is detached.
      */
     "branch": string;
+
+    /**
+     * Upstream is the tracking branch, or "" if none is configured.
+     */
+    "upstream": string;
     "ahead": number;
     "behind": number;
 
@@ -97,6 +123,12 @@ export interface RepoStatus {
      */
     "conflicted": number;
     "changed": number;
+
+    /**
+     * UpstreamGone is true when the branch tracks an upstream that was deleted
+     * on origin, which usually happens when its pull request is merged.
+     */
+    "upstreamGone": boolean;
     "preview"?: CheckoutPreview | null;
     "worktrees": Worktree[] | null;
 
