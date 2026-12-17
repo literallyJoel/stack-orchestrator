@@ -1,4 +1,4 @@
-version 0.1.0
+version 0.1.3
 annotations.delete({kind:string;id:string;},string,)
 annotations.get({kind:string;id:string;},string,)[]uint8
 annotations.set({kind:string;id:string;},string,[]uint8,)
@@ -36,17 +36,31 @@ overlays.preview(map[string]interface,)interface
 overlays.restorePrevious(map[string]interface,)interface
 overlays.setBranch(map[string]interface,)interface
 overlays.startTemporary(map[string]interface,)interface
+overlays.sync(map[string]interface,)interface
+overlays.unpushed(map[string]interface,)interface
 plugins.features()[]{id:string;label:string;description:string;available:bool;missing:[]{plugin:string;reason:string;};}
 plugins.state([]string,)[]{plugin:string;state:string;message:string;}
 points.call(string,string,[][]uint8,)[]uint8
 points.contributors(string,)[]string
 repos.branches(map[string]interface,)interface
+repos.checkMerge(map[string]interface,)interface
 repos.checkpoint(map[string]interface,)interface
+repos.commitPushed(map[string]interface,)interface
+repos.compare(map[string]interface,)interface
 repos.createBranch(map[string]interface,)interface
+repos.deleteBranches(map[string]interface,)interface
 repos.dependencies(map[string]interface,)interface
+repos.dropStashes(map[string]interface,)interface
 repos.fetch(map[string]interface,)interface
+repos.fetchAll(map[string]interface,)interface
+repos.fetchPullRequest(map[string]interface,)interface
+repos.overview(map[string]interface,)interface
+repos.pruneWorktrees(map[string]interface,)interface
+repos.push(map[string]interface,)interface
+repos.stashes(map[string]interface,)interface
 repos.status(map[string]interface,)interface
 repos.update(map[string]interface,)interface
+repos.updateAll(map[string]interface,)interface
 secrets.delete(string,)
 secrets.get(string,)*string
 secrets.set(string,string,)
@@ -77,6 +91,9 @@ tools.list()[]{Tool:{name:string;description:string;input:[]uint8;badge:string;a
 tools.plugins()[]{name:string;description:string;input:[]uint8;badge:string;askFirst:*bool;feature:string;}
 workspace.describe(map[string]interface,)interface
 workspace.set(map[string]interface,)interface
+result repos.branches []{name:string;snapshot:bool;remote:bool;tip:string;updated:int64;checkedOutIn:[]{path:string;branch:string;missing:bool;locked:bool;main:bool;overlay:string;};upstream:string;ahead:int;behind:int;upstreamGone:bool;merged:bool;}
+result repos.overview []{name:string;path:string;defaultBranch:string;origin:string;fetchedAt:int64;stashes:int;checkouts:[]{path:string;main:bool;missing:bool;locked:bool;overlay:string;CheckoutState:{branch:string;upstream:string;ahead:int;behind:int;conflicted:int;changed:int;upstreamGone:bool;};lastCommit:*{hash:string;subject:string;author:string;time:int64;};error:string;};error:string;}
+result repos.status {name:string;path:string;CheckoutState:{branch:string;upstream:string;ahead:int;behind:int;conflicted:int;changed:int;upstreamGone:bool;};preview:*{repo:string;ahead:int;aheadSubjects:[]string;behind:int;subjects:[]string;changed:int;modified:[]string;untracked:[]string;};worktrees:[]{path:string;branch:string;missing:bool;locked:bool;main:bool;overlay:string;};hasRemote:bool;fetchedAt:int64;error:string;}
 call core.gate.Run({point:string;stack:{id:string;name:string;};services:[]string;job:string;}){outcome:string;reason:string;}
 call core.swapStrategy.Swap({stack:{id:string;name:string;};service:string;job:string;})
 event annotations.changed {item:{kind:string;id:string;};key:string;value:[]uint8;}
