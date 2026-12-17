@@ -41,6 +41,7 @@ var EventData = map[string]any{
 	coreapi.AnnotationsChangedEvent: coreapi.AnnotationChange{},
 	stats.SampleEvent:               stats.Snapshot{},
 	activity.Event:                  activity.Item{},
+	UpdateEvent:                     UpdateInfo{},
 }
 
 // Notice is a message an agent shows the user.
