@@ -10,6 +10,7 @@ require (
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/shirou/gopsutil/v4 v4.26.10
 	github.com/wailsapp/wails/v3 v3.1.0
+	golang.org/x/oauth2 v0.37.0
 	golang.org/x/sys v0.50.0
 )
 
