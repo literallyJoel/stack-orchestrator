@@ -1,0 +1,34 @@
+{
+  "id": "ssh",
+  "name": "SSH",
+  "version": "0.1.0",
+  "description": "Reaches servers on other computers with the system's OpenSSH, asking for passphrases and host keys in the app.",
+  "contracts": {"protocol": "^0.1.0", "desktopApi": "^0.1.0", "uiSdk": "^0.1.0"},
+  "desktop": {
+    "command": ["bin/ssh-desktop"],
+    "methods": [
+      {
+        "name": "ssh.InstallServer",
+        "description": "Installs the server on the host and sets it up to run at login, once the host has Docker, Compose and git. When the host lacks any, it lists them and installs nothing. Progress arrives as ssh.installProgress events.",
+        "params": [{"name": "settings", "schema": {"type": "object"}}],
+        "result": {
+          "type": "object",
+          "properties": {
+            "missing": {"type": "array", "items": {"type": "string"}},
+            "command": {"type": "string"}
+          }
+        }
+      }
+    ]
+  },
+  "contributes": [{"point": "core.transport", "version": "^0.1.0"}],
+  "transport": {
+    "encryption": "SSH",
+    "authentication": "SSH keys or passwords, and the host's key"
+  },
+  "ui": {
+    "placements": [
+      {"id": "server", "slot": "connection.targetForm", "component": "TargetForm", "label": "SSH server", "hosts": ["desktop"]}
+    ]
+  }
+}
