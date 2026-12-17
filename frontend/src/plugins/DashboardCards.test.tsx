@@ -30,7 +30,7 @@ const placement = (columns: number): PluginPlacement => ({
 const deploy = (columns = 1): PluginInfo => ({
   id: "deploy", name: "Deploy", version: "1.0.0", description: "", enabled: true, state: "running", message: "",
   incompatible: [], canRollback: false, placements: [placement(columns)], tools: [], dependencies: { required: [], optional: [] },
-  settings: null,
+  settings: null, features: [],
 });
 
 const builtins: DashboardCard[] = [

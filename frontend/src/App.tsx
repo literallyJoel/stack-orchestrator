@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, type ReactNode, useEffect, useState } from "react";
 import { accessProblem, can, dashboardOnly, kind, onEvent, type AccessProblem } from "@/lib/host";
 import DashboardApp from "@/components/DashboardApp";
 import { readPreference, writePreference } from "@/lib/preferences";
@@ -8,7 +8,7 @@ import { accentOf, iconOf } from "@/lib/pluginIcons";
 import { SidebarTabList, useSidebarNav, type NavTab } from "@/components/SidebarTabs";
 import { Button } from "@/components/ui/button";
 import { Surface } from "@/components/ui/surface";
-import { api, clientPluginApi, pluginApi, type ConnectionState } from "@/lib/api";
+import { api, clientPluginApi, type ConnectionState } from "@/lib/api";
 import { ServerContext, useServerConnection, useServerKey } from "@/lib/serverConnection";
 import { errorMessage } from "@/lib/format";
 import { ActionsContext, type Perform, type StartJob } from "@/lib/actions";
@@ -28,7 +28,7 @@ import { ServerUpdate } from "@/components/ServerUpdate";
 import { Prompts } from "@/components/Prompts";
 import { RestartReminder } from "@/components/RestartReminder";
 import { RestartsProvider } from "@/lib/restarts";
-import { PlacementsContext, placementKey, placementsOf, type Placed } from "@/plugins/placements";
+import { PlacementsContext, PluginsContext, placementKey, useLivePlugins, usePluginPlacements, type Placed } from "@/plugins/placements";
 import { Placement } from "@/plugins/Slot";
 import { displayRequested } from "@/plugins/DashboardCards";
 import { PluginDialogs } from "@/plugins/dialogs";
@@ -145,10 +145,9 @@ function WorkspaceApp({ connection, appearance }: { connection: ConnectionState;
   useEffect(() => onEvent("annotations.changed", () => setChanges((c) => c + 1)), []);
   const refreshKey = finished + changes;
   const settings = useAsync(api.settings, refreshKey);
-  // Plugins with UI take effect when the app next connects.
-  const plugins = useAsync(pluginApi.list);
+  const plugins = useLivePlugins();
   const clientPlugins = useAsync(() => kind === "desktop" ? clientPluginApi.list() : Promise.resolve([]));
-  const placements = useMemo(() => placementsOf(plugins.data ?? [], clientPlugins.data ?? []), [plugins.data, clientPlugins.data]);
+  const { known, placements } = usePluginPlacements(plugins, { data: clientPlugins.data, atConnect: clientPlugins.data });
   const [chosenTab, setTab] = useState<string>();
   const [pageParams, setPageParams] = useState<Record<string, string>>({});
   useEffect(() => handleNavigation(({ page, params }) => {
@@ -231,6 +230,7 @@ function WorkspaceApp({ connection, appearance }: { connection: ConnectionState;
     <RestartsProvider>
     <JobsContext.Provider value={jobs}>
       <ActionsContext.Provider value={{ perform, startJob, watchJob, refreshKey, onChanged, openOverlay }}>
+        <PluginsContext.Provider value={known}>
         <PlacementsContext.Provider value={placements}>
         <EditorProvider>
         <Toaster theme={theme} />
@@ -307,6 +307,7 @@ function WorkspaceApp({ connection, appearance }: { connection: ConnectionState;
         </div>
         </EditorProvider>
         </PlacementsContext.Provider>
+        </PluginsContext.Provider>
       </ActionsContext.Provider>
     </JobsContext.Provider>
     </RestartsProvider>

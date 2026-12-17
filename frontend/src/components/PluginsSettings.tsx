@@ -1,5 +1,5 @@
 import { can, onEvent } from "@/lib/host";
-import { createContext, useContext, useEffect, useId, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { clientPluginApi, pluginApi, type PluginInfo } from "@/lib/api";
 import { errorMessage } from "@/lib/format";
 import { useAsync } from "@/lib/useAsync";
@@ -7,18 +7,16 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import { Switch } from "@/components/ui/switch";
-import { ChevronDown, RotateCw, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, SlidersHorizontal } from "lucide-react";
 import { pluginsFor, type PluginTarget } from "@/lib/pluginTargets";
 import { useRestarts } from "@/lib/restarts";
 import { usePlacements } from "@/plugins/placements";
 import { Placement } from "@/plugins/Slot";
+import { NeedsNote, PluginNames } from "./PluginNames";
+import { formFields, SettingsFields } from "./PluginSettingsForm";
 import { ErrorBoundary } from "./ErrorBoundary";
-import { ListInput } from "./ListInput";
-import { Select } from "./Select";
 
 const TONE = {
   amber: "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-400",
@@ -28,6 +26,7 @@ const TONE = {
 
 type Dependent = Awaited<ReturnType<typeof pluginApi.dependents>>[number];
 type Tool = PluginInfo["tools"][number];
+type Feature = PluginInfo["features"][number];
 
 type Unmet = { required: string[]; optional: string[] };
 
@@ -83,6 +82,7 @@ function PluginList({ plugins }: { plugins: ReturnType<typeof useAsync<PluginInf
   if (!plugins.data) return <p className="text-sm text-muted-foreground">Loading plugins…</p>;
   if (plugins.data.length === 0) return <p className="text-sm text-muted-foreground">No plugins installed.</p>;
   return (
+    <PluginNames.Provider value={Object.fromEntries(plugins.data.map((p) => [p.id, p.name]))}>
     <ul className="grid gap-3" role="list">
       {plugins.data.map((plugin) => (
         <li key={plugin.id}>
@@ -92,6 +92,7 @@ function PluginList({ plugins }: { plugins: ReturnType<typeof useAsync<PluginInf
         </li>
       ))}
     </ul>
+    </PluginNames.Provider>
   );
 }
 
@@ -225,6 +226,7 @@ function PluginCard({ plugin, onChanged }: { plugin: PluginInfo; onChanged: () =
           {plugin.incompatible.map((reason) => <li key={reason}>{reason}</li>)}
         </ul>
       )}
+      {plugin.features.length > 0 && <FeatureList features={plugin.features} onChanged={onChanged} />}
       {plugin.enabled && plugin.state === "stopped" && plugin.message && <p role="status">{plugin.message}</p>}
       {plugin.enabled && plugin.state === "crashed" && <Crash id={plugin.id} message={plugin.message} />}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -238,7 +240,7 @@ function PluginCard({ plugin, onChanged }: { plugin: PluginInfo; onChanged: () =
           <CollapsibleContent className="plugin-settings-content">
             {panels.length > 0
               ? panels.map((p) => <Placement key={p.id} placement={p} props={{}} />)
-              : <SettingsFields plugin={plugin} fields={fields} />}
+              : <SettingsFields group={group} plugin={plugin} fields={fields} />}
           </CollapsibleContent>
         </Collapsible>
       )}
@@ -293,10 +295,60 @@ function DependentList({ dependents }: { dependents: Dependent[] }) {
 
 /** The plugin's dependencies that are not enabled on the server yet. */
 async function unmetDependencies(plugin: PluginInfo): Promise<Unmet> {
-  const { required, optional } = plugin.dependencies;
+  const required = plugin.dependencies.required.map((d) => d.id);
+  const optional = plugin.dependencies.optional.map((d) => d.id);
   if (required.length === 0 && optional.length === 0) return { required, optional };
   const enabled = new Set((await serverPlugins.list()).filter((p) => p.enabled).map((p) => p.id));
   return { required: required.filter((id) => !enabled.has(id)), optional: optional.filter((id) => !enabled.has(id)) };
+}
+
+/** The plugin's features, each on or off, and for one that is off what it needs, with a way to turn that on where there is one. */
+function FeatureList({ features, onChanged }: { features: Feature[]; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // What a feature needs is on the server, for a plugin on this computer as for the server's.
+  const fix = async (change: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await change();
+      onChanged();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const install = async (id: string) => {
+    const versions = (await serverPlugins.available()).plugins?.[id] ?? [];
+    if (versions.length === 0) throw new Error(`${id} is not in the plugin catalogue.`);
+    await serverPlugins.install(id, versions[versions.length - 1].version);
+  };
+  return (
+    <div className="grid gap-1.5">
+      <h4 className="text-sm font-bold">Features</h4>
+      <ul className="grid gap-1.5 text-sm" role="list">
+        {features.map((f) => (
+          <li key={f.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span>{f.label}</span>
+            <StatusBadge tone={f.available ? "positive" : undefined}>{f.available ? "On" : "Off"}</StatusBadge>
+            {f.missing.map((m) => (
+              <span key={m.plugin} className="flex items-center gap-2 text-muted-foreground">
+                <NeedsNote plugins={[m.plugin]} reason={m.reason} />
+                {m.reason === "disabled" && can("PluginService.Enable") && (
+                  <Button size="xs" variant="outline" disabled={busy} onClick={() => void fix(() => serverPlugins.enable(m.plugin))}>Enable</Button>
+                )}
+                {m.reason === "not installed" && can("PluginService.Install") && (
+                  <Button size="xs" variant="outline" disabled={busy} onClick={() => void fix(() => install(m.plugin))}>Install</Button>
+                )}
+              </span>
+            ))}
+          </li>
+        ))}
+      </ul>
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    </div>
+  );
 }
 
 function EnablePreview({ plugin, unmet: { required, optional } }: { plugin: PluginInfo; unmet: Unmet }) {
@@ -330,184 +382,5 @@ function ToolRow({ tool }: { tool: Tool }) {
         {tool.askFirst && <Badge className={TONE.neutral}>Ask first</Badge>}
       </div>
     </li>
-  );
-}
-
-// The properties a settings form draws: what the manifest spec lists. Others are left to the plugin's own panel.
-type Property = {
-  type?: string;
-  title?: string;
-  description?: string;
-  enum?: string[];
-  writeOnly?: boolean;
-  target?: PluginTarget;
-  items?: { type?: string };
-  /** The heading the field is listed under. */
-  group?: string;
-  /** A boolean setting the field is shown only while it is on. */
-  when?: string;
-  /** What must restart for a change to apply: the plugin, or the app, which loads plugins' UI as it connects. */
-  restart?: "plugin" | "app";
-};
-const formTypes = ["string", "number", "integer", "boolean"];
-const isList = (p: Property) => p.type === "array" && p.items?.type === "string";
-const secretHidden = "[hidden]";
-
-/** The plugin's settings the generic form can draw, in the manifest's order. */
-function formFields(plugin: PluginInfo, target: PluginTarget): [string, Property][] {
-  return Object.entries((plugin.settings as { properties?: Record<string, Property> } | null)?.properties ?? {})
-    .filter(([, p]) => !p.target || p.target === target)
-    .filter(([, p]) => (p.type && formTypes.includes(p.type)) || isList(p));
-}
-
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-
-function SettingsFields({ plugin, fields }: { plugin: PluginInfo; fields: [string, Property][] }) {
-  const group = useContext(Group);
-  const pluginApi = pluginsFor(group);
-  const restarts = useRestarts();
-  const stored = useAsync(() => pluginApi.settings(plugin.id));
-  const [edits, setEdits] = useState<Record<string, unknown>>({});
-  // Text typed into a list field but not added yet: it is a change too, and leaving the field adds it.
-  const [drafts, setDrafts] = useState<Record<string, boolean>>({});
-  // Discarding draws the fields afresh, which clears text typed into them.
-  const [generation, setGeneration] = useState(0);
-  const [status, setStatus] = useState<{ error?: string; saved?: boolean; saving?: boolean }>({});
-  if (!stored.data) return stored.error ? <p role="alert" className="text-sm text-destructive">{stored.error}</p> : null;
-
-  // Stored values, with the edits over them. An untouched secret goes back as "[hidden]".
-  const values: Record<string, unknown> = { ...stored.data, ...edits };
-  const changed = fields.filter(([key]) => key in edits && !same(edits[key], stored.data?.[key]));
-  const dirty = changed.length > 0 || Object.values(drafts).some(Boolean);
-  const set = (key: string, value: unknown) => {
-    setEdits((before) => ({ ...before, [key]: value }));
-    setStatus({});
-  };
-  const save = async () => {
-    setStatus({ saving: true });
-    try {
-      await pluginApi.setSettings(plugin.id, values);
-      if (plugin.enabled) {
-        for (const [, p] of changed) {
-          if (p.restart === "plugin") restarts.add({ kind: "plugin", group, plugin: plugin.id, name: plugin.name });
-          if (p.restart === "app") restarts.add({ kind: "app", plugin: plugin.id, name: plugin.name });
-        }
-      }
-      setEdits({});
-      setDrafts({});
-      setStatus({ saved: true });
-      stored.reload();
-    } catch (e) {
-      setStatus({ error: errorMessage(e) });
-    }
-  };
-
-  // Fields in groups, in the order each group first appears; ungrouped fields come first.
-  const groups = new Map<string, [string, Property][]>();
-  for (const field of fields) {
-    if (field[1].when && values[field[1].when] !== true) continue;
-    const name = field[1].group ?? "";
-    groups.set(name, [...(groups.get(name) ?? []), field]);
-  }
-  const ordered = [...groups].sort(([a], [b]) => Number(a !== "") - Number(b !== ""));
-
-  return (
-    <form className="plugin-settings-form" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-      {ordered.map(([name, members]) => (
-        <fieldset key={name} className="plugin-settings-group">
-          {name && <legend className="plugin-settings-legend">{name}</legend>}
-          {members.map(([key, p]) => (
-            <SettingField key={`${key}-${generation}`} name={key} property={p} value={values[key]} onChange={(value) => set(key, value)}
-              hasSecret={p.writeOnly && stored.data?.[key] === secretHidden}
-              onDraftChange={(draft) => setDrafts((before) => before[key] === (draft !== "") ? before : { ...before, [key]: draft !== "" })} />
-          ))}
-        </fieldset>
-      ))}
-      <div className="plugin-settings-actions">
-        <Button type="submit" size="sm" disabled={!dirty || status.saving}>{status.saving ? "Saving…" : "Save"}</Button>
-        {dirty && <Button type="button" size="sm" variant="ghost" onClick={() => { setEdits({}); setDrafts({}); setGeneration((n) => n + 1); setStatus({}); }}>Discard</Button>}
-        {dirty && <span className="text-xs text-muted-foreground">Unsaved changes</span>}
-        {status.saved && <span role="status" className="text-xs text-muted-foreground">Saved</span>}
-        {status.error && <span role="alert" className="text-xs text-destructive">{status.error}</span>}
-      </div>
-    </form>
-  );
-}
-
-function RestartNote({ restart }: { restart?: Property["restart"] }) {
-  if (!restart) return null;
-  const text = restart === "app" ? "Applies when the app restarts" : "Applies when the plugin restarts";
-  return (
-    <span className="plugin-setting-restart" role="img" aria-label={text} title={text}>
-      <RotateCw size={10} aria-hidden="true" />
-    </span>
-  );
-}
-
-function SettingField({ name, property: p, value, hasSecret, onChange, onDraftChange }: {
-  name: string;
-  property: Property;
-  value: unknown;
-  hasSecret?: boolean;
-  onChange: (value: unknown) => void;
-  onDraftChange?: (draft: string) => void;
-}) {
-  const id = useId();
-  const label = p.title ?? name;
-  const hintId = `${id}-hint`;
-  const hint = p.description && <p id={hintId} className="text-xs text-muted-foreground">{p.description}</p>;
-  if (p.type === "boolean") {
-    return (
-      <div className="plugin-setting plugin-setting-switch">
-        <div className="grid gap-0.5">
-          <span className="plugin-setting-label"><Label htmlFor={id}>{label}</Label><RestartNote restart={p.restart} /></span>
-          {hint}
-        </div>
-        <Switch id={id} checked={value === true} onCheckedChange={onChange} aria-describedby={p.description ? hintId : undefined} />
-      </div>
-    );
-  }
-  const stored = hasSecret && value === secretHidden;
-  const clearing = hasSecret && value === "";
-  const text = !stored && (typeof value === "string" || typeof value === "number") ? String(value) : "";
-  const numeric = p.type === "number" || p.type === "integer";
-  return (
-    <div className="plugin-setting">
-      <span className="plugin-setting-label">
-        <Label htmlFor={id}>{label}</Label><RestartNote restart={p.restart} />
-        {hasSecret && (
-          <Button type="button" size="sm" variant="ghost" className="ms-auto"
-            aria-label={`${clearing ? "Undo clearing" : "Clear"} ${label}`}
-            onClick={() => onChange(clearing ? secretHidden : "")}>
-            {clearing ? "Undo" : "Clear"}
-          </Button>
-        )}
-      </span>
-      {isList(p) ? (
-        <ListInput id={id} value={Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []} onChange={onChange}
-          onDraftChange={onDraftChange} placeholder="Type and press Enter" aria-describedby={p.description ? hintId : undefined} />
-      ) : p.enum ? (
-        <Select value={text} onChange={onChange} id={id}>
-          {p.enum.map((option) => <option key={option} value={option}>{option}</option>)}
-        </Select>
-      ) : (
-        <Input
-          id={id}
-          className={numeric ? "w-32" : undefined}
-          type={p.writeOnly ? "password" : numeric ? "number" : "text"}
-          autoComplete={p.writeOnly ? "off" : undefined}
-          placeholder={clearing ? "Will be cleared when you save." : stored ? "Stored. Type to replace it." : undefined}
-          aria-describedby={p.description ? hintId : undefined}
-          value={text}
-          onChange={(e) => {
-            const next = e.target.value;
-            // Erasing an unfinished replacement must not delete a stored key.
-            if (hasSecret && !next) onChange(secretHidden);
-            else onChange(numeric ? (next === "" ? undefined : Number(next)) : next);
-          }}
-        />
-      )}
-      {hint}
-    </div>
   );
 }

@@ -11,6 +11,7 @@ const sdk = vi.hoisted(() => ({
   call: vi.fn(),
   cancelJob: vi.fn(),
   useJob: vi.fn(() => ({ job: undefined, lines: [] as string[] })),
+  useFeature: vi.fn((_id: string) => true),
   host: { copyText: vi.fn() },
   openDialog: vi.fn(),
 }));
@@ -39,7 +40,7 @@ function plugin(methods: Record<string, (...args: unknown[]) => unknown>) {
 }
 
 describe("T3 connection card", () => {
-  beforeEach(() => { vi.clearAllMocks(); sdk.can.mockReturnValue(true); });
+  beforeEach(() => { vi.clearAllMocks(); sdk.can.mockReturnValue(true); sdk.useFeature.mockReturnValue(true); });
 
   it("shows connection status without sign-in controls to a viewer", async () => {
     sdk.can.mockImplementation((method) => method === "t3.Status");
@@ -55,6 +56,20 @@ describe("T3 connection card", () => {
     render(<ConnectionCard />);
     expect(await screen.findByRole("button", { name: "Connect T3 Code" })).toBeTruthy();
     expect(screen.getByText(/Click Connect/)).toBeTruthy();
+  });
+
+  it("explains how to get a code when the T3 CLI is missing", async () => {
+    plugin({ "t3.Status": () => status({ cliFound: false }) });
+    render(<ConnectionCard />);
+    expect(await screen.findByText(/Sharing & access/)).toBeTruthy();
+    expect(screen.queryByText(/Copy the code/)).toBeNull();
+  });
+
+  it("can forget a saved sign-in even when the T3 server is offline", async () => {
+    plugin({ "t3.Status": () => status({ installed: false, cliFound: false, hasSignIn: true }) });
+    render(<ConnectionCard />);
+    expect(await screen.findByRole("button", { name: "Forget sign-in" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Connect T3 Code" })).toBeNull();
   });
 
   it("takes the latest sign-in code from the event over a stale read", async () => {
@@ -84,6 +99,33 @@ describe("T3 connection card", () => {
     expect(screen.getByRole("button", { name: "Reconnect" })).toBeTruthy();
   });
 
+  it("keeps a read-only connection manageable without offering unusable models", async () => {
+    plugin({
+      "t3.Status": () => status({ connected: true, hasSignIn: true, problem: "Read-only access. Reconnect to start threads" }),
+    });
+    render(<ConnectionCard />);
+    expect(await screen.findByText(/Read-only access/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reconnect" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Disconnect" })).toBeTruthy();
+    expect(screen.queryByLabelText("Default model")).toBeNull();
+    expect(screen.queryByText(/Approved up to/)).toBeNull();
+  });
+
+  it("can discover newly enabled models without signing in again", async () => {
+    let problem = "No models available";
+    plugin({
+      "t3.Status": () => status({ connected: true, ceiling: "auto", ceilingLabel: "Auto", problem }),
+      "t3.Options": () => ({ models: [{ providerInstanceId: "a", model: "m", label: "Fast", providerName: "Example" }] }),
+    });
+    render(<ConnectionCard />);
+    expect(await screen.findByText("No models available.")).toBeTruthy();
+    expect(screen.queryByLabelText("Default model")).toBeNull();
+    problem = "";
+    await userEvent.click(screen.getByRole("button", { name: "Check for models" }));
+    expect(await screen.findByLabelText("Default model")).toBeTruthy();
+    expect(screen.queryByText("No models available.")).toBeNull();
+  });
+
   it("holds preference edits until the saved settings have been read back", async () => {
     const first = status({ connected: true });
     const refreshed = deferred<unknown>();
@@ -108,6 +150,14 @@ describe("T3 connection card", () => {
     await act(async () => refreshed.resolve({ ...first, preferences: { ...prefs, ...model } }));
     await user.selectOptions(backup, "p|m");
     expect(saved).toHaveBeenLastCalledWith({ ...prefs, ...model, backupModels: [model] });
+  });
+
+  it("leaves out the handoff models while the Handoff plugin is off", async () => {
+    sdk.useFeature.mockImplementation((id) => id !== "handoffs");
+    plugin({ "t3.Status": () => status({ connected: true, hasSignIn: true }) });
+    render(<ConnectionCard />);
+    expect(await screen.findByText("Handoffs to T3 threads need the Handoff plugin.")).toBeTruthy();
+    expect(screen.queryByLabelText("Default model")).toBeNull();
   });
 
   it("offers to renew an expired sign-in", async () => {

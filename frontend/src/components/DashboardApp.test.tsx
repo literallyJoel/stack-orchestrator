@@ -48,7 +48,7 @@ const placement = (p: Partial<PluginPlacement>): PluginPlacement => ({
 });
 const plugin = (id: string, placements: PluginPlacement[]): PluginInfo => ({
   id, name: id, version: "1.0.0", description: "", enabled: true, state: "running", message: "",
-  incompatible: [], canRollback: false, placements, tools: [], dependencies: { required: [], optional: [] }, settings: null,
+  incompatible: [], canRollback: false, placements, tools: [], dependencies: { required: [], optional: [] }, settings: null, features: [],
 });
 
 beforeEach(() => {
