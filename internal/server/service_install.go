@@ -12,6 +12,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/literallyJoel/stack-orchestrator/internal/store"
 )
 
 const (
@@ -53,7 +55,7 @@ func uninstallService() (string, error) {
 		if err != nil {
 			return "", err
 		}
-		_ = exec.Command("launchctl", "bootout", "gui/"+strconv.Itoa(os.Getuid())+"/"+launchdLabel).Run()
+		_ = exec.Command("launchctl", "bootout", "gui/"+strconv.Itoa(os.Getuid())+"/"+launchdLabel).Run() // #nosec G204 -- The service target consists of the current numeric UID and a fixed label.
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return "", err
 		}
@@ -109,16 +111,14 @@ RestartSec=5
 [Install]
 WantedBy=default.target
 `, systemdQuote(exe), systemdQuote("STACK_ORCHESTRATOR_DIR="+appDir))
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := store.WriteFile(path, []byte(unit), 0o600); err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(path, []byte(unit), 0o644); err != nil {
-		return "", err
+	if out, err := exec.Command("systemctl", "--user", "daemon-reload").CombinedOutput(); err != nil {
+		return "", fmt.Errorf("systemctl --user daemon-reload: %w: %s", err, strings.TrimSpace(string(out)))
 	}
-	for _, args := range [][]string{{"daemon-reload"}, {"enable", "--now", systemdUnit}} {
-		if out, err := exec.Command("systemctl", append([]string{"--user"}, args...)...).CombinedOutput(); err != nil {
-			return "", fmt.Errorf("systemctl --user %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
-		}
+	if out, err := exec.Command("systemctl", "--user", "enable", "--now", systemdUnit).CombinedOutput(); err != nil {
+		return "", fmt.Errorf("systemctl --user enable: %w: %s", err, strings.TrimSpace(string(out)))
 	}
 	msg := "Installed " + path + " and started it."
 	if user := os.Getenv("USER"); user != "" {
@@ -177,15 +177,12 @@ func installLaunchd(exe, appDir string) (string, error) {
 </dict>
 </plist>
 `, launchdLabel, xmlEscape(exe), xmlEscape(appDir), xmlEscape(logPath(appDir)), xmlEscape(logPath(appDir)))
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return "", err
-	}
-	if err := os.WriteFile(path, []byte(plist), 0o644); err != nil {
+	if err := store.WriteFile(path, []byte(plist), 0o600); err != nil {
 		return "", err
 	}
 	domain := "gui/" + strconv.Itoa(os.Getuid())
-	_ = exec.Command("launchctl", "bootout", domain+"/"+launchdLabel).Run()
-	if out, err := exec.Command("launchctl", "bootstrap", domain, path).CombinedOutput(); err != nil {
+	_ = exec.Command("launchctl", "bootout", domain+"/"+launchdLabel).Run()                            // #nosec G204 -- The service target consists of the current numeric UID and a fixed label.
+	if out, err := exec.Command("launchctl", "bootstrap", domain, path).CombinedOutput(); err != nil { // #nosec G204 -- Launchd uses the current numeric UID and the app-generated plist in the user config directory.
 		return "", fmt.Errorf("launchctl bootstrap: %v: %s", err, strings.TrimSpace(string(out)))
 	}
 	return "Installed " + path + " and started it.", nil

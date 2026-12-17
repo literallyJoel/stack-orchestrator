@@ -41,7 +41,7 @@ describe("OverlayDialog", () => {
     const user = userEvent.setup();
     vi.mocked(api.repoNames).mockResolvedValue(["api"]);
     vi.mocked(api.repoBranches).mockResolvedValue([]);
-    vi.mocked(api.saveOverlay).mockResolvedValue(undefined);
+    vi.mocked(api.saveOverlay).mockResolvedValue("review");
     render(
       <OverlayDialog trigger="New overlay" title="New overlay" onSaved={vi.fn()} />,
     );
@@ -80,7 +80,7 @@ describe("OverlayDialog", () => {
     const user = userEvent.setup();
     vi.mocked(api.repoNames).mockResolvedValue(["api"]);
     vi.mocked(api.repoBranches).mockResolvedValue([]);
-    vi.mocked(api.saveOverlay).mockResolvedValue(undefined);
+    vi.mocked(api.saveOverlay).mockResolvedValue("accounts-admin");
     render(
       <OverlayDialog
         trigger="Edit"
@@ -111,7 +111,7 @@ describe("OverlayDialog", () => {
     const user = userEvent.setup();
     vi.mocked(api.repoNames).mockResolvedValue(["api"]);
     vi.mocked(api.repoBranches).mockResolvedValue([]);
-    vi.mocked(api.saveOverlay).mockResolvedValue(undefined);
+    vi.mocked(api.saveOverlay).mockResolvedValue("feature");
     render(
       <OverlayDialog trigger="New overlay" title="New overlay" onSaved={vi.fn()} />,
     );

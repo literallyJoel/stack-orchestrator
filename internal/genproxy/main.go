@@ -36,7 +36,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if err := os.WriteFile(*out, src, 0o644); err != nil {
+	if err := os.WriteFile(*out, src, 0o600); err != nil {
 		log.Fatal(err)
 	}
 }
@@ -53,8 +53,9 @@ func generate() ([]byte, error) {
 		return p.Name()
 	}
 
+	srv := server.New("", nil)
 	services := map[string]bool{}
-	for _, method := range server.New("", nil).RPC.Methods() {
+	for _, method := range srv.RPC.Methods() {
 		service, _, _ := strings.Cut(method, ".")
 		services[service] = true
 	}
@@ -89,6 +90,7 @@ func generate() ([]byte, error) {
 		fmt.Fprintf(&src, "\t%q\n", p)
 	}
 	src.WriteString("\n\t\"github.com/wailsapp/wails/v3/pkg/application\"\n)\n")
+	fmt.Fprintf(&src, "\n// serverContract is the contract of the server these proxies were made for.\nconst serverContract = %q\n", srv.Contract())
 	fmt.Fprintf(&src, "\n// serviceProxies are the Wails services that call the server's services.\nfunc serviceProxies(c *Conn) []application.Service {\n\treturn []application.Service{\n")
 	for _, name := range names {
 		fmt.Fprintf(&src, "\t\tapplication.NewService(&%s{c: c}),\n", name)

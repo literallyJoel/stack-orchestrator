@@ -19,6 +19,7 @@ import type * as workspace from "../../bindings/github.com/literallyJoel/stack-o
  */
 type Sent<T> = SentValue<NonNullable<T>>;
 type SentValue<T> =
+  unknown extends T ? T : // JSON of any shape, such as an annotation
   T extends jobs.Status.$zero ? never :
   T extends string ? `${T}` :
   T extends (infer U)[] ? Sent<U>[] :
