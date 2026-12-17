@@ -7,5 +7,6 @@ export {
 
 export type {
     Dependent,
+    Feature,
     Status
 } from "./models.js";

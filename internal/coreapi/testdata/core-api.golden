@@ -36,6 +36,8 @@ overlays.preview(map[string]interface,)interface
 overlays.restorePrevious(map[string]interface,)interface
 overlays.setBranch(map[string]interface,)interface
 overlays.startTemporary(map[string]interface,)interface
+plugins.features()[]{id:string;label:string;description:string;available:bool;missing:[]{plugin:string;reason:string;};}
+plugins.state([]string,)[]{plugin:string;state:string;message:string;}
 points.call(string,string,[][]uint8,)[]uint8
 points.contributors(string,)[]string
 repos.branches(map[string]interface,)interface
@@ -71,8 +73,8 @@ tags.set(map[string]interface,)interface
 tools.approve(string,string,string,string,)bool
 tools.audit(int,)[]{time:time.Time;client:string;caller:string;tool:string;tier:string;result:string;outcome:string;summary:string;}
 tools.call(string,string,map[string]interface,)[]uint8
-tools.list()[]{Tool:{name:string;description:string;input:[]uint8;badge:string;askFirst:*bool;};method:string;}
-tools.plugins()[]{name:string;description:string;input:[]uint8;badge:string;askFirst:*bool;}
+tools.list()[]{Tool:{name:string;description:string;input:[]uint8;badge:string;askFirst:*bool;feature:string;};method:string;}
+tools.plugins()[]{name:string;description:string;input:[]uint8;badge:string;askFirst:*bool;feature:string;}
 workspace.describe(map[string]interface,)interface
 workspace.set(map[string]interface,)interface
 call core.gate.Run({point:string;stack:{id:string;name:string;};services:[]string;job:string;}){outcome:string;reason:string;}
@@ -81,6 +83,7 @@ event annotations.changed {item:{kind:string;id:string;};key:string;value:[]uint
 event forward.event {name:string;data:[]uint8;}
 event jobs.cancel {id:string;}
 event overlay.created {id:string;caller:string;}
+event plugin.features []{id:string;label:string;description:string;available:bool;missing:[]{plugin:string;reason:string;};}
 event plugin.state {plugin:string;state:string;message:string;}
 event settings.changed map[string]interface
 event stats.sample {time:time.Time;stackId:string;containers:[]{service:string;container:string;cpuPercent:float64;memoryBytes:uint64;memoryLimitBytes:uint64;networkInBytes:uint64;networkOutBytes:uint64;restarts:int;};host:{cpuPercent:float64;memoryUsedBytes:uint64;memoryTotalBytes:uint64;diskUsedBytes:uint64;diskTotalBytes:uint64;};}

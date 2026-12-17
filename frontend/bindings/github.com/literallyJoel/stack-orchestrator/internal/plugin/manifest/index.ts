@@ -4,5 +4,6 @@
 export type {
     Contracts,
     Dependencies,
+    Dependency,
     Placement
 } from "./models.js";
