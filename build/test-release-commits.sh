@@ -57,5 +57,9 @@ commit "feat(git): integrate deployments" plugins/git/a plugins/deploy/a
 reject "plugins/deploy, plugins/git" HEAD^
 commit "refactor(api)!: change the contract" api.go plugins/git/b
 reject "app, plugins/git" HEAD^
+commit "fix(git):missing space" plugins/git/a plugins/web/a
+reject "plugins/git, plugins/web" HEAD^
+commit $'chore: changes\n\nBEGIN_NESTED_COMMIT feat: shared END_NESTED_COMMIT' plugins/git/a plugins/web/a
+reject "plugins/git, plugins/web" HEAD^
 commit "fix: only ship the migration plugin" plugins/deploy-migrations/a plugins/hello/example
 node "$check" HEAD^

@@ -18,9 +18,10 @@ function components(files) {
 }
 
 // Release Please also reads conventional messages in merge bodies and footers.
-function releases(message) {
-  return /^(?:feat(?:ure)?|fix|perf|revert)(?:\([^\n]*\))?:\s/im.test(message)
-    || /^(?:\w+(?:\([^\n]*\))?!|BREAKING[ -]CHANGE|Release-As):/im.test(message);
+function releases(message = "") {
+  const text = message.replace(/BEGIN_NESTED_COMMIT\s*/g, "\n");
+  return /^(?:feat(?:ure)?|fix|perf|revert)(?:\([^\n]*\))?:/im.test(text)
+    || /^(?:[\w-]+(?:\([^\n]*\))?!|BREAKING[ -]CHANGE|Release-As):/im.test(text);
 }
 
 function check(source, diff, advice) {
