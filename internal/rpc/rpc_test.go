@@ -55,6 +55,15 @@ func (s waitingService) Wait(ctx context.Context) {
 	close(s.cancelled)
 }
 
+type callerKey struct{}
+
+type callerService struct{}
+
+func (callerService) Who(ctx context.Context) string {
+	caller, _ := ctx.Value(callerKey{}).(string)
+	return caller
+}
+
 var _ = ginkgo.Describe("RPC server", func() {
 	ginkgo.It("dispatches calls and returns results", func() {
 		t := ginkgo.GinkgoTB()
@@ -232,5 +241,49 @@ var _ = ginkgo.Describe("RPC server", func() {
 			ginkgo.Fail("request stayed active on server")
 		}
 		Expect(c.Call(specCtx, "Test.Nothing", nil)).To(Succeed())
+	})
+
+	ginkgo.It("sets the caller identity on the connection context", func(specCtx ginkgo.SpecContext) {
+		t := ginkgo.GinkgoTB()
+		srv := NewServer(func() Hello { return Hello{Protocol: Protocol} })
+		srv.Register("Caller", callerService{})
+		srv.ConnContext = func(ctx context.Context, caller string) context.Context {
+			if caller == "" {
+				caller = "unnamed"
+			}
+			return context.WithValue(ctx, callerKey{}, caller)
+		}
+		c := pair(t, srv, nil)
+		who := func() string {
+			var got string
+			Expect(c.Call(specCtx, "Caller.Who", &got)).To(Succeed())
+			return got
+		}
+		Expect(who()).To(Equal("unnamed"))
+		Expect(c.SetCaller("cli")).To(Succeed())
+		Expect(who()).To(Equal("cli"))
+	})
+
+	ginkgo.It("forwards calls without local registration", func() {
+		t := ginkgo.GinkgoTB()
+		srv := newTestServer()
+		before := srv.Describe()
+		srv.Forward(func(_ context.Context, method string, args []json.RawMessage) (json.RawMessage, error) {
+			if method == "plug.Fail" {
+				return nil, &Error{Code: CodeNotRunning, Message: "plug is not running", Data: json.RawMessage(`{"plugin":"plug"}`)}
+			}
+			return args[0], nil
+		})
+		c := pair(t, srv, nil)
+
+		var got string
+		if err := c.Call(context.Background(), "plug.Echo", &got, "hi"); err != nil || got != "hi" {
+			ginkgo.Fail(fmt.Sprintf("plug.Echo = %q, %v", got, err))
+		}
+		var rpcErr *Error
+		if err := c.Call(context.Background(), "plug.Fail", nil); !errors.As(err, &rpcErr) || rpcErr.Code != CodeNotRunning || string(rpcErr.Data) != `{"plugin":"plug"}` {
+			ginkgo.Fail(fmt.Sprintf("plug.Fail = %v", err))
+		}
+		Expect(srv.Describe()).To(Equal(before), "forwarded methods changed what the server describes, so its contract")
 	})
 })
