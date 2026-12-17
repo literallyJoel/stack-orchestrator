@@ -7,10 +7,44 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as attention$0 from "../attention/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as server$0 from "../server/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as stats$0 from "../stats/models.js";
+
+export function Attention(): $CancellablePromise<attention$0.Item[] | null> {
+    return $Call.ByID(2038846867);
+}
+
+export function DiskUsage(): $CancellablePromise<stats$0.DiskUsage | null> {
+    return $Call.ByID(637509481);
+}
+
+export function Endpoints(stackID: string): $CancellablePromise<server$0.Endpoints> {
+    return $Call.ByID(3817213443, stackID);
+}
+
+export function Health(stackID: string): $CancellablePromise<stats$0.ContainerState[] | null> {
+    return $Call.ByID(1656079833, stackID);
+}
+
+export function History(stackID: string, windowSeconds: number): $CancellablePromise<stats$0.Series> {
+    return $Call.ByID(3241859841, stackID, windowSeconds);
+}
+
+export function Running(stackID: string): $CancellablePromise<server$0.Running> {
+    return $Call.ByID(1069811710, stackID);
+}
 
 export function Snapshot(stackID: string): $CancellablePromise<stats$0.Snapshot> {
     return $Call.ByID(664574183, stackID);
+}
+
+export function StacksOverview(): $CancellablePromise<server$0.StackOverview[] | null> {
+    return $Call.ByID(773985317);
 }
 
 export function Watch(on: boolean): $CancellablePromise<void> {

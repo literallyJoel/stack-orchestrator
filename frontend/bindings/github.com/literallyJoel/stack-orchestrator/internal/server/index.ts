@@ -7,6 +7,7 @@ export {
 
 export type {
     DirEntry,
+    Endpoints,
     FileService,
     GatePoint,
     JobDone,
@@ -17,11 +18,16 @@ export type {
     PluginInfo,
     PluginTool,
     ReviewRequest,
+    Run,
+    Running,
+    RunningRepo,
+    RunningService,
     ServerInfo,
     ServiceStrategy,
     ServiceView,
     SettingsView,
     StackCheckout,
     StackFiles,
+    StackOverview,
     StackStrategies
 } from "./models.js";

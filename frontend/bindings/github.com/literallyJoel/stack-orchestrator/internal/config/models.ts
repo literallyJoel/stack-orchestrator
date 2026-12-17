@@ -20,6 +20,28 @@ export interface CheckFix {
 }
 
 /**
+ * Endpoint is an HTTP endpoint to probe. A URL that discovery also finds gets
+ * this name and expected status instead.
+ */
+export interface Endpoint {
+    /**
+     * URL is http or https, with a host, and holds no credentials.
+     */
+    "url": string;
+
+    /**
+     * Name is shown for it; it defaults to the host and path.
+     */
+    "name"?: string;
+
+    /**
+     * ExpectedStatus is the status code that counts as up, from 100 to 599. By
+     * default any below 500 does.
+     */
+    "expectedStatus"?: number;
+}
+
+/**
  * OverlayRepo is one repo an overlay uses: the branch its worktree is on, and
  * the steps to run before and after the overlay is activated, in order.
  */
@@ -77,6 +99,17 @@ export interface Stack {
      * recreated without asking.
      */
     "strategyFallback"?: boolean;
+
+    /**
+     * Endpoints are HTTP endpoints the dashboard probes besides those found in
+     * the stack's compose files, or in place of them with EndpointsOnly.
+     */
+    "endpoints"?: Endpoint[] | null;
+
+    /**
+     * EndpointsOnly turns the discovery of endpoints off, so only Endpoints are probed.
+     */
+    "endpointsOnly"?: boolean;
 }
 
 /**
