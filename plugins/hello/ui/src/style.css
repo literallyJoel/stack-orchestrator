@@ -1,0 +1,7 @@
+@import "tailwindcss/theme.css" theme(reference inline);
+@import "tailwindcss/utilities.css" layer(utilities) source("./");
+@custom-variant dark (&:where(.dark, .dark *));
+@theme inline reference {
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+}
