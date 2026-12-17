@@ -2,9 +2,13 @@
   "id": "web",
   "name": "Web access",
   "version": "0.1.0",
-  "description": "Serves the app in a browser on this machine or through a reverse proxy.",
+  "description": "Serves the app in a browser on this machine, through a reverse proxy or through the optional Tailscale plugin.",
   "contracts": { "protocol": "^0.1.0", "coreApi": "^0.1.0", "uiSdk": "^0.1.0" },
-  "dependencies": { "optional": ["deploy"] },
+  "dependencies": { "optional": ["deploy", "tailscale"] },
+  "contributes": [{ "point": "tailscale.https", "version": "^0.1.0" }],
+  "features": [
+    { "id": "tailnet", "label": "Tailnet access", "plugins": ["tailscale"] }
+  ],
   "capabilities": ["forwardCalls", "stats"],
   "server": { "command": ["bin/web"] },
   "settings": {
