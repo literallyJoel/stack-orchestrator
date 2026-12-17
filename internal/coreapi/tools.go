@@ -65,6 +65,8 @@ func Tools() []Tool {
 		tool(interrupting, "overlay_activate", "overlays.activate", "Make an overlay active. Its services are recreated from its worktrees.", schema(field{"id", "string", true})),
 		tool(interrupting, "overlay_deactivate", "overlays.deactivate", "Stop using the active overlay. Its services are recreated from the main checkouts.", nil),
 		tool(interrupting, "overlay_restore_previous", "overlays.restorePrevious", "Switch back to the overlay that was active before the last switch an agent made.", nil),
+		tool(interrupting, "temporary_overlay_start", "overlays.startTemporary", "Create a temporary overlay and run the stack from it right away: repos on existing branches, with pre and post steps and env as in overlay_create. Remembers what the stack ran from. It is removed with its worktrees when it ends or when the user switches to another run. Starting one switches the user's running stack, so only do it when asked. Returns its id.", temporaryOverlaySchema),
+		tool(interrupting, "temporary_overlay_end", "overlays.endTemporary", "End a temporary overlay: switch back to what the stack ran from, remove its worktrees and delete it. Ends the running one when id is left out. Refuses while a worktree has uncommitted changes, and never discards them: tell the user to end it from the Overlays tab, where they can stash or discard.", schema(field{"id", "string", false})),
 		tool(interrupting, "stack_up", "stacks.up", "Start a stack. Defaults to the active stack.", stackSchema),
 		tool(interrupting, "stack_down", "stacks.down", "Stop a stack. Defaults to the active stack.", stackSchema),
 		tool(interrupting, "stack_build", "stacks.build", "Build a stack's images. Defaults to the active stack.", stackSchema),
