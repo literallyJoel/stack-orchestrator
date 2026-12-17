@@ -28,10 +28,6 @@ jobs:
       (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    permissions:
-      contents: write
-      issues: write # release-please labels its pull requests
-      pull-requests: write
     outputs:
       tag: ${{ steps.plan.outputs.tag }}
       version: ${{ steps.plan.outputs.version }}
@@ -51,14 +47,21 @@ jobs:
             printf 'A newer main commit has superseded %s.\n' "$SHA"
           fi
 
-      # Opens or updates the release pull request, and creates the releases of
-      # one that was merged (release-please-config.json).
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        if: steps.head.outputs.current == 'true'
+        with:
+          client-id: ${{ vars.RELEASE_PLEASE_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_PLEASE_PRIVATE_KEY }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+
       - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
         id: release
         if: steps.head.outputs.current == 'true'
         with:
-          # GITHUB_TOKEN's pull requests get no CI, so another token is preferred.
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          token: ${{ steps.app.outputs.token }}
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

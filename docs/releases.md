@@ -65,8 +65,13 @@ sets the bundle version and the [Go build stamp](../build/release-stamp.sh)
 that the updater reads. The macOS app uses an ad-hoc signature and ships
 without Developer ID signing or notarisation.
 
-If the release PR is missing CI, check `RELEASE_PLEASE_TOKEN`. The workflow
-uses it when available, with write access to contents, issues and pull
-requests. The fallback `GITHUB_TOKEN` needs permission to create pull requests
-in the repository’s Actions settings. PRs it creates don’t trigger the usual
-CI run.
+## Release Please authentication
+
+Release Please uses a short-lived GitHub App token so its pull requests run
+CI. Install the App on this repository only, with read and write access to
+contents, issues and pull requests. Webhooks are unnecessary.
+
+Set the Actions variable `RELEASE_PLEASE_CLIENT_ID` to the App’s client ID
+and the secret `RELEASE_PLEASE_PRIVATE_KEY` to its PEM key. To rotate the
+key, replace the secret and verify the next release PR before revoking the
+old key. Manual rebuilds use the workflow token and do not need the App.
