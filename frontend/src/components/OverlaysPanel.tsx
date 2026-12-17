@@ -21,8 +21,10 @@ import { BranchPicker } from "./BranchPicker";
 import { Choice, showLabel } from "./Choice";
 import { CheckoutPreview } from "./CheckoutPreview";
 import { ConfirmButton } from "./ConfirmButton";
+import { ImportOverlayDialog } from "./ImportOverlayDialog";
 import { OverlayDialog } from "./OverlayDialog";
 import { OverlayPreview } from "./OverlayPreview";
+import { ShareOverlayDialog } from "./ShareOverlayDialog";
 import { EndTemporaryOverlayButton } from "./TemporaryOverlay";
 import { WorktreeRemovalDialog } from "./WorktreeRemovalDialog";
 
@@ -188,6 +190,7 @@ export default function OverlaysPanel({ target, ...tagProps }: TagPanelProps & {
             <h1 id="overlays-heading" className="page-title">Overlays</h1>
           </div>
           <div className="flex flex-wrap gap-2">
+            {can("OverlayService.Import") && <ImportOverlayDialog />}
             {can("OverlayService.Save") && (
               <OverlayDialog trigger="New overlay" title="New overlay" onSaved={(id) => {
                 reload();
@@ -300,6 +303,7 @@ function OverlayDetails({ overlay, onChanged, tagEditor }: { overlay: Overlay; o
           {overlay.active ? <DeactivateButton /> : can("OverlayService.Activate") && <ActivateButton overlay={overlay} />}
           {can("OverlayService.BringIntoMain") && <BringIntoMainButton overlay={overlay} />}
           {can("OverlayService.Save") && <OverlayDialog trigger="Edit" title={`Edit ${overlay.id}`} overlay={overlay} onSaved={onChanged} />}
+          {can("OverlayService.Share") && <ShareOverlayDialog overlay={overlay} />}
           <Slot name="overlay.actions" item={item} />
         </div>
       </header>

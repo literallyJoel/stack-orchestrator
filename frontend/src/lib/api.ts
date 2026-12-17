@@ -68,6 +68,8 @@ export type WorktreeRemoval = Sent<workspace.Removal>;
 export type Overlay = Sent<server.OverlayView>;
 export type OverlayPreview = Sent<overlay.Preview>;
 export type OrphanOverlay = Sent<overlay.Orphan>;
+export type OverlayImport = Sent<server.OverlayImport>;
+export type ImportRepo = Sent<server.ImportRepo>;
 export type JobInfo = Sent<jobs.Info>;
 export type JobStatus = JobInfo["status"];
 export type Approval = Sent<approvals.Request>;
@@ -103,6 +105,8 @@ export const api = {
   repoBranches: (repo: string) => sent(Workspace.RepoBranches(repo)),
   fetchRepo: (repo: string) => sent(Workspace.FetchRepo(repo)),
   pruneWorktrees: (repo: string) => sent(Workspace.PruneWorktrees(repo)),
+  /** Clones a repository into the workspace, in a folder named after it. */
+  cloneRepo: (remote: string) => sent(Workspace.Clone(remote)),
   updateRepo: (repo: string, stash: boolean) => sent(Workspace.Update(repo, stash)),
   /** Fetches every repo. An automatic fetch skips repos whose last fetch failed recently. */
   fetchAllRepos: (auto: boolean) => sent(Workspace.FetchAll(auto)),
@@ -171,6 +175,13 @@ export const api = {
   endTemporaryOverlay: (id: string, mode: workspace.RemovalMode, reviewIds: Record<string, string>) =>
     sent(Overlays.EndTemporary(id, mode, reviewIds)),
   keepTemporaryOverlay: (id: string) => Overlays.KeepTemporary(id),
+  /** The overlay as text to paste into a chat; steps only when asked for. */
+  shareOverlay: (id: string, includeSteps: boolean) => sent(Overlays.Share(id, includeSteps)),
+  /** Matches a shared overlay's repos to the workspace's. Changes nothing. */
+  previewOverlayImport: (text: string) => sent(Overlays.PreviewImport(text)),
+  /** Fetches the branches, then adds the shared overlay as name; its steps only with acceptSteps. */
+  importOverlay: (text: string, name: string, acceptSteps: boolean, activate: boolean) =>
+    sent(Overlays.Import(text, name, acceptSteps, activate)),
   previewTeardown: (id: string, repos: string[]) => sent(Overlays.PreviewTeardown(id, repos)),
   teardownOverlayWithMode: (id: string, repos: string[], mode: workspace.RemovalMode, reviewIds: Record<string, string>) =>
     sent(Overlays.TeardownWithMode(id, repos, mode, reviewIds)),
