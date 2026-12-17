@@ -82,9 +82,9 @@ afterEach(() => {
 it("draws the page's cards, then the plugins', spanning the columns they ask for", () => {
   draw({ plugins: [deploy(2)] });
   expect(drawn()).toEqual(["Host", "Stack", "Containers", "Recent jobs", "Deployment"]);
-  expect(screen.getByText("Containers body").closest(".lg\\:col-span-2")).toBeTruthy();
-  expect(screen.getByText("Host body").closest(".lg\\:col-span-2")).toBeNull();
-  expect(screen.getByText("Rollout of shop").closest(".lg\\:col-span-2")).toBeTruthy();
+  expect(screen.getByText("Containers body").closest('[data-columns="2"]')).toBeTruthy();
+  expect(screen.getByText("Host body").closest('[data-columns="2"]')).toBeNull();
+  expect(screen.getByText("Rollout of shop").closest('[data-columns="2"]')).toBeTruthy();
 });
 
 it("shows a plugin's card waiting until the stack is known, and then the card", () => {
@@ -103,7 +103,33 @@ it("contains a card that throws, and says which", () => {
   expect(screen.getByText("Host body")).toBeTruthy();
 });
 
-it("offers Customise and Display mode, and nothing else until customising", async () => {
+it("keeps compact spacing through reloads, editing and display mode without changing card choices", async () => {
+  const user = userEvent.setup();
+  const layout = { order: ["jobs", "host"], hidden: ["stack"], size: { host: 2 } };
+  localStorage.setItem(dashboardLayoutKey, JSON.stringify(layout));
+  const view = draw();
+  const grid = () => document.querySelector("[data-slot=dashboard-grid]")!;
+  const toggle = () => screen.getByRole("button", { name: "Compact" });
+  expect(toggle().getAttribute("aria-pressed")).toBe("false");
+  const original = drawn();
+  await user.click(toggle());
+  expect(grid().getAttribute("data-density")).toBe("compact");
+  expect(saved()).toEqual({ ...layout, compact: true });
+  view.unmount();
+  draw();
+  expect(toggle().getAttribute("aria-pressed")).toBe("true");
+  expect(drawn()).toEqual(original);
+  await user.click(screen.getByRole("button", { name: "Display mode" }));
+  expect(grid().getAttribute("data-density")).toBe("compact");
+  await user.click(screen.getByRole("button", { name: "Exit display mode" }));
+  await customise(user);
+  expect(grid().getAttribute("data-density")).toBe("compact");
+  await user.click(screen.getByRole("button", { name: "Reset layout" }));
+  expect(grid().getAttribute("data-density")).toBe("standard");
+  expect(saved()).toBeNull();
+});
+
+it("keeps layout editing controls out of the toolbar until customising", async () => {
   draw();
   expect(screen.getByRole("button", { name: "Display mode" })).toBeTruthy();
   expect(screen.queryByRole("group")).toBeNull();
@@ -240,12 +266,12 @@ it("puts a dragged card back on Escape, and ignores a touch, which scrolls", asy
   expect(frames()[0]).toBe("Host");
 });
 
-it("chooses one or two columns, where the choice differs from the card's own", async () => {
+it("switches between shared and full rows and saves only overrides", async () => {
   const user = userEvent.setup();
   const { unmount } = draw();
   await customise(user);
-  const hostSize = screen.getByRole("button", { name: "Host: two columns" });
-  const containersSize = screen.getByRole("button", { name: "Containers: two columns" });
+  const hostSize = screen.getByRole("button", { name: "Host: full width" });
+  const containersSize = screen.getByRole("button", { name: "Containers: full width" });
   expect(hostSize.getAttribute("aria-pressed")).toBe("false");
   expect(containersSize.getAttribute("aria-pressed")).toBe("true");
   await user.click(hostSize);
@@ -257,9 +283,9 @@ it("chooses one or two columns, where the choice differs from the card's own", a
   unmount();
   draw();
   await customise(user);
-  expect(screen.getByRole("button", { name: "Host: two columns" }).getAttribute("aria-pressed")).toBe("true");
-  expect(screen.getByRole("button", { name: "Containers: two columns" }).getAttribute("aria-pressed")).toBe("false");
-  await user.click(screen.getByRole("button", { name: "Host: two columns" }));
+  expect(screen.getByRole("button", { name: "Host: full width" }).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByRole("button", { name: "Containers: full width" }).getAttribute("aria-pressed")).toBe("false");
+  await user.click(screen.getByRole("button", { name: "Host: full width" }));
   expect(saved().size).toEqual({ containers: 1 });
 });
 
@@ -269,7 +295,7 @@ it("resets the layout to the default", async () => {
   await customise(user);
   await user.click(screen.getByRole("button", { name: "Move Host later" }));
   await user.click(screen.getByRole("button", { name: "Hide Recent jobs" }));
-  await user.click(screen.getByRole("button", { name: "Host: two columns" }));
+  await user.click(screen.getByRole("button", { name: "Host: full width" }));
   expect(screen.getByRole("button", { name: "Reset layout" })).toHaveProperty("disabled", false);
   await user.click(screen.getByRole("button", { name: "Reset layout" }));
   expect(frames()).toEqual(["Host", "Stack", "Containers", "Recent jobs", "Deployment"]);
@@ -314,6 +340,41 @@ it("works when the browser has no storage", async () => {
 // Display mode
 
 const display = () => screen.getByRole("region", { name: "Dashboard display" });
+
+it.each(["desktop", "web"])("switches display density in place and remembers it on %s", async (kind) => {
+  host.kind = kind;
+  const user = userEvent.setup();
+  const layout = { hidden: ["stack"], order: ["jobs", "host"], size: { host: 2 } };
+  localStorage.setItem(dashboardLayoutKey, JSON.stringify(layout));
+  window.history.replaceState(null, "", "/?display=1");
+  const view = draw();
+  const toggle = () => within(display()).getByRole("button", { name: "Compact" });
+  const hostCard = screen.getByText("Host body");
+  const grid = hostCard.closest("[data-slot=dashboard-grid]")!;
+  const standardScale = document.documentElement.style.fontSize;
+  const order = drawn();
+  expect(toggle().getAttribute("aria-pressed")).toBe("false");
+  expect(grid.classList.contains("dashboard-wall")).toBe(true);
+  await user.click(toggle());
+  expect(toggle().getAttribute("aria-pressed")).toBe("true");
+  expect(document.documentElement.style.fontSize).not.toBe(standardScale);
+  expect(grid.classList.contains("dashboard-rows")).toBe(true);
+  expect(grid.getAttribute("data-density")).toBe("compact");
+  expect(screen.getByText("Host body")).toBe(hostCard);
+  expect(drawn()).toEqual(order);
+  expect(saved()).toEqual({ ...layout, compact: true });
+  expect(window.location.search).toBe("?display=1");
+  view.unmount();
+  draw();
+  expect(toggle().getAttribute("aria-pressed")).toBe("true");
+  await user.click(toggle());
+  expect(document.documentElement.style.fontSize).toBe(standardScale);
+  expect(saved()).toEqual(layout);
+  await user.click(toggle());
+  await user.keyboard("{Escape}");
+  expect(document.documentElement.style.fontSize).toBe("");
+  expect(screen.getByRole("button", { name: "Compact" }).getAttribute("aria-pressed")).toBe("true");
+});
 
 it("leaves display mode when full screen ends, as Esc does in full screen", async () => {
   const user = userEvent.setup();

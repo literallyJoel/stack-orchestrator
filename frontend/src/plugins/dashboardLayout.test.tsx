@@ -104,7 +104,10 @@ it("keeps a layout for each server", () => {
   const on = (id: string) => ({ children }: { children: ReactNode }) => <ServerContext.Provider value={server(id)}>{children}</ServerContext.Provider>;
   const a = renderHook(() => useDashboardLayout(cards), { wrapper: on("a") });
   act(() => a.result.current.setHidden("host", true));
+  act(() => a.result.current.toggleCompact());
+  expect(a.result.current.compact).toBe(true);
   const b = renderHook(() => useDashboardLayout(cards), { wrapper: on("b") });
+  expect(b.result.current.compact).toBe(false);
   expect(b.result.current.arranged[0].hidden).toBe(false);
   a.unmount();
   b.unmount();

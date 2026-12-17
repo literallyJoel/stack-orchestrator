@@ -43,8 +43,8 @@ beforeEach(() => {
   mocks.activity.recent.mockResolvedValue([]);
 });
 
-it("summarises a series: now, min and max, skipping gaps", () => {
-  expect(summarise([null, 4, 9, null, 6, null])).toEqual({ now: 6, min: 4, max: 9 });
+it("summarises a series: last, min and max, skipping gaps", () => {
+  expect(summarise([null, 4, 9, null, 6, null])).toEqual({ last: 6, min: 4, max: 9 });
   expect(summarise([null, null])).toBeNull();
   expect(summarise([])).toBeNull();
   expect(niceMax(73, 10)).toBe(100);
@@ -53,12 +53,13 @@ it("summarises a series: now, min and max, skipping gaps", () => {
   expect(niceMax(230, 10)).toBe(500);
 });
 
-it("draws a chart as an image labelled with its current, lowest and highest values, and prints them", () => {
+it("labels the latest history sample separately from live readings, including for screen readers", () => {
   render(<LineChart title="Host CPU" times={times} values={[10, 20, null, 61, 23]} windowSeconds={3600} yMax={100}
     colour="red" format={(v: number) => `${Math.round(v)}%`} />);
-  const chart = screen.getByRole("img", { name: "Host CPU: now 23%, lowest 10%, highest 61%" });
+  const chart = screen.getByRole("img", { name: "Host CPU: latest sample 23%, lowest 10%, highest 61%" });
   expect(chart.querySelector("svg")).toBeTruthy();
-  expect(screen.getByText("Now 23% · min 10% · max 61%")).toBeTruthy();
+  expect(screen.getByText("latest sample 23%")).toBeTruthy();
+  expect(screen.getByText("Min 10% · max 61%")).toBeTruthy();
   // The gap breaks the line in two instead of joining across it.
   expect(chart.querySelectorAll("path[stroke='red']")).toHaveLength(2);
 });
@@ -75,19 +76,67 @@ it("says so when a series has no data, and shows the value under the pointer", (
   // Halfway along the window is the third point.
   expect(screen.getByText(/· 30%$/)).toBeTruthy();
   fireEvent.pointerLeave(chart);
-  expect(screen.getByText("now 50%")).toBeTruthy();
+  expect(screen.getByText("latest sample 50%")).toBeTruthy();
+});
+
+it("separates missing intervals and labels a stopped container's final reading as historical", () => {
+  render(<LineChart title="Worker" times={[end - 300, end - 60, end - 50, end]} values={[20, 40, 50, null]}
+    windowSeconds={3600} intervalSeconds={10} yMax={100} colour="red" format={(v: number) => `${v}%`} />);
+  const chart = screen.getByRole("img", { name: "Worker: last seen 50%, lowest 20%, highest 50%" });
+  expect(chart.querySelectorAll("path[stroke='red']")).toHaveLength(2);
+  vi.spyOn(chart, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 600, 64));
+  for (const clientX of [20, 570, 600]) {
+    fireEvent.pointerMove(chart, { clientX });
+    expect(screen.getByText("No sample")).toBeTruthy();
+  }
+  fireEvent.pointerMove(chart, { clientX: 590 });
+  expect(screen.getByText(/· 40%$/)).toBeTruthy();
+  fireEvent.pointerLeave(chart);
+  expect(screen.getByText("last seen 50%")).toBeTruthy();
+});
+
+it("shows the local sample time four minutes from the right edge of a one-hour chart", () => {
+  const sample = new Date(2026, 11, 16, 0, 13, 49);
+  const seconds = sample.getTime() / 1000;
+  vi.useFakeTimers({ toFake: ["Date"], now: sample.getTime() + 240_000 });
+  try {
+    render(<LineChart title="Host disk" times={[seconds - 20, seconds, seconds + 240]} values={[114.5, 114.6, 114.7]}
+      windowSeconds={3600} yMax={224.8} colour="red" format={(v: number) => `${v} GB`} />);
+    const chart = screen.getByRole("img", { name: /Host disk/ });
+    vi.spyOn(chart, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 600, 64));
+    fireEvent.pointerMove(chart, { clientX: 560 });
+    const localTime = sample.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    expect(screen.getByText(`${localTime} · 114.6 GB`)).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("draws host CPU, memory and disk with their summaries, and each container's CPU and memory", async () => {
   mocks.stats.history.mockResolvedValue(history());
   render(<HistoryCard />);
-  expect(await screen.findByRole("img", { name: "Host CPU: now 23%, lowest 10%, highest 61%" })).toBeTruthy();
-  expect(screen.getByRole("img", { name: "Host memory: now 3.0 GB, lowest 2.0 GB, highest 4.0 GB" })).toBeTruthy();
-  expect(screen.getByRole("img", { name: "Host disk: now 51.0 GB, lowest 50.0 GB, highest 51.0 GB" })).toBeTruthy();
-  expect(screen.getByRole("img", { name: "api CPU: now 8%, lowest 5%, highest 40%" })).toBeTruthy();
-  expect(screen.getByRole("img", { name: "api memory: now 256.0 MB, lowest 256.0 MB, highest 512.0 MB" })).toBeTruthy();
+  expect(await screen.findByRole("img", { name: "Host CPU: latest sample 23%, lowest 10%, highest 61%" })).toBeTruthy();
+  expect(screen.getByRole("img", { name: "Host memory: latest sample 3.0 GB, lowest 2.0 GB, highest 4.0 GB" })).toBeTruthy();
+  expect(screen.getByRole("img", { name: "Host disk: latest sample 51.0 GB, lowest 50.0 GB, highest 51.0 GB" })).toBeTruthy();
+  expect(screen.getByRole("img", { name: "api CPU: latest sample 8%, lowest 5%, highest 40%" })).toBeTruthy();
+  expect(screen.getByRole("img", { name: "api memory: latest sample 256.0 MB, lowest 256.0 MB, highest 512.0 MB" })).toBeTruthy();
   expect(screen.getByRole("img", { name: /^db CPU/ })).toBeTruthy();
   expect(mocks.stats.history).toHaveBeenCalledWith("", 3600);
+});
+
+it("can expand and collapse the compact container charts without losing the service filter", async () => {
+  mocks.stats.history.mockResolvedValue(history());
+  render(<HistoryCard />);
+  const toggle = await screen.findByRole("button", { name: "Show container charts (2)" });
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(toggle);
+  const charts = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+  fireEvent.change(within(charts).getByRole("combobox"), { target: { value: "api" } });
+  fireEvent.click(screen.getByRole("button", { name: "Hide container charts (2)" }));
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(within(charts).getByRole("img", { name: /^api CPU/ })).toBeTruthy();
+  expect(within(charts).queryByRole("img", { name: /^db CPU/ })).toBeNull();
 });
 
 it("changes the window", async () => {
@@ -109,6 +158,18 @@ it("shows one container's graphs when it is chosen", async () => {
   fireEvent.change(screen.getByLabelText("Show"), { target: { value: "api" } });
   expect(screen.queryByRole("img", { name: /^db CPU/ })).toBeNull();
   expect(screen.getByRole("img", { name: /^api CPU/ })).toBeTruthy();
+});
+
+it("offers each service once and distinguishes its successive containers", async () => {
+  const [api, db] = history().containers;
+  mocks.stats.history.mockResolvedValue(history({ containers: [api, { ...api, container: "shop-api-2" }, db] }));
+  render(<HistoryCard />);
+  const select = await screen.findByLabelText("Show");
+  expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["All services", "api", "db"]);
+  fireEvent.change(select, { target: { value: "api" } });
+  expect(screen.getByRole("img", { name: /^shop-api-1 CPU/ })).toBeTruthy();
+  expect(screen.getByRole("img", { name: /^shop-api-2 CPU/ })).toBeTruthy();
+  expect(screen.queryByRole("img", { name: /^db CPU/ })).toBeNull();
 });
 
 it("marks deploys, rollbacks and restarts on the timeline, from the activity feed", async () => {
@@ -146,7 +207,7 @@ it("says what is missing: no samples yet, no containers, or the server not answe
 
   mocks.stats.history.mockResolvedValue(history({ containers: [] }));
   const stopped = render(<HistoryCard />);
-  expect(await screen.findByText("No containers were running in the last hour.")).toBeTruthy();
+  expect(await screen.findByText("No container measurements in the last hour.")).toBeTruthy();
   stopped.unmount();
 
   vi.useFakeTimers();
