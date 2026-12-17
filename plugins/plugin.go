@@ -13,6 +13,9 @@ import (
 type manifest string
 
 var (
+	//go:embed agents/plugin.json
+	Agents manifest
+
 	//go:embed hello/plugin.json
 	Hello manifest
 

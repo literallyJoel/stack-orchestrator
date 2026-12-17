@@ -144,8 +144,9 @@ func newPluginServiceIn(t testing.TB, appDir string) *PluginService {
 	t.Helper()
 	st := store.Open(appDir)
 	ps := settings.Open(appDir, st, settings.Server)
-	emit := func(string, any) {}
-	d := &Deps{AppDir: appDir, Jobs: jobs.NewManager(emit)}
+	d := &Deps{AppDir: appDir}
+	emit := d.emit
+	d.Jobs = jobs.NewManager(emit)
 	sup := host.New(appDir, host.ServerPart, st, ps, d.pick, emit)
 	api := coreapi.New(d.Jobs, ps, d.root, d.OpenURL, emit)
 	api.Register(sup.API())
