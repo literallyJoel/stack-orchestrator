@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 
 	"github.com/onsi/ginkgo/v2"
@@ -87,6 +88,34 @@ var _ = ginkgo.Describe("Workspace configuration", func() {
 		set.SetRunningOverlay(nil, 400)
 		if id, ok := set.Previous("dev"); !ok || id != "billing" || set.ActiveOverlayID != "" || set.ActiveOverlayRun != nil {
 			ginkgo.Fail(fmt.Sprintf("unexpected return to main: %+v", set))
+		}
+	})
+
+	ginkgo.It("preserves overlay annotations across reloads", func() {
+		t := ginkgo.GinkgoTB()
+		root := t.TempDir()
+		annotations := map[string]json.RawMessage{"t3.thread": json.RawMessage(`{"threadId":"abc"}`)}
+		err := UpdateSettings(root, func(set *Settings) error {
+			set.PutOverlay(Overlay{ID: "feature", Annotations: annotations})
+			return nil
+		})
+		Expect(err).NotTo(HaveOccurred())
+		// Editing the overlay without touching its annotations keeps them.
+		err = UpdateSettings(root, func(set *Settings) error {
+			o, _ := set.LookupOverlay("feature")
+			o.Env = map[string]string{"A": "1"}
+			set.PutOverlay(o)
+			return nil
+		})
+		Expect(err).NotTo(HaveOccurred())
+
+		set, err := LoadSettings(root)
+		Expect(err).NotTo(HaveOccurred())
+		o, _ := set.LookupOverlay("feature")
+		// The settings file is indented, so compare the values, not their bytes.
+		var thread map[string]string
+		if err := json.Unmarshal(o.Annotations["t3.thread"], &thread); err != nil || thread["threadId"] != "abc" || len(o.Annotations) != 1 {
+			ginkgo.Fail(fmt.Sprintf("annotations after reload = %s, %v", o.Annotations, err))
 		}
 	})
 })
