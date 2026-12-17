@@ -1,6 +1,6 @@
-import { can, onEvent } from "@/lib/host";
-import { createContext, useContext, useEffect, useState } from "react";
-import { clientPluginApi, pluginApi, type PluginInfo } from "@/lib/api";
+import { can } from "@/lib/host";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { pluginApi, type PluginInfo, type PluginOffer } from "@/lib/api";
 import { errorMessage } from "@/lib/format";
 import { useAsync } from "@/lib/useAsync";
 import { Badge } from "@/components/ui/badge";
@@ -11,12 +11,15 @@ import { StatusBadge, type StatusTone } from "@/components/ui/status-badge";
 import { Switch } from "@/components/ui/switch";
 import { ChevronDown, SlidersHorizontal } from "lucide-react";
 import { pluginsFor, type PluginTarget } from "@/lib/pluginTargets";
+import type { PluginGroup } from "@/lib/pluginUpdates";
 import { useRestarts } from "@/lib/restarts";
 import { usePlacements } from "@/plugins/placements";
 import { Placement } from "@/plugins/Slot";
 import { NeedsNote, PluginNames } from "./PluginNames";
 import { formFields, SettingsFields } from "./PluginSettingsForm";
+import { ErrorDetails } from "./ErrorDetails";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { ReleaseNotes, ReleasePreview } from "./ReleaseNotes";
 
 const TONE = {
   amber: "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-400",
@@ -26,7 +29,6 @@ const TONE = {
 
 type Dependent = Awaited<ReturnType<typeof pluginApi.dependents>>[number];
 type Tool = PluginInfo["tools"][number];
-type Feature = PluginInfo["features"][number];
 
 type Unmet = { required: string[]; optional: string[] };
 
@@ -39,107 +41,123 @@ const logLines = 20;
 
 const Group = createContext<PluginTarget>("server");
 
-export function PluginsSettings() {
-  return <PluginList plugins={useAsync(pluginApi.list)} />;
-}
+/** The full inventory in Plugins, or just the pending updates in Updates. */
+export function PluginsSettings({ group, server = group, updatesOnly = false, transportsOnly = false }: {
+  group: PluginGroup; server?: PluginGroup; updatesOnly?: boolean; transportsOnly?: boolean;
+}) {
+  const { plugins, offers, updates } = group;
+  const { reload } = plugins;
+  const [justInstalled, setJustInstalled] = useState<string>();
+  const newCard = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (newCard.current) {
+      newCard.current.focus();
+      setJustInstalled(undefined);
+    }
+  }, [justInstalled, plugins.data]);
 
-/** The plugins installed on this computer, whose desktop parts the app runs, and the catalogue's others to install. */
-export function ClientPluginsSettings() {
-  const plugins = useAsync(clientPluginApi.list);
+  if (plugins.error) return <ErrorDetails message="Couldn’t load the installed plugins." error={plugins.error} />;
+  const catalogueError = offers.error
+    ? <ErrorDetails message="The plugin catalogue is unavailable. Try again later." error={offers.error} />
+    : null;
+  if (updatesOnly && !updates.length) return catalogueError;
+  if (!plugins.data) return <p className="text-sm text-muted-foreground">Loading plugins…</p>;
+  const installed = plugins.data;
+  const rows = updatesOnly ? updates : transportsOnly
+    ? group.installed.filter(({ plugin }) => plugin.placements.some((p) => p.slot === "connection.targetForm"))
+    : group.installed;
+  const names = Object.fromEntries([
+    ...Object.entries(server.offers.data ?? {}).map(([id, offer]) => [id, offer.name]),
+    ...(server.plugins.data ?? []).map((p) => [p.id, p.name]),
+  ]);
   return (
-    <Group.Provider value="client">
-      <div className="grid gap-4">
-        <AppUpdateNotice />
-        <PluginList plugins={plugins} />
-        {plugins.data && <AvailablePlugins installed={plugins.data} onInstalled={plugins.reload} />}
+    <Group.Provider value={group.target}>
+      <div className={updatesOnly ? "grid gap-2" : "grid gap-4"}>
+        <PluginNames.Provider value={names}>
+          {rows.length === 0 ? <p className="text-sm text-muted-foreground">{transportsOnly ? "No transports installed." : "No plugins installed."}</p> : (
+            <ul className="grid gap-3" role="list">
+              {rows.map(({ plugin, offer }) => (
+                <li key={plugin.id} tabIndex={-1} ref={justInstalled === plugin.id ? newCard : undefined}>
+                  <ErrorBoundary fallback={(e) => <p role="alert" className="text-sm text-destructive">{plugin.name} could not be shown: {e.message}</p>}>
+                    <PluginCard plugin={plugin} offer={offer} updatesOnly={updatesOnly} onChanged={reload} />
+                  </ErrorBoundary>
+                </li>
+              ))}
+            </ul>
+          )}
+          {!updatesOnly && catalogueError}
+          {!updatesOnly && group.allowed && offers.data && (
+            <AvailablePlugins installed={installed} catalogue={offers.data} transportsOnly={transportsOnly}
+              onInstalled={(id) => { setJustInstalled(id); reload(); }} />
+          )}
+        </PluginNames.Provider>
       </div>
     </Group.Provider>
   );
 }
 
-/** Warns before updating the app when its latest release would stop plugins on this computer from running. */
-function AppUpdateNotice() {
-  const update = useAsync(clientPluginApi.appUpdate);
-  // A check that failed, such as offline, knows nothing to warn about.
-  if (!update.data) return null;
-  return (
-    <div role="status" className={`grid gap-1.5 rounded-lg border p-4 text-sm ${TONE.amber}`}>
-      <p className="font-bold">App {update.data.version} would stop these plugins from working</p>
-      <ul className="grid gap-0.5" role="list">
-        {(update.data.plugins ?? []).map((p) => (
-          <li key={p.id}>{p.name}: {p.fix ? `update it to ${p.fix} before updating the app.` : "no version supports the new app yet, so wait before updating."}</li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-function PluginList({ plugins }: { plugins: ReturnType<typeof useAsync<PluginInfo[]>> }) {
-  const { reload } = plugins;
-  useEffect(() => onEvent("plugin.state", reload), [reload]);
-
-  if (plugins.error) return <p role="alert" className="text-sm text-destructive">{plugins.error}</p>;
-  if (!plugins.data) return <p className="text-sm text-muted-foreground">Loading plugins…</p>;
-  if (plugins.data.length === 0) return <p className="text-sm text-muted-foreground">No plugins installed.</p>;
-  return (
-    <PluginNames.Provider value={Object.fromEntries(plugins.data.map((p) => [p.id, p.name]))}>
-    <ul className="grid gap-3" role="list">
-      {plugins.data.map((plugin) => (
-        <li key={plugin.id}>
-          <ErrorBoundary fallback={(e) => <p role="alert" className="text-sm text-destructive">{plugin.name} could not be shown: {e.message}</p>}>
-            <PluginCard plugin={plugin} onChanged={plugins.reload} />
-          </ErrorBoundary>
-        </li>
-      ))}
-    </ul>
-    </PluginNames.Provider>
-  );
-}
-
-/** The newest version of each catalogue plugin that is not installed, with an Install button. */
-function AvailablePlugins({ installed, onInstalled }: { installed: PluginInfo[]; onInstalled: () => void }) {
-  const catalogue = useAsync(clientPluginApi.available);
+/** Compatible plugins not yet installed on this host. */
+function AvailablePlugins({ installed, catalogue, transportsOnly, onInstalled }: {
+  transportsOnly: boolean;
+  installed: PluginInfo[]; catalogue: Record<string, PluginOffer>; onInstalled: (id: string) => void;
+}) {
+  const target = useContext(Group);
+  const names = useContext(PluginNames);
   const [installing, setInstalling] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  if (catalogue.error) return <p role="alert" className="text-sm text-destructive">The plugin catalogue could not be read: {catalogue.error}</p>;
-  const offers = Object.entries(catalogue.data?.plugins ?? {})
-    .filter(([id]) => !installed.some((p) => p.id === id))
-    .map(([id, versions]) => ({ id, ...versions[versions.length - 1] }));
+  const [error, setError] = useState<{ id: string; message: string }>();
+  const offers = Object.entries(catalogue)
+    .filter(([id, offer]) => (!transportsOnly || offer.transport) && !offer.from && !installed.some((p) => p.id === id))
+    .map(([id, offer]) => ({ id, ...offer }))
+    .sort((a, b) => a.name.localeCompare(b.name));
   if (offers.length === 0) return null;
 
   const install = async (id: string, version: string) => {
     setInstalling(id);
-    setError(null);
+    setError(undefined);
     try {
-      await clientPluginApi.install(id, version);
-      onInstalled();
+      await pluginsFor(target).install(id, version);
+      onInstalled(id);
     } catch (e) {
-      setError(errorMessage(e));
+      setError({ id, message: errorMessage(e) });
     } finally {
       setInstalling(null);
     }
   };
   return (
-    <div className="grid gap-2">
-      <h3 className="text-sm font-bold">Available to install</h3>
-      <ul className="grid gap-2" role="list">
-        {offers.map((offer) => (
-          <li key={offer.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4">
-            <div className="grid min-w-0 gap-0.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-bold [overflow-wrap:anywhere]">{offer.name}</span>
-                <span className="text-xs text-muted-foreground">{offer.version}</span>
+    <Collapsible defaultOpen={target === "client"}>
+      <CollapsibleTrigger className="group flex w-full items-center gap-2 text-sm font-bold">
+        <ChevronDown className="size-4 transition-transform group-data-[panel-open]:rotate-180" aria-hidden="true" />
+        Available to install ({offers.length})
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <ul className="mt-3 grid gap-2" role="list">
+          {offers.map((offer) => (
+            <li key={offer.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4">
+              <div className="grid min-w-0 flex-[1_1_14rem] gap-0.5 [overflow-wrap:anywhere]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-bold">{offer.name}</span>
+                  <span className="text-xs text-muted-foreground">{offer.version}</span>
+                </div>
+                {offer.description && <p className="text-sm text-muted-foreground">{offer.description}</p>}
+                {!!offer.required?.length && (
+                  <p className="mt-1 text-xs font-medium">
+                    Also installs and enables {offer.required.map((id) => names[id] ?? id).join(", ")} on the server if needed.
+                  </p>
+                )}
               </div>
-              {offer.description && <p className="text-sm text-muted-foreground">{offer.description}</p>}
-            </div>
-            <Button size="sm" variant="outline" disabled={installing !== null} onClick={() => void install(offer.id, offer.version)}>
-              {installing === offer.id ? "Installing…" : `Install ${offer.name}`}
-            </Button>
-          </li>
-        ))}
-      </ul>
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    </div>
+              <Button size="sm" variant="outline" disabled={installing !== null} onClick={() => void install(offer.id, offer.version)}>
+                {installing === offer.id ? "Installing…" : `Install ${offer.name}`}
+              </Button>
+              {error?.id === offer.id && (
+                <div className="min-w-0 basis-full">
+                  <ErrorDetails message={`Couldn’t install ${offer.name}.`} error={error.message} />
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
@@ -148,11 +166,13 @@ function stateOf(p: PluginInfo): { label: string; tone?: StatusTone } {
   if (!p.enabled) return { label: "Disabled" };
   if (p.state === "stopped" && p.message) return { label: "Paused", tone: "warning" };
   if (p.state === "crashed") return { label: "Crashed", tone: "destructive" };
-  if (p.state === "running") return { label: "Running", tone: "positive" };
+  if (p.state === "running") return p.message ? { label: "Limited", tone: "warning" } : { label: "Running", tone: "positive" };
   return { label: "Starting", tone: "neutral" };
 }
 
-function PluginCard({ plugin, onChanged }: { plugin: PluginInfo; onChanged: () => void }) {
+function PluginCard({ plugin, offer, updatesOnly, onChanged }: {
+  plugin: PluginInfo; offer?: PluginOffer; updatesOnly: boolean; onChanged: () => void;
+}) {
   const group = useContext(Group);
   const pluginApi = pluginsFor(group);
   const restarts = useRestarts();
@@ -160,33 +180,25 @@ function PluginCard({ plugin, onChanged }: { plugin: PluginInfo; onChanged: () =
   const panels = usePlacements("settings.section").filter((p) => p.plugin === plugin.id && p.category === "plugin");
   const fields = formFields(plugin, group);
   const hasSettings = can("PluginService.SetSettings") && (panels.length > 0 || fields.length > 0);
+  // A catalogue refresh must never change the version being confirmed.
+  const [reviewing, setReviewing] = useState<PluginOffer>();
+  if (reviewing && (reviewing.version !== offer?.version || reviewing.from !== offer.from)) setReviewing(undefined);
   const [pending, setPending] = useState<Pending | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const state = stateOf(plugin);
+  const update = offer && { plugin: plugin.id, from: offer.from, to: offer.version, url: offer.url };
 
-  const toggle = async (on: boolean, confirmed = false) => {
+  const run = async (change: () => Promise<Pending | null>) => {
     setBusy(true);
     setError(null);
     try {
-      if (!confirmed && on) {
-        const unmet = await unmetDependencies(plugin);
-        if (plugin.tools.length || unmet.required.length || unmet.optional.length) {
-          setPending({ kind: "enable", unmet });
-          return;
-        }
-      } else if (!confirmed) {
-        const dependents = await pluginApi.dependents(plugin.id);
-        if (dependents.length) {
-          setPending({ kind: "disable", dependents });
-          return;
-        }
+      const preview = await change();
+      if (preview) {
+        setPending(preview);
+        return;
       }
-      if (on) await pluginApi.enable(plugin.id);
-      else await pluginApi.disable(plugin.id);
-      // Turning the plugin off or on restarts it; its UI changes when the app next loads it.
       restarts.forget({ kind: "plugin", group, plugin: plugin.id, name: plugin.name });
-      if (plugin.placements.length > 0) restarts.add({ kind: "app", plugin: plugin.id, name: plugin.name });
       onChanged();
     } catch (e) {
       setError(errorMessage(e));
@@ -194,42 +206,104 @@ function PluginCard({ plugin, onChanged }: { plugin: PluginInfo; onChanged: () =
       setBusy(false);
     }
   };
+  const toggle = (on: boolean, confirmed = false) => run(async () => {
+    if (!confirmed && on) {
+      const unmet = await unmetDependencies(plugin);
+      if (plugin.tools.length || unmet.required.length || unmet.optional.length) {
+        return { kind: "enable", unmet };
+      }
+    } else if (!confirmed) {
+      const dependents = await pluginApi.dependents(plugin.id);
+      if (dependents.length) {
+        return { kind: "disable", dependents };
+      }
+    }
+    if (on) await pluginApi.enable(plugin.id);
+    else await pluginApi.disable(plugin.id);
+    return null;
+  });
+  const install = (version: string) => {
+    setReviewing(undefined);
+    void run(async () => {
+      await pluginApi.install(plugin.id, version);
+      return null;
+    });
+  };
   const confirm = () => {
     if (!pending) return;
     void toggle(pending.kind === "enable", true);
     setPending(null);
   };
 
+  const versions = (
+    <span className="inline-flex flex-wrap items-center gap-1 text-xs tabular-nums">
+      <span className="text-muted-foreground">{plugin.version}</span>
+      {update && (
+        <span className="font-semibold">
+          → <ReleasePreview range={update}>{update.to}</ReleasePreview>
+        </span>
+      )}
+    </span>
+  );
+  const heading = (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className={updatesOnly ? "flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1" : "grid min-w-0 flex-[1_1_12rem] gap-0.5 [overflow-wrap:anywhere]"}>
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="text-sm font-bold [overflow-wrap:anywhere]">{plugin.name}</h3>
+          {!updatesOnly && versions}
+          <StatusBadge tone={state.tone}>{state.label}</StatusBadge>
+        </div>
+        {updatesOnly && versions}
+        {!updatesOnly && plugin.description && <p className="text-sm text-muted-foreground">{plugin.description}</p>}
+      </div>
+      {update && (
+        <Dialog open={!!reviewing} onOpenChange={(open) => setReviewing(open ? offer : undefined)}>
+          <Button size="sm" variant="outline" className="ms-auto" disabled={busy} aria-label={`Update ${plugin.name}`}
+            onClick={() => setReviewing(offer)}>{busy && updatesOnly ? "Updating…" : "Update…"}</Button>
+          <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Update {plugin.name}?</DialogTitle>
+              <DialogDescription>
+                From {update.from} to {update.to} {group === "client" ? "on this computer" : "on the server"}.
+                {plugin.enabled && " The plugin restarts after updating."}
+              </DialogDescription>
+            </DialogHeader>
+            <ReleaseNotes range={update} />
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setReviewing(undefined)}>Cancel</Button>
+              <Button onClick={() => install(update.to)}>Update</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+      {!updatesOnly && can(plugin.enabled ? "PluginService.Disable" : "PluginService.Enable") && (
+        <Switch
+          checked={plugin.enabled}
+          disabled={busy || plugin.incompatible.length > 0}
+          aria-label={`Enable ${plugin.name}`}
+          onCheckedChange={(on) => void toggle(on)}
+        />
+      )}
+    </div>
+  );
+  const failure = error && <p role="alert" className="text-sm text-destructive">{error}</p>;
+  if (updatesOnly) return <article className="grid gap-1">{heading}{failure}</article>;
+
   return (
     <article className="grid gap-3 rounded-lg border bg-card p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="grid min-w-0 gap-0.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-bold [overflow-wrap:anywhere]">{plugin.name}</h3>
-            <span className="text-xs text-muted-foreground">{plugin.version}</span>
-            <StatusBadge tone={state.tone}>{state.label}</StatusBadge>
-          </div>
-          {plugin.description && <p className="text-sm text-muted-foreground">{plugin.description}</p>}
-        </div>
-        {can(plugin.enabled ? "PluginService.Disable" : "PluginService.Enable") && (
-          <Switch
-            checked={plugin.enabled}
-            disabled={busy || plugin.incompatible.length > 0}
-            aria-label={`Enable ${plugin.name}`}
-            onCheckedChange={(on) => void toggle(on)}
-          />
-        )}
-      </div>
+      {heading}
 
       {plugin.incompatible.length > 0 && (
         <ul className="list-disc pl-5 text-sm text-muted-foreground">
           {plugin.incompatible.map((reason) => <li key={reason}>{reason}</li>)}
         </ul>
       )}
-      {plugin.features.length > 0 && <FeatureList features={plugin.features} onChanged={onChanged} />}
-      {plugin.enabled && plugin.state === "stopped" && plugin.message && <p role="status">{plugin.message}</p>}
+      {plugin.features.length > 0 && <FeatureList plugin={plugin} onChanged={onChanged} />}
+      {plugin.enabled && (plugin.state === "stopped" || plugin.state === "running") && plugin.message && (
+        <p role="status" className="text-sm [overflow-wrap:anywhere]">{plugin.message}</p>
+      )}
       {plugin.enabled && plugin.state === "crashed" && <Crash id={plugin.id} message={plugin.message} />}
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {failure}
       {hasSettings && (
         <Collapsible className="plugin-settings">
           <CollapsibleTrigger className="plugin-settings-trigger">
@@ -246,7 +320,7 @@ function PluginCard({ plugin, onChanged }: { plugin: PluginInfo; onChanged: () =
       )}
 
       <Dialog open={pending !== null} onOpenChange={(open) => !open && setPending(null)}>
-        <DialogContent>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{pending?.kind === "disable" ? `Disable ${plugin.name}?` : `Enable ${plugin.name}?`}</DialogTitle>
             <DialogDescription>
@@ -280,11 +354,12 @@ function Crash({ id, message }: { id: string; message: string }) {
 }
 
 function DependentList({ dependents }: { dependents: Dependent[] }) {
+  const names = useContext(PluginNames);
   return (
     <ul className="grid gap-2 text-sm">
       {dependents.map((d) => (
         <li key={d.plugin}>
-          <span className="font-bold">{d.plugin}</span>
+          <span className="font-bold">{names[d.plugin] ?? d.plugin}</span>
           {d.required && " stops running. "}
           {d.contributions.length > 0 && <span className="text-muted-foreground">Loses {d.contributions.join(", ")}.</span>}
         </li>
@@ -302,8 +377,8 @@ async function unmetDependencies(plugin: PluginInfo): Promise<Unmet> {
   return { required: required.filter((id) => !enabled.has(id)), optional: optional.filter((id) => !enabled.has(id)) };
 }
 
-/** The plugin's features, each on or off, and for one that is off what it needs, with a way to turn that on where there is one. */
-function FeatureList({ features, onChanged }: { features: Feature[]; onChanged: () => void }) {
+function FeatureList({ plugin, onChanged }: { plugin: PluginInfo; onChanged: () => void }) {
+  const running = plugin.enabled && plugin.state === "running";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // What a feature needs is on the server, for a plugin on this computer as for the server's.
@@ -320,18 +395,19 @@ function FeatureList({ features, onChanged }: { features: Feature[]; onChanged: 
     }
   };
   const install = async (id: string) => {
-    const versions = (await serverPlugins.available()).plugins?.[id] ?? [];
-    if (versions.length === 0) throw new Error(`${id} is not in the plugin catalogue.`);
-    await serverPlugins.install(id, versions[versions.length - 1].version);
+    const offer = (await serverPlugins.offers())[id];
+    if (!offer) throw new Error(`No compatible version of ${id} is available to install on the server.`);
+    if (offer.from) throw new Error(`${id} is already installed on the server.`);
+    await serverPlugins.install(id, offer.version);
   };
   return (
     <div className="grid gap-1.5">
       <h4 className="text-sm font-bold">Features</h4>
       <ul className="grid gap-1.5 text-sm" role="list">
-        {features.map((f) => (
+        {plugin.features.map((f) => (
           <li key={f.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span>{f.label}</span>
-            <StatusBadge tone={f.available ? "positive" : undefined}>{f.available ? "On" : "Off"}</StatusBadge>
+            {running && f.available ? <StatusBadge tone="positive">On</StatusBadge> : <StatusBadge>Off</StatusBadge>}
             {f.missing.map((m) => (
               <span key={m.plugin} className="flex items-center gap-2 text-muted-foreground">
                 <NeedsNote plugins={[m.plugin]} reason={m.reason} />
@@ -352,6 +428,8 @@ function FeatureList({ features, onChanged }: { features: Feature[]; onChanged: 
 }
 
 function EnablePreview({ plugin, unmet: { required, optional } }: { plugin: PluginInfo; unmet: Unmet }) {
+  const names = useContext(PluginNames);
+  const list = (ids: string[]) => ids.map((id) => names[id] ?? id).join(", ");
   return (
     <div className="grid gap-3 text-sm">
       {plugin.tools.length > 0 && (
@@ -362,8 +440,8 @@ function EnablePreview({ plugin, unmet: { required, optional } }: { plugin: Plug
           </ul>
         </div>
       )}
-      {required.length > 0 && <p>Needs {required.join(", ")} to be enabled.</p>}
-      {optional.length > 0 && <p className="text-muted-foreground">Does more with {optional.join(", ")}, if enabled.</p>}
+      {required.length > 0 && <p>Needs {list(required)} to be enabled.</p>}
+      {optional.length > 0 && <p className="text-muted-foreground">Does more with {list(optional)}, if enabled.</p>}
     </div>
   );
 }
@@ -371,16 +449,14 @@ function EnablePreview({ plugin, unmet: { required, optional } }: { plugin: Plug
 // Matches the tiers and Ask first default of the core tools in the agent settings.
 function ToolRow({ tool }: { tool: Tool }) {
   return (
-    <li className="flex items-center justify-between gap-3 px-3 py-2">
-      <div className="grid min-w-0 gap-0.5">
-        <span className="font-mono text-xs">{tool.name}</span>
-        <span className="text-xs text-muted-foreground">{tool.description}</span>
-      </div>
-      <div className="flex shrink-0 items-center gap-2">
+    <li className="grid gap-1 px-3 py-2 text-xs">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="mr-auto font-mono">{tool.name}</span>
         {tool.badge === "interrupting" && <Badge className={TONE.amber}>Interrupts your work</Badge>}
         {tool.badge === "reversible" && <Badge className={TONE.blue}>Changes state</Badge>}
         {tool.askFirst && <Badge className={TONE.neutral}>Ask first</Badge>}
       </div>
+      <p className="text-muted-foreground">{tool.description}</p>
     </li>
   );
 }

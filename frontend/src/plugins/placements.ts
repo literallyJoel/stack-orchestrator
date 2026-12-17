@@ -38,6 +38,27 @@ export function featureOn(plugins: PluginInfo[], plugin: string, feature: string
 
 type PluginSnapshots = { data?: PluginInfo[]; atConnect?: PluginInfo[] };
 
+export type UIChange = { plugin: string; name: string; version?: string };
+
+// Compare bundles before filtering live features. A service starting or stopping
+// can change the available features without replacing any code in the app.
+function changedBundles(loaded: Placed[], installed: Placed[], plugins: PluginInfo[]): UIChange[] {
+  // The server picker loads current connection forms each time it opens.
+  const versions = (items: Placed[]) => new Map(items
+    .filter((p) => p.slot !== "connection.targetForm")
+    .map((p) => [p.plugin, p.version]));
+  const before = versions(loaded);
+  const after = versions(installed);
+  const changes: UIChange[] = [];
+  for (const plugin of new Set([...before.keys(), ...after.keys()])) {
+    const version = after.get(plugin);
+    if (before.get(plugin) === version) continue;
+    const name = plugins.find((p) => p.id === plugin)?.name ?? plugin;
+    changes.push({ plugin, name, version });
+  }
+  return changes;
+}
+
 // Only feature gates update live. Replacing a placement's bundle requires
 // reconnecting, even when the server already reports a new version.
 export function usePluginPlacements(server: PluginSnapshots, desktop?: PluginSnapshots) {
@@ -47,19 +68,25 @@ export function usePluginPlacements(server: PluginSnapshots, desktop?: PluginSna
     () => loaded.filter((p) => !p.feature || featureOn(known, p.plugin, p.feature)),
     [loaded, known],
   );
-  return { known, placements };
+  const installedServer = server.data ?? server.atConnect;
+  const installedDesktop = desktop?.data ?? desktop?.atConnect;
+  const uiChanges = useMemo(
+    () => changedBundles(loaded, placementsOf(installedServer ?? [], installedDesktop), known),
+    [loaded, known, installedServer, installedDesktop],
+  );
+  return { known, placements, uiChanges };
 }
 
 /**
- * The server's plugins, read as the app connects and again each time one
+ * Installed plugins, read as the app connects and again each time one
  * changes state, which is when a feature may turn on or off. atConnect is the
  * first read, which placements come from: plugins with UI take effect when the
  * app next connects.
  */
-export function useLivePlugins() {
+export function useLivePlugins(list = pluginApi.list) {
   const [changes, setChanges] = useState(0);
   useEffect(() => onEvent("plugin.state", () => setChanges((c) => c + 1)), []);
-  const plugins = useAsync(pluginApi.list, changes);
+  const plugins = useAsync(list, changes);
   const [atConnect, setAtConnect] = useState<PluginInfo[]>();
   if (!atConnect && plugins.data) setAtConnect(plugins.data);
   return { ...plugins, atConnect };
