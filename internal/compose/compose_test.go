@@ -28,17 +28,17 @@ var _ = ginkgo.Describe("Compose discovery", func() {
 		Expect(got).To(BeEmpty())
 	})
 
-	ginkgo.It("sorts services and identifies their sources", func() {
+	ginkgo.It("sorts services and reads sources and health checks", func() {
 		out := []byte(`{"name":"p","services":{
-		"web":{"image":"app:dev","build":{"context":"/work/app"}},
-		"db":{"image":"mysql:8.0"},
-		"api":{"build":{"context":"/work/api"}}}}`)
+		"web":{"image":"app:dev","build":{"context":"/work/app"},"healthcheck":{"test":["CMD","true"]},"labels":{"traefik.enable":"true"}},
+		"db":{"image":"mysql:8.0","healthcheck":{"disable":true}},
+		"api":{"build":{"context":"/work/api"},"healthcheck":{"test":["NONE"]}}}}`)
 		got, err := ParseServices(out)
 		Expect(err).NotTo(HaveOccurred())
 		want := []Service{
 			{Name: "api", Context: "/work/api"},
 			{Name: "db", Image: "mysql:8.0"},
-			{Name: "web", Image: "app:dev", Context: "/work/app"},
+			{Name: "web", Image: "app:dev", Context: "/work/app", Healthcheck: true, Labels: map[string]string{"traefik.enable": "true"}},
 		}
 		Expect(got).To(Equal(want))
 	})
@@ -59,7 +59,7 @@ var _ = ginkgo.Describe("Compose discovery", func() {
 test "$DOCKER_CONTEXT" = dev && test -f compose.yml || exit 8
 case "$1" in
 ps) printf "dev-old-1\told\ndev-web-1\tweb\n";;
-rm) printf '%s\n' "$@" > removed;;
+stop|rm) printf '%s\n' "$@" >> removed;;
 *) exit 9;;
 esac
 `
@@ -70,6 +70,6 @@ esac
 		Expect(RemoveStrays(ctx, project, []string{"web"}, func(string) {})).To(Succeed())
 		got, err := os.ReadFile(filepath.Join(dir, "removed"))
 		Expect(err).NotTo(HaveOccurred())
-		Expect(string(got)).To(Equal("rm\n-f\ndev-old-1\n"))
+		Expect(string(got)).To(Equal("stop\ndev-old-1\nrm\ndev-old-1\n"))
 	})
 })
