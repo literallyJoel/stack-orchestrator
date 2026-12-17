@@ -1,0 +1,11 @@
+{
+  "name": "stack-orchestrator",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "plugins/*"
+  ],
+  "devDependencies": {
+    "postcss": "^8.5.33"
+  }
+}

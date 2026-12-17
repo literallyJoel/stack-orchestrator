@@ -16,18 +16,21 @@ tasks:
     cmds:
       - task: install:frontend:deps:{{.PACKAGE_MANAGER}}
 
+  # The frontend is a workspace of the repository's npm project, which holds
+  # the lockfile and node_modules.
   install:frontend:deps:npm:
-    dir: frontend
     sources:
-      - package.json
       - package-lock.json
+      - package.json
+      - frontend/package.json
+      - plugins/*/package.json
     generates:
       - node_modules
     preconditions:
       - sh: npm version
         msg: "Looks like npm isn't installed. Npm is part of the Node installer: https://nodejs.org/en/download/"
     cmds:
-      - npm install
+      - npm ci --no-audit --no-fund
 
   install:frontend:deps:bun:
     dir: frontend
