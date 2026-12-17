@@ -4,6 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { api, type Stack } from "@/lib/api";
 import { StackPanel } from "./StackPanel";
+import { asAdmin } from "@/test/permissions";
+import { can } from "@/lib/host";
+
+asAdmin();
 
 vi.mock("@/lib/api", () => ({
   api: {
@@ -14,6 +18,20 @@ vi.mock("@/lib/api", () => ({
 }));
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("shows viewers logs without restart or build controls", async () => {
+  vi.mocked(can).mockImplementation((method) => method === "StackService.Logs");
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  vi.mocked(api.stackServices).mockResolvedValue([{ name: "web", repos: [], image: "nginx" }]);
+  vi.mocked(api.stackStatus).mockResolvedValue([]);
+  vi.mocked(api.serviceUpdates).mockResolvedValue({});
+  const stack: Stack = {
+    id: "dev", name: "Dev", projectName: "dev", composeFiles: [], profiles: [], serviceRepos: {}, serviceTags: {},
+  };
+  render(<StackPanel workspaceRoot="/work" stack={stack} onTagsChanged={() => undefined} />);
+  expect(await screen.findByRole("button", { name: "View logs" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Restart|Build|Start|Stop/ })).toBeNull();
+});
 
 it("preserves the selected service when pinning and restores the pinned order on reopening", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));

@@ -1,14 +1,16 @@
 import { useServerKey } from "@/lib/serverConnection";
 import { useState, type ReactNode } from "react";
 import { Menu } from "@base-ui/react/menu";
-import { ArrowUpRight, ChevronDownIcon, ChevronRight, Hammer, Layers, Play, RotateCw, ScrollText, Search } from "lucide-react";
-import { api, type Container, type RepoUpdate, type ServiceView, type Stack } from "@/lib/api";
+import { ArrowUpRight, ChevronDownIcon, ChevronRight, Hammer, Layers, RotateCw, ScrollText, Search } from "lucide-react";
+import { api, type Container, type RepoUpdate, type ServiceView, type Stack, type TagEdit } from "@/lib/api";
 import { useAsync } from "@/lib/useAsync";
 import { useMediaQuery, widePanelQuery } from "@/lib/useMediaQuery";
 import { useTagGroups } from "@/lib/useTagGroups";
 import { offeredProfiles, summariseStack } from "@/lib/stackSummary";
-import { selectTagRow, groupedTagRows, matchesTags, tagOptions, tagLabel, tagSuggestionsFor, tagsForItem, type TagGroupRow, type TagRow } from "@/lib/tags";
+import { groupedTagRows, matchesTags, tagOptions, tagLabel, tagSuggestionsFor, tagsForItem, type TagGroupRow, type TagRow } from "@/lib/tags";
 import { useActions } from "@/lib/actions";
+import { can } from "@/lib/host";
+import { Slot } from "@/plugins/Slot";
 import { useInlineJob } from "@/lib/inlineJob";
 import { repoState } from "@/lib/repoState";
 import { Badge } from "@/components/ui/badge";
@@ -21,10 +23,12 @@ import { ConfirmButton } from "./ConfirmButton";
 import { ServiceIcon } from "./ServiceIcon";
 import { ItemTags, TagBadges, TagFilters, TagGroupHeading, TaggedList, TagTableCell, tagIndent, tagRowKey } from "./TagBrowser";
 import { CheckoutPreview } from "./CheckoutPreview";
+import { BandStripe } from "@/components/ui/band-stripe";
 import { Switch } from "@/components/ui/switch";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Label } from "@/components/ui/label";
 import { RunningFrom } from "./RunningFrom";
+import { StartButton } from "./StartButton";
 
 type Props = { stack: Stack };
 type StackService = ServiceView & {
@@ -33,8 +37,7 @@ type StackService = ServiceView & {
   overlayOnly: boolean;
   updates: RepoUpdate[];
 };
-type ServiceTags = Awaited<ReturnType<typeof api.setServiceTags>>;
-type Selection = { name: string; path: string | null };
+type ServiceTags = Awaited<ReturnType<typeof api.editServiceTags>>;
 
 /** Remount this panel (with a key) when the stack changes. */
 export function StackPanel({ stack, workspaceRoot, activeOverlayId, onTagsChanged }: Props & {
@@ -49,7 +52,6 @@ export function StackPanel({ stack, workspaceRoot, activeOverlayId, onTagsChange
   const [view, setView] = useState<View>("browse");
   const [onlyOverlays, setOnlyOverlays] = useState(false);
   const [query, setQuery] = useState("");
-  const [selection, setSelection] = useState<Selection>();
   const pinKey = useServerKey(`stack-service-pins:${JSON.stringify([workspaceRoot, stack.id])}`);
   const [tagUpdate, setTagUpdate] = useState<{ stack: Stack; tags: ServiceTags }>();
   const sideBySide = useMediaQuery(widePanelQuery);
@@ -74,9 +76,7 @@ export function StackPanel({ stack, workspaceRoot, activeOverlayId, onTagsChange
   }));
   const summary = summariseStack(allServices.map((s) => s.name), existing);
   const availableTags = tagOptions(allServices.flatMap((svc) => svc.tags));
-  const groups = useTagGroups(pinKey, availableTags, () => {
-    if (selected) setSelection({ name: selected.item.name, path: selected.path });
-  });
+  const groups = useTagGroups(pinKey, availableTags);
   const needle = query.trim().toLowerCase();
   const visible = allServices.filter((svc) =>
     (!onlyOverlays || svc.overlayOnly || Boolean(svc.container?.overlay)) &&
@@ -87,7 +87,7 @@ export function StackPanel({ stack, workspaceRoot, activeOverlayId, onTagsChange
   const rows: TagRow<StackService>[] = availableTags.length > 0
     ? groupedTagRows(visible, groups.pinned, groups.collapsed)
     : visible.map((service) => ({ kind: "item", item: service, path: null, depth: 0, hidden: false }));
-  const selected = selectTagRow(rows, selection?.name, selection?.path);
+  const { selectedRow: selected, groupControls } = groups.forRows(rows);
   const humaniseName = stack.name === stack.id && stack.name.includes("-");
   const busy = services.loading || containers.loading;
 
@@ -97,14 +97,14 @@ export function StackPanel({ stack, workspaceRoot, activeOverlayId, onTagsChange
     disabled: !svc.container || svc.overlayOnly,
   });
 
-  const saveTags = async (service: string, tags: string[]) => {
-    if (selected?.item.name === service) setSelection({ name: service, path: selected.path });
-    const updated = await api.setServiceTags(stack.id, service, tags);
+  const saveTags = async (service: string, edit: TagEdit) => {
+    if (selected?.item.name === service) groups.select(service, selected.path);
+    const updated = await api.editServiceTags(stack.id, service, edit);
     setTagUpdate({ stack, tags: updated });
     onTagsChanged();
   };
 
-  const groupHeading = (group: TagGroupRow) => <TagGroupHeading group={group} {...groups.groupControls(group)} />;
+  const groupHeading = (group: TagGroupRow) => <TagGroupHeading group={group} {...groupControls(group)} />;
 
   const details = selected && (
     <ServiceDetails
@@ -112,8 +112,11 @@ export function StackPanel({ stack, workspaceRoot, activeOverlayId, onTagsChange
       stackId={stack.id}
       service={selected.item}
       actions={actions}
-      tagSuggestions={tagSuggestions}
-      saveTags={saveTags}
+      tagEditor={can("StackService.EditServiceTags") && (
+        <ItemTags name={selected.item.name} label="Service tags" tags={selected.item.tags}
+          editor={groups.editorFor(selected.item.name)} suggestions={tagSuggestions}
+          onSave={(edit) => saveTags(selected.item.name, edit)} />
+      )}
     />
   );
 
@@ -121,6 +124,7 @@ export function StackPanel({ stack, workspaceRoot, activeOverlayId, onTagsChange
     <div className="stack-workspace">
       <section className="stack-console" aria-labelledby="active-stack-heading">
         <div className="stack-overview">
+          <BandStripe />
           <div>
             <p className="section-label">Active stack</p>
             <h1 id="active-stack-heading" className="stack-heading" data-humanised={humaniseName || undefined}>
@@ -149,11 +153,13 @@ export function StackPanel({ stack, workspaceRoot, activeOverlayId, onTagsChange
         </div>
         <div className="stack-operations">
           <div className="flex flex-wrap items-center gap-2">
-            <Button onClick={() => startJob(api.stackUp(stack.id))}><Play aria-hidden="true" />Start</Button>
-            <Button variant="outline" onClick={() => startJob(api.stackBuild(stack.id))}>
-              <Hammer aria-hidden="true" />Build
-            </Button>
-            <ConfirmButton
+            {can("StackService.Up") && <StartButton stack={stack} />}
+            {can("StackService.Build") && (
+              <Button variant="outline" onClick={() => startJob(api.stackBuild(stack.id))}>
+                <Hammer aria-hidden="true" />Build
+              </Button>
+            )}
+            {can("StackService.Down") && <ConfirmButton
               label="Stop"
               size="default"
               title={`Stop ${stack.name}?`}
@@ -162,7 +168,8 @@ export function StackPanel({ stack, workspaceRoot, activeOverlayId, onTagsChange
               confirmVariant="destructive"
               disabled={summary.state === "not-started"}
               onConfirm={() => startJob(api.stackDown(stack.id))}
-            />
+            />}
+            <Slot name="stack.actions" item={{ id: stack.id, name: stack.name, active: true }} />
           </div>
           <Button variant="ghost" title="Refresh stack status" disabled={busy} onClick={() => { services.reload(); containers.reload(); serviceUpdates.reload(); }}>
             <RotateCw aria-hidden="true" />
@@ -170,7 +177,7 @@ export function StackPanel({ stack, workspaceRoot, activeOverlayId, onTagsChange
           </Button>
         </div>
         <RunningFrom stack={stack} activeOverlayId={activeOverlayId} />
-        <ProfileSwitches stack={stack} />
+        {can("StackService.SetProfiles") && <ProfileSwitches stack={stack} />}
       </section>
 
       <section className="service-browser" aria-labelledby="services-heading">
@@ -225,7 +232,7 @@ export function StackPanel({ stack, workspaceRoot, activeOverlayId, onTagsChange
           </div>
         ) : (
           <div className="service-browser-body">
-            <TaggedList className="service-list" rows={rows} selected={selected} groupControls={groups.groupControls}
+            <TaggedList className="service-list" rows={rows} selected={selected} groupControls={groupControls}
               inlineDetails={!sideBySide && details} renderItem={(row, isSelected) => {
                 const svc = row.item;
                 const { container, updates } = svc;
@@ -235,7 +242,7 @@ export function StackPanel({ stack, workspaceRoot, activeOverlayId, onTagsChange
                     className="service-list-item"
                     style={tagIndent(row.depth)}
                     aria-pressed={isSelected}
-                    onClick={() => setSelection({ name: svc.name, path: row.path })}
+                    onClick={() => groups.select(svc.name, row.path)}
                   >
                     <ServiceIcon service={svc} />
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -308,12 +315,11 @@ function ProfileSwitches({ stack }: Props) {
 
 type Actions = (svc: StackService) => { restart: () => void; logs: () => void; disabled: boolean };
 
-function ServiceDetails({ stackId, service, actions, tagSuggestions, saveTags }: {
+function ServiceDetails({ stackId, service, actions, tagEditor }: {
   stackId: string;
   service: StackService;
   actions: Actions;
-  tagSuggestions: string[];
-  saveTags: (service: string, tags: string[]) => Promise<void>;
+  tagEditor: ReactNode;
 }) {
   const { openOverlay } = useActions();
   const { container, updates, overlayOnly } = service;
@@ -344,16 +350,17 @@ function ServiceDetails({ stackId, service, actions, tagSuggestions, saveTags }:
           </div>
         )}
       </dl>
-      <ItemTags name={service.name} tags={service.tags} label="Service tags" suggestions={tagSuggestions} onSave={(tags) => saveTags(service.name, tags)} />
+      {tagEditor}
       {overlayOnly ? (
         <p className="text-sm text-muted-foreground">Defined by an overlay branch. Switch back to the main checkouts to remove this service.</p>
       ) : (
         <div className="flex flex-wrap gap-2">
           <Button size="sm" disabled={act.disabled} onClick={act.logs}><ScrollText aria-hidden="true" />View logs</Button>
-          <Button size="sm" variant="outline" disabled={act.disabled} onClick={act.restart}><RotateCw aria-hidden="true" />Restart</Button>
-          {!act.disabled && service.repos.length > 0 && (
+          {can("StackService.Restart") && <Button size="sm" variant="outline" disabled={act.disabled} onClick={act.restart}><RotateCw aria-hidden="true" />Restart</Button>}
+          {can("StackService.UpdateServiceRepos") && !act.disabled && service.repos.length > 0 && (
             <ServiceRepoUpdate stackId={stackId} service={service.name} summaries={updates} />
           )}
+          <Slot name="service.actions" item={{ stackId, name: service.name }} />
         </div>
       )}
     </section>
@@ -448,7 +455,7 @@ function ServiceTable({
   actions: Actions;
 }) {
   return (
-    <Table>
+    <Table containerClassName="shadow-none">
       <TableHeader>
         <TableRow>
           <TableHead>Service</TableHead>
@@ -497,16 +504,18 @@ function ServiceTable({
               </TagTableCell>
               <TagTableCell>
                 <div className="flex justify-end gap-2">
-                  <Button
-                    size="icon-sm"
-                    variant="outline"
-                    disabled={act.disabled}
-                    aria-label={`Restart ${svc.name}`}
-                    title="Restart"
-                    onClick={act.restart}
-                  >
-                    <RotateCw aria-hidden="true" />
-                  </Button>
+                  {can("StackService.Restart") && (
+                    <Button
+                      size="icon-sm"
+                      variant="outline"
+                      disabled={act.disabled}
+                      aria-label={`Restart ${svc.name}`}
+                      title="Restart"
+                      onClick={act.restart}
+                    >
+                      <RotateCw aria-hidden="true" />
+                    </Button>
+                  )}
                   <Button
                     size="icon-sm"
                     variant="ghost"

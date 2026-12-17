@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
-import { CancellablePromise } from "@wailsio/runtime";
 import userEvent from "@testing-library/user-event";
 import { api, type FileService } from "@/lib/api";
 import { StackForm } from "./StackForm";
@@ -219,7 +218,7 @@ describe("StackForm", () => {
   it("refreshes after a committed save without closing a newer draft", async () => {
     const saving = deferred<void>();
     const onSaved = vi.fn();
-    vi.mocked(api.saveStack).mockReturnValueOnce(CancellablePromise.resolve(saving.promise));
+    vi.mocked(api.saveStack).mockReturnValueOnce(saving.promise as ReturnType<typeof api.saveStack>);
     render(<StackDialog trigger="Edit" initial={{
       id: "dev", name: "Dev", composeFiles: ["/w/compose.yml"], projectName: "w", profiles: [], serviceRepos: {},
     }} onSaved={onSaved} />);

@@ -17,7 +17,7 @@ import {
   ComboboxList,
 } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
-import { ComposeFilePicker } from "./PathPicker";
+import { ComposeFilePicker } from "./ServerPathPicker";
 import { Label } from "@/components/ui/label";
 import { ServiceTagEditor } from "./ServiceTagEditor";
 
