@@ -34,6 +34,7 @@ type RepoStatus struct {
 	Path     string                     `json:"path"`
 	Exists   bool                       `json:"exists"`
 	Snapshot bool                       `json:"snapshot,omitempty"`
+	Landing  workspace.Landing          `json:"landing"`
 	Changed  int                        `json:"changed"`
 	Preview  *workspace.CheckoutPreview `json:"preview,omitempty"`
 	Error    string                     `json:"error,omitempty"`
@@ -66,6 +67,9 @@ func Status(ctx context.Context, root string, o config.Overlay) []RepoStatus {
 					st.Changed = st.Preview.Changed
 				}
 				st.Snapshot = s.Branch == "" && workspace.SnapshotRef(ctx, repo, r.Branch) != ""
+				if s.Branch != "" {
+					st.Landing = workspace.BranchLanding(ctx, repo, s.Branch)
+				}
 			}
 		}
 		out[i] = st

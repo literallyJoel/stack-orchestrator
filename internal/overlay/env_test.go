@@ -13,17 +13,17 @@ var _ = ginkgo.Describe("Overlay environment", func() {
 		root := "/work"
 		o := config.Overlay{
 			ID:    "login",
-			Repos: []config.OverlayRepo{{Repo: "secure", Branch: "feature/a"}},
+			Repos: []config.OverlayRepo{{Repo: "accounts", Branch: "feature/a"}},
 			Env: map[string]string{
-				"SECURE_DIR":  "{worktree:secure}/admin",
-				"OVERLAY_DIR": "{overlay}",
-				"PLAIN":       "x",
+				"ACCOUNTS_DIR": "{worktree:accounts}/admin",
+				"OVERLAY_DIR":  "{overlay}",
+				"PLAIN":        "x",
 			},
 		}
 		want := []string{
+			"ACCOUNTS_DIR=" + filepath.Join("/work", ".worktrees", "login", "accounts") + "/admin",
 			"OVERLAY_DIR=" + filepath.Join("/work", ".worktrees", "login"),
 			"PLAIN=x",
-			"SECURE_DIR=" + filepath.Join("/work", ".worktrees", "login", "secure") + "/admin",
 		}
 		Expect(Env(root, o)).To(Equal(want))
 	})
