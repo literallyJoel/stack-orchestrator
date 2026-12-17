@@ -1,0 +1,22 @@
+@import "tailwindcss/theme.css" theme(reference inline);
+@import "tailwindcss/utilities.css" layer(utilities) source("./");
+@custom-variant dark (&:where(.dark, .dark *));
+@theme inline reference {
+  --color-primary: var(--primary);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-foreground: var(--foreground);
+  --color-border: var(--border);
+  --color-outline: var(--outline);
+  --color-destructive: var(--destructive);
+  --color-positive: var(--positive);
+  --color-sun: var(--sun);
+  --color-teal: var(--teal);
+  --color-pink: var(--pink);
+  --font-mono: var(--font-mono);
+}
+
+/* A card's link to a screen means nothing on a wall display, which nobody clicks. */
+.dashboard-display .dashboard-link {
+  display: none;
+}
