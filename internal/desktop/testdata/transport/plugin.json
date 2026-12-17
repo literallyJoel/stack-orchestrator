@@ -1,0 +1,10 @@
+{
+  "id": "faketransport",
+  "name": "Fake transport",
+  "version": "0.1.0",
+  "description": "A transport for the app's tests, which reaches servers on this computer.",
+  "contracts": { "protocol": "^0.1.0", "desktopApi": "^0.1.0" },
+  "desktop": { "command": ["bin/faketransport"] },
+  "contributes": [{ "point": "core.transport", "version": "^0.1.0" }],
+  "transport": { "encryption": "none, it stays on this computer", "authentication": "none, it stays on this computer" }
+}
