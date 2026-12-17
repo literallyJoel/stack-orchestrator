@@ -1,21 +1,36 @@
-import { lazy, Suspense, type ReactNode, useEffect, useState } from "react";
-import { Events } from "@wailsio/runtime";
-import { Activity, Boxes, Folder, GitBranch, Layers, Settings2 } from "lucide-react";
-import { api } from "@/lib/api";
-import { useServerConnection } from "@/lib/serverConnection";
+import { lazy, Suspense, type ReactNode, useEffect, useMemo, useState } from "react";
+import { can, kind, onEvent } from "@/lib/host";
+import { readPreference, writePreference } from "@/lib/preferences";
+import { EditorProvider } from "@/lib/editor";
+import { Activity, Boxes, ClipboardCheck, Folder, GitBranch, Layers } from "lucide-react";
+import { accentOf, iconOf } from "@/lib/pluginIcons";
+import { SidebarTabList, useSidebarNav, type NavTab } from "@/components/SidebarTabs";
+import { api, clientPluginApi, pluginApi, type ConnectionState } from "@/lib/api";
+import { ServerContext, useServerConnection, useServerKey } from "@/lib/serverConnection";
 import { errorMessage } from "@/lib/format";
 import { ActionsContext, type Perform, type StartJob } from "@/lib/actions";
 import { useAsync } from "@/lib/useAsync";
 import { useJobList } from "@/lib/useJobList";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import { useTheme } from "@/lib/theme";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { SetupView } from "@/components/SetupView";
 import { StackPanel } from "@/components/StackPanel";
 import { RunSwitcher } from "@/components/RunSwitcher";
 import { JobsContext } from "@/lib/inlineJob";
 import { Toaster } from "@/components/ui/sonner";
+import { listenForAgentEvents } from "@/lib/agentEvents";
+import { ServerConnection, ServerConnectionTrigger } from "@/components/ServerConnection";
+import { ServerUpdate } from "@/components/ServerUpdate";
+import { Prompts } from "@/components/Prompts";
+import { RestartReminder } from "@/components/RestartReminder";
+import { RestartsProvider } from "@/lib/restarts";
+import { PlacementsContext, placementKey, placementsOf, type Placed } from "@/plugins/placements";
+import { Placement } from "@/plugins/Slot";
+import { PluginDialogs } from "@/plugins/dialogs";
+import { handleNavigation } from "@/plugins/navigation";
 
+const StackChecks = lazy(() => import("@/components/StackChecks"));
 const OverlaysPanel = lazy(() => import("@/components/OverlaysPanel"));
 const ReposPanel = lazy(() => import("@/components/ReposPanel"));
 const JobsPanel = lazy(() => import("@/components/JobsPanel"));
@@ -31,15 +46,16 @@ function WorkspacePanel({ value, children }: { value: string; children: ReactNod
   );
 }
 
-const sections = [
-  { id: "stack", name: "Stack", icon: Boxes },
-  { id: "overlays", name: "Overlays", icon: Layers },
-  { id: "repos", name: "Repos", icon: GitBranch },
-  { id: "jobs", name: "Jobs", icon: Activity },
-  { id: "settings", name: "Settings", icon: Settings2 },
+// The app's own tabs, in their default order. Settings is not among them: it stays last, wherever the rest go.
+const sections: NavTab[] = [
+  { key: "stack", value: "stack", name: "Stack", icon: Boxes, section: "stack" },
+  { key: "checks", value: "checks", name: "Checks", icon: ClipboardCheck, section: "checks" },
+  { key: "overlays", value: "overlays", name: "Overlays", icon: Layers, section: "overlays" },
+  { key: "repos", value: "repos", name: "Repos", icon: GitBranch, section: "repos" },
+  { key: "jobs", value: "jobs", name: "Jobs", icon: Activity, section: "jobs" },
 ];
 
-function WorkspaceIdentity({ path }: { path?: string }) {
+function WorkspaceIdentity({ path, connection }: { path?: string; connection?: ConnectionState }) {
   return (
     <header className="workspace-identity">
       <div className="app-brand">
@@ -52,6 +68,7 @@ function WorkspaceIdentity({ path }: { path?: string }) {
           <span className="truncate">{path}</span>
         </p>
       )}
+      <ServerConnectionTrigger state={connection} />
     </header>
   );
 }
@@ -60,28 +77,57 @@ export default function App() {
   const { state, error } = useServerConnection();
   const theme = useTheme();
   const problem = error ?? state?.error;
-  if (state?.status !== "connected") {
-    return (
-      <div className="app-shell">
-        <WorkspaceIdentity />
-        <main>
-          {problem ? <p role="alert" className="text-sm text-destructive">{problem}</p> :
-            <p role="status" className="text-sm text-muted-foreground">Connecting to the server…</p>}
-        </main>
-      </div>
-    );
-  }
-  return <WorkspaceApp appearance={theme} />;
+  return (
+    <ServerConnection state={state}>
+      <Prompts />
+      {state?.status === "connected" && state.update ? (
+        <div className="app-shell">
+          <WorkspaceIdentity connection={state} />
+          <main><ServerUpdate state={state} update={state.update} /></main>
+        </div>
+      ) : state?.status === "connected" ? (
+        <ServerContext.Provider value={state}>
+          <WorkspaceApp key={JSON.stringify(state.target)} connection={state} appearance={theme} />
+        </ServerContext.Provider>
+      ) : (
+        <div className="app-shell">
+          <WorkspaceIdentity connection={state} />
+          <main>
+            {problem ? <p role="alert" className="text-sm text-destructive">{problem}</p> :
+              <p role="status" className="text-sm text-muted-foreground">Connecting to the server…</p>}
+          </main>
+        </div>
+      )}
+    </ServerConnection>
+  );
 }
 
-function WorkspaceApp({ appearance }: { appearance: ReturnType<typeof useTheme> }) {
+function WorkspaceApp({ connection, appearance }: { connection: ConnectionState; appearance: ReturnType<typeof useTheme> }) {
   const { theme, preference, selectTheme } = appearance;
   const { jobs, finished, watchJob } = useJobList();
+  useEffect(() => listenForAgentEvents(), []);
   const [changes, setChanges] = useState(0);
-  useEffect(() => Events.On("config:changed", () => setChanges((c) => c + 1)), []);
+  useEffect(() => onEvent("config:changed", () => setChanges((c) => c + 1)), []);
+  useEffect(() => onEvent("annotations.changed", () => setChanges((c) => c + 1)), []);
   const refreshKey = finished + changes;
   const settings = useAsync(api.settings, refreshKey);
-  const [tab, setTab] = useState("stack");
+  // Plugins with UI take effect when the app next connects.
+  const plugins = useAsync(pluginApi.list);
+  const clientPlugins = useAsync(() => kind === "desktop" ? clientPluginApi.list() : Promise.resolve([]));
+  const placements = useMemo(() => placementsOf(plugins.data ?? [], clientPlugins.data ?? []), [plugins.data, clientPlugins.data]);
+  const [chosenTab, setTab] = useState<string>();
+  const [pageParams, setPageParams] = useState<Record<string, string>>({});
+  useEffect(() => handleNavigation(({ page, params }) => {
+    setPageParams(params ?? {});
+    setTab(`page:${page}`);
+  }), []);
+  const headerKey = useServerKey("nav-header");
+  const [headerChoice, setHeaderChoice] = useState(() => readPreference(headerKey) ?? "");
+  const chooseHeader = (key: string) => {
+    writePreference(headerKey, key);
+    setHeaderChoice(key);
+  };
+  const pluginHeader = placements.find((p) => p.slot === "nav.header" && placementKey(p) === headerChoice);
   const [overlayTarget, setOverlayTarget] = useState<string | null>(null);
   const [jobTarget, setJobTarget] = useState<string | null>(null);
   const [openedJob, setOpenedJob] = useState<string | null>(null);
@@ -118,6 +164,20 @@ function WorkspaceApp({ appearance }: { appearance: ReturnType<typeof useTheme> 
     setTab("overlays");
   };
 
+  const identity = (path?: string) => pluginHeader
+    ? <Placement placement={pluginHeader} props={{ server: { label: connection.label } }} />
+    : <WorkspaceIdentity path={path} connection={connection} />;
+  const defaultTabs: NavTab[] = [
+    ...sections,
+    ...placements.filter((p) => p.slot === "nav.item").map((item): NavTab => ({
+      key: placementKey(item), value: `page:${item.plugin}.${item.page}`, name: item.label, icon: iconOf(item.icon), accent: accentOf(item.accent),
+    })),
+  ];
+  const nav = useSidebarNav(defaultTabs);
+  const pages = placements.filter((p) => p.slot === "page");
+  // A browser lands on the web plugin's dashboard, once its placements are loaded.
+  const tab = chosenTab ?? (kind === "web" && pages.some((p) => placementKey(p) === "web.dashboard") ? "page:web.dashboard" : "stack");
+
   const alert = (error || settings.error) && (
     <div role="alert" className="mb-4 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
       {error ?? settings.error}
@@ -125,13 +185,18 @@ function WorkspaceApp({ appearance }: { appearance: ReturnType<typeof useTheme> 
   );
 
   return (
+    <RestartsProvider>
     <JobsContext.Provider value={jobs}>
       <ActionsContext.Provider value={{ perform, startJob, watchJob, refreshKey, onChanged, openOverlay }}>
+        <PlacementsContext.Provider value={placements}>
+        <EditorProvider>
         <Toaster theme={theme} />
+        <PluginDialogs />
+        <BackgroundPlacements placements={placements} />
         <div className="app-shell">
           {!configured || !data ? (
             <>
-              <WorkspaceIdentity path={data?.workspaceRoot} />
+              {identity(data?.workspaceRoot)}
               <main>
                 {alert}
                 {data ? <SetupView settings={data} /> : settings.loading && <p className="text-sm text-muted-foreground">Loading…</p>}
@@ -140,22 +205,14 @@ function WorkspaceApp({ appearance }: { appearance: ReturnType<typeof useTheme> 
           ) : (
             <Tabs className="app-tabs" orientation={wideNavigation ? "vertical" : "horizontal"} value={tab} onValueChange={(value) => {
               setOverlayTarget(null);
+              setPageParams({});
               setTab(value);
             }}>
               <div className="workspace-rail">
-                <WorkspaceIdentity path={data.workspaceRoot} />
-                {activeStack && <RunSwitcher settings={data} onShowOverlays={() => openOverlay(data.activeOverlayId)} />}
-                <TabsList className="app-tab-list" aria-label="Workspace sections">
-                  {sections.map(({ id, name, icon: Icon }) => (
-                    <TabsTrigger key={id} value={id} className="app-tab" data-section={id}>
-                      <Icon aria-hidden="true" />
-                      {name}
-                      {id === "jobs" && running > 0 && (
-                        <span className="job-count" aria-label={`${running} running`}>{running}</span>
-                      )}
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
+                {identity(data.workspaceRoot)}
+                {activeStack && can("OverlayService.Use") && <RunSwitcher settings={data} onShowOverlays={() => openOverlay(data.activeOverlayId)} />}
+                <SidebarTabList nav={nav} running={running} />
+                <RestartReminder />
               </div>
               <main className="workspace-content">
                 {alert}
@@ -172,6 +229,14 @@ function WorkspaceApp({ appearance }: { appearance: ReturnType<typeof useTheme> 
                     <p className="text-sm text-muted-foreground">Choose a stack under Settings.</p>
                   )}
                 </TabsContent>
+                <WorkspacePanel value="checks">
+                  {activeStack ? (
+                    <StackChecks key={JSON.stringify([data.workspaceRoot, activeStack.id])} stack={activeStack}
+                      workspaceRoot={data.workspaceRoot} itemTags={data.checkTags?.[activeStack.id]} onTagsChanged={settings.reload} />
+                  ) : (
+                    <p className="text-sm text-muted-foreground">Choose a stack in Settings.</p>
+                  )}
+                </WorkspacePanel>
                 <WorkspacePanel value="overlays">
                   <OverlaysPanel key={data.workspaceRoot} target={overlayTarget}
                     workspaceRoot={data.workspaceRoot} itemTags={data.overlayTags} onTagsChanged={settings.reload} />
@@ -184,13 +249,32 @@ function WorkspaceApp({ appearance }: { appearance: ReturnType<typeof useTheme> 
                   <JobsPanel key={openedJob} selectedId={jobTarget} onSelect={setJobTarget} />
                 </WorkspacePanel>
                 <WorkspacePanel value="settings">
-                  <SettingsPanel settings={data} theme={preference} onThemeChange={selectTheme} />
+                  <SettingsPanel settings={data} theme={preference} onThemeChange={selectTheme}
+                    header={headerChoice} onHeaderChange={chooseHeader}
+                    navigation={{ tabs: nav.ordered, onMove: nav.moveTo, onReset: nav.reset, custom: nav.custom }} />
                 </WorkspacePanel>
+                {pages.map((page) => (
+                  <TabsContent key={placementKey(page)} value={`page:${placementKey(page)}`}>
+                    <Placement placement={page} props={{ params: pageParams }} />
+                  </TabsContent>
+                ))}
               </main>
             </Tabs>
           )}
         </div>
+        </EditorProvider>
+        </PlacementsContext.Provider>
       </ActionsContext.Provider>
     </JobsContext.Provider>
+    </RestartsProvider>
+  );
+}
+
+// Plugins' background placements, mounted while the workspace is open.
+function BackgroundPlacements({ placements }: { placements: Placed[] }) {
+  return (
+    <div hidden>
+      {placements.filter((p) => p.slot === "background").map((p) => <Placement key={placementKey(p)} placement={p} props={{}} />)}
+    </div>
   );
 }
