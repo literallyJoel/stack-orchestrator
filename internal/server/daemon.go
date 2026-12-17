@@ -95,6 +95,8 @@ func Serve(appDir string) error {
 	}()
 
 	log.Printf("Stack Orchestrator server %s listening on %s", Version(), sock)
+	srv.Start()
+	defer srv.Stop()
 	return srv.RPC.Serve(l)
 }
 
@@ -104,7 +106,12 @@ func Dial(appDir string) (net.Conn, error) {
 }
 
 func lockDaemon(appDir string) (*os.File, error) {
-	lock, err := os.OpenFile(filepath.Join(appDir, "server.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	root, err := os.OpenRoot(appDir)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	lock, err := root.OpenFile("server.lock", os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return nil, err
 	}
@@ -174,16 +181,21 @@ func spawn(appDir, exe string, args ...string) error {
 	if err := os.MkdirAll(appDir, 0o700); err != nil {
 		return err
 	}
-	path := logPath(appDir)
-	if info, err := os.Stat(path); err == nil && info.Size() > maxLog {
-		_ = os.Rename(path, path+".1")
+	root, err := os.OpenRoot(appDir)
+	if err != nil {
+		return err
 	}
-	out, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	defer func() { _ = root.Close() }()
+	path := filepath.Base(logPath(appDir))
+	if info, err := root.Lstat(path); err == nil && info.Size() > maxLog {
+		_ = root.Rename(path, path+".1")
+	}
+	out, err := root.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = out.Close() }()
-	cmd := exec.Command(exe, args...)
+	cmd := exec.Command(exe, args...) // #nosec G204 -- The client launches its own executable in serve mode; RPC clients do not choose the executable.
 	cmd.Dir, _ = os.UserHomeDir()
 	cmd.Stdout = out
 	cmd.Stderr = out
@@ -239,6 +251,20 @@ Commands:
   install-service    Run the server at login, with systemd or launchd.
   uninstall-service  Stop running the server at login.
   version            Print the version.
+  contract           Print the fingerprint of the API the app uses, which an
+                     update checks against the app.
+  methods            List the server's methods, with their arguments and results.
+  call [--no-wait] <Service.Method> [arguments...]
+                     Call a method and print its result as JSON. String
+                     arguments are given as is, others as JSON, and - reads one
+                     from standard input. A method that starts a job is
+                     followed until the job ends. Run call --help for more.
+  plugins list | enable <id> | disable <id> | install <file> | logs <id>
+                     Manage the server's plugins.
+  restricted <pattern>...
+                     For an SSH key's forced command: run the client's
+                     methods, call or plugins command when the method matches
+                     a pattern, such as StackService.* or JobService.Output.
 
 The server keeps its settings in %s.
 Set STACK_ORCHESTRATOR_DIR to use another folder.
@@ -320,6 +346,32 @@ Set STACK_ORCHESTRATOR_DIR to use another folder.
 	case "version":
 		fmt.Println(Version())
 		return 0
+	case "contract":
+		fmt.Println(New("", nil).Contract())
+		return 0
+	case "methods":
+		return newCLI(appDir, "", nil).methods()
+	case "call":
+		exe, err := os.Executable()
+		if err != nil {
+			return fail(err)
+		}
+		return newCLI(appDir, exe, nil).call(args[1:])
+	case "plugins":
+		exe, err := os.Executable()
+		if err != nil {
+			return fail(err)
+		}
+		return newCLI(appDir, exe, nil).plugins(args[1:])
+	case "restricted":
+		exe, err := os.Executable()
+		if err != nil {
+			return fail(err)
+		}
+		if len(args) < 2 {
+			return fail(errors.New("restricted needs at least one method pattern"))
+		}
+		return newCLI(appDir, exe, args[1:]).restricted(os.Getenv("SSH_ORIGINAL_COMMAND"))
 	case "help", "-h", "--help":
 		usage()
 		return 0
