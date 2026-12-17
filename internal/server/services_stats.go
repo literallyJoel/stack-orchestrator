@@ -7,6 +7,7 @@ import (
 
 	"github.com/literallyJoel/stack-orchestrator/internal/compose"
 	"github.com/literallyJoel/stack-orchestrator/internal/coreapi"
+	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
 	"github.com/literallyJoel/stack-orchestrator/internal/stats"
 )
 
@@ -66,6 +67,26 @@ func (s *StatsService) Snapshot(ctx context.Context, stackID string) (stats.Snap
 	}
 	host, err := stats.HostUsage(ctx, root)
 	return stats.Snapshot{Time: time.Now(), StackID: stack.ID, Containers: usage, Host: host}, err
+}
+
+// PruneDocker removes, as a job, what Docker keeps that nothing uses, which
+// is what DiskUsage counts as reclaimable: stopped containers, unused
+// networks, images no container uses and unused build cache. With volumes it
+// also removes anonymous volumes no container uses; named volumes are always
+// kept. Then it measures Docker's disk use again. It changes the host, so
+// only admins may call it.
+func (s *StatsService) PruneDocker(volumes bool) jobs.Info {
+	args := []string{"system", "prune", "--all", "--force"}
+	if volumes {
+		args = append(args, "--volumes")
+	}
+	prune := jobs.Command("", nil, "docker", args...)
+	return s.d.Jobs.Start("clean up Docker", func(ctx context.Context, log func(string)) error {
+		err := prune(ctx, log)
+		// Even a prune that failed may have removed some of it.
+		s.d.monitor.measureDisk(ctx)
+		return err
+	})
 }
 
 // Watch starts or stops the calling app's watching, which also ends with its

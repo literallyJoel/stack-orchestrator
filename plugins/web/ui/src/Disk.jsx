@@ -1,7 +1,10 @@
-import { useDiskUsage } from "@stack-orchestrator/ui-sdk";
+import { useState } from "react";
+import { can, openDialog, pruneDocker, useDiskUsage, useWatchJob } from "@stack-orchestrator/ui-sdk";
+import { Button } from "/sdk/bandstand/button.js";
+import { Checkbox } from "/sdk/bandstand/checkbox.js";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "/sdk/bandstand/table.js";
 import { ago, formatBytes } from "@stack-orchestrator/plugin-ui/format.js";
-import { Empty, Loaded, mono } from "./parts.jsx";
+import { Empty, Loaded, Waiting } from "./parts.jsx";
 
 const kinds = [
   ["Images", "images"],
@@ -10,11 +13,98 @@ const kinds = [
   ["Build cache", "buildCache"],
 ];
 
-/** What Docker keeps on the server's disk, and how much of it nothing uses. */
+export const canCleanUp = () => can("StatsService.PruneDocker");
+
+export function openCleanUp() {
+  return openDialog((close) => <CleanUp close={close} />, {
+    title: "Clean up Docker",
+    description: "Removes what Docker keeps on the server that nothing uses. The output is in the jobs panel.",
+  });
+}
+
+// Docker reports named and anonymous volumes together. Only anonymous volumes
+// can be pruned, so their upper bound is shown separately from this estimate.
+function removalPlan({ containers, images, buildCache }) {
+  return [
+    { name: "Stopped containers", count: containers.count - containers.active, bytes: containers.reclaimableBytes },
+    { name: "Networks no container uses" },
+    { name: "Images no container uses", count: images.count - images.active, bytes: images.reclaimableBytes },
+    { name: "Build cache nothing uses", bytes: buildCache.reclaimableBytes },
+  ];
+}
+
+function Removed({ name, count, bytes }) {
+  return (
+    <li className="flex justify-between gap-3">
+      <span>{name}{count !== undefined && <span className="text-muted-foreground"> ({count})</span>}</span>
+      {bytes !== undefined && <span className="whitespace-nowrap tabular-nums">{formatBytes(bytes)}</span>}
+    </li>
+  );
+}
+
+function CleanUp({ close }) {
+  const usage = useDiskUsage();
+  const watchJob = useWatchJob();
+  const [volumes, setVolumes] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  if (!usage) return <Waiting value={usage} />;
+
+  const plan = removalPlan(usage);
+  const frees = plan.reduce((total, item) => total + (item.bytes ?? 0), 0);
+  const start = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const job = await pruneDocker(volumes);
+      watchJob(job.id, { title: "Clean up Docker", description: "Removed what Docker kept that nothing used" });
+      close();
+    } catch (e) {
+      setError(e.message);
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="grid gap-3 text-sm">
+      <ul aria-label="What is removed" className="m-0 grid list-none gap-1 p-0">
+        {plan.map((item) => <Removed key={item.name} {...item} />)}
+      </ul>
+      <p className="m-0 font-medium">Frees about {formatBytes(frees)}.</p>
+      <p className="m-0 text-muted-foreground">
+        A stopped stack's containers are removed too, and its images unless something else uses them. Its data in
+        named volumes stays. Starting it again makes new containers, pulling or building the images first, so that
+        start takes longer.
+      </p>
+      <label className="flex items-start gap-2">
+        <Checkbox checked={volumes} onCheckedChange={setVolumes} />
+        <span>
+          Also remove anonymous volumes no container uses
+          <span className="block text-xs text-muted-foreground">
+            What is in them is deleted for good, such as the data a stopped stack's database keeps in a volume
+            its Compose file doesn't name. Named volumes are kept. Docker counts every unused volume, named or
+            not, so this frees up to {formatBytes(usage.volumes.reclaimableBytes)} more.
+          </span>
+        </span>
+      </label>
+      {error && <p role="alert" className="m-0 text-destructive">{error}</p>}
+      <div className="flex justify-end gap-2">
+        <Button variant="outline" onClick={() => close()}>Cancel</Button>
+        <Button variant="destructive" disabled={busy} onClick={() => void start()}>
+          {busy ? "Starting…" : `Clean up${volumes ? " with volumes" : ""}`}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** What Docker keeps on the server's disk, how much of it nothing uses, and, for admins, a way to free it. */
 export function DiskCard() {
   const usage = useDiskUsage();
+  const action = usage && canCleanUp() && (
+    <Button size="sm" variant="outline" onClick={() => void openCleanUp()}>Clean up…</Button>
+  );
   return (
-    <Loaded title="Docker disk use" value={usage}>
+    <Loaded title="Docker disk use" value={usage} action={action}>
       {usage === null ? (
         <Empty>Not measured yet. The server measures Docker's disk use every 10 minutes.</Empty>
       ) : usage && (
@@ -48,11 +138,7 @@ export function DiskCard() {
               </TableRow>
             </TableBody>
           </Table>
-          <p className="m-0 text-muted-foreground">
-            To free what is reclaimable, run <span className={mono}>docker system prune</span> on the server.
-            Add <span className={mono}>--volumes</span> to include unused volumes.
-            {usage.time && ` Measured ${ago(usage.time)}.`}
-          </p>
+          {usage.time && <p className="m-0 text-muted-foreground">Measured {ago(usage.time)}.</p>}
         </>
       )}
     </Loaded>

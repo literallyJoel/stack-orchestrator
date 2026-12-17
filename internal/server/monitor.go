@@ -464,14 +464,22 @@ func (m *Monitor) slow(ctx context.Context) {
 	m.mu.RLock()
 	due := m.now().Sub(m.state.diskAt) >= DiskInterval
 	m.mu.RUnlock()
-	if !due {
-		return
+	if due {
+		m.measureDisk(ctx)
 	}
+}
+
+// measureDisk runs docker system df, keeping the last measurement when it
+// fails.
+func (m *Monitor) measureDisk(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, diskTimeout)
+	defer cancel()
 	disk, err := stats.DockerDiskUsage(ctx, m.docker, m.now())
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.state.diskAt = m.now()
-	if err == nil {
+	// A periodic sample can finish after a newer post-prune measurement.
+	if err == nil && (m.state.disk == nil || !disk.Time.Before(m.state.disk.Time)) {
 		m.state.disk = &disk
 	}
 }
