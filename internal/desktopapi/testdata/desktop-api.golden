@@ -1,0 +1,22 @@
+version 0.1.0
+keychain.delete(string,)
+keychain.get(string,)*string
+keychain.set(string,string,)
+menu.set([]{id:string;label:string;},)
+notifications.send({id:string;title:string;body:string;actions:[]{id:string;title:string;};},)
+open.deepLink(string,)
+open.terminal([]string,)
+open.url(string,)
+prompt.ask({kind:string;title:string;message:string;},)*string
+server.build(){release:string;contract:string;source:string;}
+server.call(string,[]interface,)interface
+settings.get()map[string]interface
+settings.set(map[string]interface,)
+call core.transport.Connect(map[string]interface,bool,){command:[]string;env:map[string]string;advice:[]{contains:string;say:string;};}
+call core.transport.EditorAddress(map[string]interface,string,)*string
+call core.transport.IsLocal(map[string]interface,)bool
+call core.transport.Run(map[string]interface,string,[]uint8,){exitCode:int;stdout:string;stderr:string;}
+call core.transport.TerminalCommand(map[string]interface,string,)[]string
+event menu.clicked {id:string;}
+event notifications.action {id:string;action:string;}
+event settings.changed map[string]interface
