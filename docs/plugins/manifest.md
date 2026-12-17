@@ -170,14 +170,25 @@ settings against it and fills in each property's `default`.
 - A property with `"writeOnly": true` is a secret. The core stores it in the
   keychain, never in the settings file, sends it only to the plugin's own
   stream, and never returns it to apps.
-- The generic settings form in Settings shows top-level properties of type
-  `string` (`enum` as a select, `writeOnly` as a password field), `number`,
-  `integer` and `boolean`, using `title` as the label and `description` as the
-  hint. Other properties are kept but left to the plugin's own
-  `settings.section`.
+- The plugin's card on the Plugins page shows a generic settings form, folded
+  away under Settings, for top-level properties of type `string` (`enum` as a
+  select, `writeOnly` as a password field), `number`, `integer`, `boolean` (a
+  switch) and `array` with `"items": {"type": "string"}` (a list of chips),
+  using `title` as the label and `description` as the hint. Other properties
+  are kept but left to the plugin's own panel: a `settings.section` placement
+  with `"category": "plugin"` replaces the form in the card.
 - `target` limits a field to the `server` or `client` installation. Only that
   installation reads its secret, applies its default or requires the field.
   Omit `target` to store a separate value on each installation.
+- These annotations control the form and have no effect on validation.
+  - `group`: a heading the field is listed under. Groups keep the order each
+    first appears in; fields without one come first.
+  - `when`: the name of a boolean property; the field shows only while it is
+    on, as for placements.
+  - `restart`: `plugin` when a change applies only once the plugin restarts,
+    such as a port it listens on, or `app` when it applies only once the app
+    reloads plugins' UI, such as a setting a placement's `when` names. After
+    such a change to an enabled plugin, the app offers to restart it.
 
 ### Annotations
 
