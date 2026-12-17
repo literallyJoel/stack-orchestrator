@@ -7,7 +7,13 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as checks$0 from "../checks/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as compose$0 from "../compose/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as config$0 from "../config/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as jobs$0 from "../jobs/models.js";
@@ -22,6 +28,10 @@ export function Build(id: string): $CancellablePromise<jobs$0.Info> {
     return $Call.ByID(2831384088, id);
 }
 
+export function CheckReport(id: string): $CancellablePromise<checks$0.Report> {
+    return $Call.ByID(1231669642, id);
+}
+
 export function Checkouts(id: string): $CancellablePromise<server$0.StackCheckout[] | null> {
     return $Call.ByID(1273771941, id);
 }
@@ -30,8 +40,24 @@ export function Down(id: string): $CancellablePromise<jobs$0.Info> {
     return $Call.ByID(36776468, id);
 }
 
+export function EditChecks(id: string, expected: config$0.Check[] | null, definitions: config$0.Check[] | null): $CancellablePromise<void> {
+    return $Call.ByID(1399444485, id, expected, definitions);
+}
+
+export function EditServiceTags(id: string, service: string, edit: config$0.TagEdit): $CancellablePromise<{ [_ in string]?: string[] | null } | null> {
+    return $Call.ByID(1162808162, id, service, edit);
+}
+
 export function FetchServiceRepos(id: string, service: string): $CancellablePromise<jobs$0.Info> {
     return $Call.ByID(46643336, id, service);
+}
+
+export function FixCheck(id: string, check: string, report: string, fix: string): $CancellablePromise<jobs$0.Info> {
+    return $Call.ByID(3147706645, id, check, report, fix);
+}
+
+export function Gates(id: string): $CancellablePromise<server$0.GatePoint[] | null> {
+    return $Call.ByID(1634543812, id);
 }
 
 export function Logs(id: string, service: string): $CancellablePromise<jobs$0.Info> {
@@ -40,6 +66,10 @@ export function Logs(id: string, service: string): $CancellablePromise<jobs$0.In
 
 export function Restart(id: string, service: string): $CancellablePromise<jobs$0.Info> {
     return $Call.ByID(4109175235, id, service);
+}
+
+export function RunChecks(id: string): $CancellablePromise<jobs$0.Info> {
+    return $Call.ByID(1508945940, id);
 }
 
 export function ServiceRepoStatus(id: string, service: string): $CancellablePromise<workspace$0.RepoStatus[] | null> {
@@ -54,6 +84,14 @@ export function Services(id: string): $CancellablePromise<server$0.ServiceView[]
     return $Call.ByID(966134360, id);
 }
 
+export function SetChecks(id: string, definitions: config$0.Check[] | null): $CancellablePromise<void> {
+    return $Call.ByID(2539441465, id, definitions);
+}
+
+export function SetGateOrder(id: string, point: string, plugins: string[] | null): $CancellablePromise<void> {
+    return $Call.ByID(3978855825, id, point, plugins);
+}
+
 export function SetProfiles(id: string, profiles: string[] | null): $CancellablePromise<void> {
     return $Call.ByID(3217817946, id, profiles);
 }
@@ -62,12 +100,32 @@ export function SetServiceTags(id: string, service: string, tags: string[] | nul
     return $Call.ByID(149980302, id, service, tags);
 }
 
+export function SetStrategy(id: string, service: string, plugin: string): $CancellablePromise<void> {
+    return $Call.ByID(2297958173, id, service, plugin);
+}
+
+export function SetStrategyFallback(id: string, on: boolean): $CancellablePromise<void> {
+    return $Call.ByID(2860437955, id, on);
+}
+
 export function Status(id: string): $CancellablePromise<compose$0.Container[] | null> {
     return $Call.ByID(3877044842, id);
 }
 
+export function Strategies(id: string): $CancellablePromise<server$0.StackStrategies> {
+    return $Call.ByID(2662738321, id);
+}
+
+export function UnavailableStrategies(id: string): $CancellablePromise<{ [_ in string]?: string } | null> {
+    return $Call.ByID(3561744843, id);
+}
+
 export function Up(id: string): $CancellablePromise<jobs$0.Info> {
     return $Call.ByID(501039381, id);
+}
+
+export function UpWithRecreate(id: string): $CancellablePromise<jobs$0.Info> {
+    return $Call.ByID(4121553224, id);
 }
 
 export function UpdateAndRestart(id: string, service: string, reviewed: workspace$0.RepoStatus[] | null): $CancellablePromise<jobs$0.Info> {

@@ -57,6 +57,11 @@ export interface Preview {
     "rebuilt": string[] | null;
 
     /**
+     * ComposePending distinguishes an unavailable comparison from an empty diff.
+     */
+    "composePending"?: boolean;
+
+    /**
      * Added lists services only the branch defines, with the repo each probably
      * runs from.
      */
@@ -74,6 +79,7 @@ export interface Preview {
      */
     "removed": string[] | null;
     "warnings": string[] | null;
+    "blocked"?: boolean;
 }
 
 export interface RepoPreview {

@@ -13,6 +13,10 @@ export function Info(): $CancellablePromise<server$0.ServerInfo> {
     return $Call.ByID(1681301817);
 }
 
+export function Permissions(): $CancellablePromise<string[] | null> {
+    return $Call.ByID(1058349703);
+}
+
 export function Stop(force: boolean): $CancellablePromise<void> {
     return $Call.ByID(2329460129, force);
 }

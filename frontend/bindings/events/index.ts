@@ -9,6 +9,21 @@ import type {} from "../github.com/wailsapp/wails/v3/internal/eventdata.js";
 import "../github.com/wailsapp/wails/v3/internal/eventcreate.js";
 
 /**
+ * Name of the custom event "annotations.changed".
+ */
+export const AnnotationsChanged = "annotations.changed";
+
+/**
+ * Name of the custom event "approval.closed".
+ */
+export const ApprovalClosed = "approval.closed";
+
+/**
+ * Name of the custom event "approval.requested".
+ */
+export const ApprovalRequested = "approval.requested";
+
+/**
  * Name of the custom event "client:job-done".
  */
 export const ClientJobDone = "client:job-done";
@@ -37,4 +52,29 @@ export const JobOutput = "job:output";
  * Name of the custom event "job:update".
  */
 export const JobUpdate = "job:update";
+
+/**
+ * Name of the custom event "mcp:audit".
+ */
+export const McpAudit = "mcp:audit";
+
+/**
+ * Name of the custom event "mcp:notify".
+ */
+export const McpNotify = "mcp:notify";
+
+/**
+ * Name of the custom event "mcp:review".
+ */
+export const McpReview = "mcp:review";
+
+/**
+ * Name of the custom event "plugin.state".
+ */
+export const PluginState = "plugin.state";
+
+/**
+ * Name of the custom event "stats.sample".
+ */
+export const StatsSample = "stats.sample";
 
