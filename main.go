@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/desktop"
 	"github.com/literallyJoel/stack-orchestrator/internal/server"
@@ -28,7 +29,7 @@ func main() {
 		}
 	}
 
-	if err := desktop.Run(assets); err != nil {
+	if err := desktop.Run(assets, slices.Contains(os.Args[1:], "--menu-bar")); err != nil {
 		log.Fatal(err)
 	}
 }
