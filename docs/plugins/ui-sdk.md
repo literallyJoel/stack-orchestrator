@@ -142,6 +142,25 @@ that adds a card names no owner in `dependencies`. The `web` plugin's
 in a grid of two columns on wide screens. A placement's `columns` is 1 (the
 default) or 2; a card of 2 spans the grid. `stack` is the active stack.
 
+Each viewer arranges the dashboard in their own browser (never on the server,
+which a viewer cannot change): **Customise** hides, shows, reorders (by
+dragging, or Alt with an arrow key) and resizes cards (one or two columns, from
+the card's own `columns`), and **Display mode** (also `?display=1` on the
+page's address) shows the cards full screen in the dark theme with larger type
+and a clock, for a spare monitor. A card is named in the layout by a key that
+must stay the same: `<plugin id>.<placement id>` for a placement.
+
+A card must work in the web plugin's dashboard-only mode, where a browser may
+only read (`core-api.md`, "Forward"). It may call the plugin's `readOnly`
+methods, use `useStats`, `useJobs` and the hooks of the dashboard data
+(`useStatsHistory`, `useHealth`, `useAttention`, `useActivity`,
+`useStacksOverview`, `useEndpoints`, `useDiskUsage`, `useRunning`), and listen
+for the `stats.sample`, `job:update`, `deploy.phase` and `activity.item`
+events, but not read job output or any log, call other plugins' methods or the
+server's other services. Hide an action behind `can("<id>.<Method>")`, which is false
+there. Only a plugin with a `dashboard.card` placement gets its `readOnly`
+methods allowed.
+
 `connection.targetForm` is how a transport plugin (`desktop-api.md`,
 "Transports") lets the user add and edit the saved servers that use it. The
 placement's plugin is the transport, and its `label` names the kind of server,
@@ -235,8 +254,166 @@ export type StatsSnapshot = {
 // the component is mounted the app asks the server for a sample every 5 seconds.
 export function useStats(): StatsSnapshot | undefined;
 
-// Draws the dashboard.card placements as cells of the page's grid.
-export function DashboardCards(props: { stack: StackItem }): ReactNode;
+// The hooks below read the server's own background sampling, which has
+// history the moment a page opens (`core-api.md`, "Dashboard data", has what
+// each field means and the server methods behind them). They fetch when
+// mounted and then every few seconds, not while the page is hidden; a failed
+// fetch keeps the last value, and the value is undefined until the first
+// arrives. They work in dashboard-only mode. stackId is the active stack when
+// left out.
+
+// The host's and the stack's last windowSeconds (up to a day, 3600 by default)
+// as columns of at most 240 points: times[i] goes with the i-th value of every
+// list, and null marks a time the container was not running. Every 15 s.
+export type StatsHistory = {
+  stackId: string;
+  intervalSeconds: number;
+  times: number[]; // Unix seconds
+  host: { cpuPercent: (number | null)[]; memoryUsedBytes: (number | null)[]; diskUsedBytes: (number | null)[] };
+  hostMemoryTotalBytes: number;
+  hostDiskTotalBytes: number;
+  containers: {
+    service: string;
+    container: string;
+    cpuPercent: (number | null)[];
+    memoryBytes: (number | null)[];
+    networkInBytes: (number | null)[];
+    networkOutBytes: (number | null)[];
+    restarts: (number | null)[];
+  }[];
+};
+export function useStatsHistory(windowSeconds?: number, stackId?: string): StatsHistory | undefined;
+
+// Each container's state, health check, uptime (startedAt), last exit code,
+// out-of-memory kill and restarts. Every 10 s.
+export type ContainerHealth = {
+  service: string;
+  container: string;
+  state: string;
+  health: "healthy" | "unhealthy" | "starting" | "none";
+  startedAt?: string;
+  finishedAt?: string;
+  exitCode: number;
+  oomKilled: boolean;
+  restarts: number;
+  lastRestartAt?: string;
+};
+export function useHealth(stackId?: string): ContainerHealth[] | undefined;
+
+// What needs a person's attention now, most severe first, [] when all is well.
+// target says what to open. Every 10 s.
+export type AttentionItem = {
+  id: string;
+  severity: "critical" | "warning" | "info";
+  kind: string;
+  message: string;
+  target: { kind: "service" | "stack" | "job" | "endpoint" | "host" | "docker"; id?: string };
+};
+export function useAttention(): AttentionItem[] | undefined;
+
+// The newest items of the activity log, newest first, kept current by the
+// activity.item event (limit is at most 200, 50 by default). The server sends
+// an item again, with the same id, when it changes it (a container that keeps
+// restarting is one item with a rising count): it replaces the one held.
+export type ActivityItem = {
+  id: number;
+  time: string;
+  kind: string;
+  severity: "info" | "success" | "warning" | "error";
+  message: string;
+  stack?: string;
+  service?: string;
+  overlay?: string;
+  job?: string;
+  status?: "succeeded" | "failed" | "cancelled";
+  count?: number; // an item that stands for several, as a container's restarts: how many
+  since?: string; // and when the first was; time is then when the latest was
+};
+export function useActivity(limit?: number): ActivityItem[] | undefined;
+
+// Every stack of the workspace and how many of its services run. Every 10 s.
+export type StackOverview = {
+  id: string;
+  name: string;
+  active: boolean;
+  containers: number;
+  running: number;
+  total: number;
+  unhealthy: number;
+};
+export function useStacksOverview(): StackOverview[] | undefined;
+
+// The active stack's HTTP endpoints and how they have been doing: status,
+// latency, uptime over the last day and certificate expiry. Every 15 s.
+export type EndpointStatus = {
+  id: string;
+  name: string;
+  service: string;
+  source: "port" | "traefik" | "config";
+  url: string;
+  expectedStatus?: number;
+  checked: boolean;
+  up: boolean;
+  statusCode: number;
+  latencyMs: number;
+  error?: string;
+  checkedAt?: string;
+  since?: string;
+  consecutiveFailures: number;
+  uptimePercent: number | null;
+  checks: number;
+  certExpiresAt?: string;
+  recent: { time: number; up: boolean; latencyMs: number }[];
+};
+export type EndpointsReport = { stackId: string; probing: boolean; endpoints: EndpointStatus[] };
+export function useEndpoints(stackId?: string): EndpointsReport | undefined;
+
+// What Docker uses on disk, and what removing the unused would free: undefined
+// while loading, null until the server has measured it. Every 60 s (the server
+// measures every 10 minutes).
+export type DiskKind = { count: number; active: number; sizeBytes: number; reclaimableBytes: number };
+export type DiskUsage = {
+  time: string;
+  images: DiskKind;
+  containers: DiskKind;
+  volumes: DiskKind;
+  buildCache: DiskKind;
+  totalBytes: number;
+  reclaimableBytes: number;
+};
+export function useDiskUsage(): DiskUsage | null | undefined;
+
+// The run the stack is on, and each service's repos with branch, commit and
+// how far it is from its upstream. The deployed revision is the deploy
+// plugin's: read it with call("deploy.Status", stackId) and compare its
+// current.commits[repo] with commit. Every 30 s.
+export type RunningRepo = {
+  repo: string;
+  overlay: string;
+  branch: string;
+  commit: string;
+  subject: string;
+  ahead: number;
+  behind: number;
+  changed: number;
+  error?: string;
+};
+export type RunningInfo = {
+  stackId: string;
+  time: string;
+  run: { kind: "main" | "overlay" | "temporary"; overlay: string; returnTo: string };
+  services: { service: string; image: string; repos: RunningRepo[] }[];
+};
+export function useRunning(stackId?: string): RunningInfo | undefined;
+
+// Draws the dashboard's cards in the viewer's layout, with its Customise and
+// Display mode buttons: the page's own `cards`, then the dashboard.card
+// placements, which wait while `stack` is undefined. A card's `key` names it in
+// the saved layout and never changes; `columns` (1 or 2) is its default width.
+export function DashboardCards(props: {
+  stack?: StackItem;
+  cards?: { key: string; title: string; columns?: 1 | 2; children: ReactNode }[];
+}): ReactNode;
 
 // Draws the placements of a plugin-defined slot, <owner>.<name>, for the
 // owner's UI: every plugin's, or only plugin's when it is given.
@@ -268,8 +445,15 @@ export function openDialog<R>(
 
 export function toast(message: string, options?: { tone?: "info" | "success" | "error" }): void;
 
-// Opens a page placement, "<plugin id>.<placement id>".
+// Opens a page placement, "<plugin id>.<placement id>", or one of the app's own
+// screens: "stack", "checks", "overlays", "repos" or "jobs" (which opens the job
+// in params.job, if given). It does nothing where the page has no screens around
+// it, such as the web plugin's dashboard-only mode.
 export function navigate(to: { page: string; params?: Record<string, string> }): void;
+
+// Whether navigate goes anywhere here: false in dashboard-only mode, where a
+// card should leave out a link to a screen.
+export function useCanNavigate(): boolean;
 
 export type HostCapabilities = {
   editor: boolean;

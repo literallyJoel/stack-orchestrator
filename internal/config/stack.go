@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/literallyJoel/stack-orchestrator/internal/endpoints"
 	"github.com/literallyJoel/stack-orchestrator/internal/slug"
 )
 
@@ -36,6 +37,23 @@ type Stack struct {
 	// StrategyFallback is whether a service whose strategy cannot run is
 	// recreated without asking.
 	StrategyFallback bool `json:"strategyFallback,omitempty"`
+	// Endpoints are HTTP endpoints the dashboard probes besides those found in
+	// the stack's compose files, or in place of them with EndpointsOnly.
+	Endpoints []Endpoint `json:"endpoints,omitempty"`
+	// EndpointsOnly turns the discovery of endpoints off, so only Endpoints are probed.
+	EndpointsOnly bool `json:"endpointsOnly,omitempty"`
+}
+
+// Endpoint is an HTTP endpoint to probe. A URL that discovery also finds gets
+// this name and expected status instead.
+type Endpoint struct {
+	// URL is http or https, with a host, and holds no credentials.
+	URL string `json:"url"`
+	// Name is shown for it; it defaults to the host and path.
+	Name string `json:"name,omitempty"`
+	// ExpectedStatus is the status code that counts as up, from 100 to 599. By
+	// default any below 500 does.
+	ExpectedStatus int `json:"expectedStatus,omitempty"`
 }
 
 func (s Stack) ServicesOf(repo string) []string {
@@ -75,7 +93,28 @@ func (s Stack) Validate() error {
 	if s.ProjectName == "" {
 		return errors.New("project name is required")
 	}
+	if err := validateEndpoints(s.Endpoints); err != nil {
+		return err
+	}
 	return ValidateChecks(s.Checks)
+}
+
+// maxEndpoints bounds the endpoints a stack lists.
+const maxEndpoints = 24
+
+func validateEndpoints(list []Endpoint) error {
+	if len(list) > maxEndpoints {
+		return fmt.Errorf("a stack may list at most %d endpoints", maxEndpoints)
+	}
+	for _, e := range list {
+		if err := endpoints.ValidURL(e.URL); err != nil {
+			return err
+		}
+		if e.ExpectedStatus != 0 && (e.ExpectedStatus < 100 || e.ExpectedStatus > 599) {
+			return fmt.Errorf("endpoint %q: the expected status must be from 100 to 599", e.URL)
+		}
+	}
+	return nil
 }
 
 // DefaultProjectName is the compose project name Docker Compose would choose
