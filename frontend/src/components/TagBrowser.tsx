@@ -4,8 +4,11 @@ import { ChevronRight, ListFilter, Pin, PinOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { TableCell } from "@/components/ui/table";
+import type { TagEdit } from "@/lib/api";
+import type { TagEditorState } from "@/lib/useTagGroups";
 import { tagLabel, tagPaths, type TagGroupRow, type TagRow } from "@/lib/tags";
 import { cn } from "@/lib/utils";
+import { surfaceClassName } from "@/components/ui/surface";
 import { errorMessage } from "@/lib/format";
 import { ServiceTagEditor } from "./ServiceTagEditor";
 
@@ -82,7 +85,7 @@ export function TagFilters({ availableTags, selectedTags, onTagsChange, label = 
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner sideOffset={6} align="start" className="z-50">
-          <Popover.Popup className="surface grid max-h-[min(24rem,var(--available-height))] w-64 max-w-[var(--available-width)] gap-2 overflow-auto bg-popover p-3 text-sm">
+          <Popover.Popup className={cn(surfaceClassName, "grid max-h-[min(24rem,var(--available-height))] w-64 max-w-[var(--available-width)] gap-2 overflow-auto p-3 text-sm")}>
             {availableTags.length > 0 && (
               <fieldset className="grid gap-1.5">
                 <legend className="mb-1 text-xs font-bold">Match all selected tags</legend>
@@ -114,34 +117,40 @@ export function TagFilters({ availableTags, selectedTags, onTagsChange, label = 
   );
 }
 
-export function ItemTags({ name, tags: assignedTags, label, suggestions, onSave }: {
+export function ItemTags({ name, tags: assignedTags, label, suggestions, editor, onSave }: {
   name: string;
   tags: string[];
   label: string;
   suggestions: string[];
-  onSave: (tags: string[]) => Promise<void>;
+  editor: TagEditorState;
+  onSave: (edit: TagEdit) => Promise<void>;
 }) {
-  const [tags, setTags] = useState<string[] | null>(null);
-  const [draft, setDraft] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const { draft, update } = editor;
+  const { edit, saving, error } = draft ?? {};
+  const [openedHere, setOpenedHere] = useState(false);
 
-  const close = () => {
-    setTags(null);
-    setDraft("");
-    setError("");
+  const open = () => {
+    setOpenedHere(true);
+    update({ text: "" });
   };
 
-  const save = async (tags: string[]) => {
-    setSaving(true);
-    setError("");
+  const tags = edit
+    ? tagPaths([...assignedTags.filter((tag) => !edit.remove.includes(tag)), ...edit.add])
+    : assignedTags;
+
+  const changes = (next: string[]): TagEdit => ({
+    add: next.filter((tag) => !assignedTags.includes(tag)),
+    remove: assignedTags.filter((tag) => !next.includes(tag)),
+  });
+
+  const save = async () => {
+    if (!draft || saving) return;
+    update({ saving: true, error: "" });
     try {
-      await onSave(tagPaths([...tags, draft]));
-      close();
+      await onSave(changes(tagPaths([...tags, draft.text])));
+      update(null);
     } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setSaving(false);
+      update({ saving: false, error: errorMessage(err) });
     }
   };
 
@@ -149,32 +158,32 @@ export function ItemTags({ name, tags: assignedTags, label, suggestions, onSave 
     <section aria-label={label} className="grid gap-2 border-t pt-2">
       <div className="flex items-center justify-between gap-2">
         <h4 className="text-sm font-bold text-muted-foreground">Tags</h4>
-        {tags === null && (
-          <Button type="button" size="sm" variant="outline" onClick={() => setTags(assignedTags)}>
+        {!draft && (
+          <Button type="button" size="sm" variant="outline" onClick={open}>
             {assignedTags.length > 0 ? "Edit tags" : "Add tags"}
           </Button>
         )}
       </div>
-      {tags === null ? (
+      {!draft ? (
         assignedTags.length > 0 && <TagBadges tags={assignedTags} />
       ) : (
-        <form className="grid gap-2" onSubmit={(event) => { event.preventDefault(); if (!saving) void save(tags); }}>
+        <form className="grid gap-2" onSubmit={(event) => { event.preventDefault(); void save(); }}>
           <ServiceTagEditor
             service={name}
             tags={tags}
             suggestions={suggestions}
-            draft={draft}
-            onChange={setDraft}
-            onAdd={(tag) => setTags(tagPaths([...tags, tag]))}
-            onRemove={(tag) => setTags(tags.filter((value) => value !== tag))}
+            draft={draft.text}
+            onChange={(text) => update({ text })}
+            onAdd={(tag) => update({ edit: changes([...tags, tag]) })}
+            onRemove={(tag) => update({ edit: changes(tags.filter((value) => value !== tag)) })}
             disabled={saving}
-            autoFocus
+            autoFocus={openedHere}
           />
           <p className="text-xs text-muted-foreground">Use / to create a sub-tag.</p>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div className="flex flex-wrap gap-2">
             <Button type="submit" size="sm" disabled={saving}>{saving ? "Saving…" : "Save tags"}</Button>
-            <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={close}>Cancel</Button>
+            <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => update(null)}>Cancel</Button>
           </div>
         </form>
       )}
