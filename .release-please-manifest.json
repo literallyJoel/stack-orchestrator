@@ -9,5 +9,6 @@
   "plugins/mcp": "0.0.0",
   "plugins/ssh": "0.0.0",
   "plugins/t3": "0.0.0",
+  "plugins/tailscale": "0.0.0",
   "plugins/web": "0.0.0"
 }

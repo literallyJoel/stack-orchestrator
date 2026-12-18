@@ -36,6 +36,7 @@
     "plugins/mcp": {},
     "plugins/ssh": {},
     "plugins/t3": {},
+    "plugins/tailscale": {},
     "plugins/web": {}
   }
 }

@@ -211,8 +211,9 @@ the extension point `core.transport` (version 0.1.0, exclusive), and a plugin's
 desktop part fills it by listing it in `contributes` with its `transport`
 section ([Transport](manifest.md#transport)). A transport's ID is its plugin's. The
 app has one of its own, `local` for this computer, where it starts its own
-server. Every other transport is a plugin's; SSH is the first-party `ssh`
-plugin, which uses the system's OpenSSH.
+server. The first-party `ssh` transport uses the system’s OpenSSH configuration.
+The [`tailscale` transport](../servers.md#connect-over-tailscale-ssh) resolves a
+saved device ID using the local Tailscale client and runs `tailscale ssh`.
 
 ### Saved servers
 

@@ -1,0 +1,59 @@
+{
+  "id": "tailscale",
+  "name": "Tailscale",
+  "version": "0.1.0",
+  "description": "Connect to servers with Tailscale SSH from the desktop. On a server, share a plugin’s HTTPS service with your tailnet.",
+  "contracts": { "protocol": "^0.1.0", "coreApi": "^0.1.0", "desktopApi": "^0.1.0", "uiSdk": "^0.1.0" },
+  "capabilities": ["events"],
+  "server": { "command": ["bin/tailscale"] },
+  "extensionPoints": [
+    {
+      "name": "tailscale.https",
+      "kind": "additive",
+      "version": "0.1.0",
+      "description": "Offer authenticated HTTP over a private socket. A single running contributor is served on port 443."
+    }
+  ],
+  "settings": {
+    "type": "object",
+    "properties": {
+      "hostname": {
+        "type": "string",
+        "title": "Tailnet hostname",
+        "description": "Name for the HTTPS service on your tailnet. Enable MagicDNS and HTTPS in Tailscale.",
+        "default": "stack-orchestrator",
+        "target": "server",
+        "restart": "plugin"
+      },
+      "authKey": {
+        "type": "string",
+        "title": "Tailscale auth key",
+        "description": "Enter a key from the Tailscale admin console to join. You can clear it once the device connects.",
+        "writeOnly": true,
+        "target": "server",
+        "restart": "plugin"
+      }
+    }
+  },
+  "desktop": {
+    "command": ["bin/tailscale-desktop"],
+    "methods": [
+      {
+        "name": "tailscale.Devices",
+        "description": "Devices advertising Tailscale SSH on this computer’s tailnet.",
+        "readOnly": true,
+        "result": { "type": "array", "items": { "type": "object" } }
+      }
+    ]
+  },
+  "contributes": [{ "point": "core.transport", "version": "^0.1.0" }],
+  "transport": {
+    "encryption": "WireGuard and SSH",
+    "authentication": "Tailscale SSH policy and the device’s verified SSH host key"
+  },
+  "ui": {
+    "placements": [
+      { "id": "server", "slot": "connection.targetForm", "component": "TargetForm", "label": "Tailscale server", "hosts": ["desktop"] }
+    ]
+  }
+}
