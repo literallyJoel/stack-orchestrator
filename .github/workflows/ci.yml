@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Test and scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Check Go formatting and module files
+        run: |
+          unformatted=$(git ls-files -z '*.go' | xargs -0 gofmt -l)
+          if [[ -n "$unformatted" ]]; then
+            printf 'Run gofmt on:\n%s\n' "$unformatted"
+            exit 1
+          fi
+          go mod tidy -diff
+
+      - name: Install desktop build dependencies
+        run: bash build/install-desktop-deps.sh
+
+      - name: Test and build frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run check -w frontend
+
+      - name: Build plugin UIs
+        run: npm run build -w plugins --if-present
+
+      - name: Run Go race tests and vet
+        # The fixtures only use public images. A stale runner login can make Docker Hub reject them.
+        env:
+          DOCKER_CONFIG: ${{ runner.temp }}/test-docker
+        run: go test -race -vet=all ./...
+
+      - name: Scan Go code with gosec
+        env:
+          GOSEC_VERSION: "2.30.0"
+          GOSEC_SHA256: 3fcce2c4e802ff4169217874602a7df355e9a37bcb6ffaa34b08f3d5f336cdfb
+        run: |
+          archive="$RUNNER_TEMP/gosec.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --output "$archive" \
+            "https://github.com/securego/gosec/releases/download/v${GOSEC_VERSION}/gosec_${GOSEC_VERSION}_linux_amd64.tar.gz"
+          printf '%s  %s\n' "$GOSEC_SHA256" "$archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" gosec
+          "$RUNNER_TEMP/gosec" ./...

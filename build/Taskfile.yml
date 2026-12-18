@@ -208,7 +208,9 @@ tasks:
   build:server:
     summary: Builds the standalone server without desktop dependencies
     cmds:
-      - go build -trimpath -o "{{.BIN_DIR}}/{{.APP_NAME}}-server" ./cmd/stack-orchestrator-server
+      - |
+        . ./build/release-stamp.sh
+        go build -trimpath -ldflags="$stamp" -o "{{.BIN_DIR}}/{{.APP_NAME}}-server" ./cmd/stack-orchestrator-server
     env:
       GOOS: '{{.GOOS | default OS}}'
       GOARCH: '{{.ARCH | default ARCH}}'
@@ -230,10 +232,11 @@ tasks:
       or shell jobs, choose a runtime image with those commands and supply the
       workspace mounts and Docker connection when starting the container.
 
-      Usage: task build:docker [TAG=myapp:latest] [CGO_ENABLED=1] [GO_IMAGE=...] [RUNTIME_IMAGE=...]
+      Usage: wails task common:build:docker [TAG=stack-orchestrator:latest] [CGO_ENABLED=1] [GO_IMAGE=...] [RUNTIME_IMAGE=...]
     cmds:
       - >-
         docker build
+        --build-arg APP_RELEASE
         --build-arg CGO_ENABLED={{.CGO_ENABLED | default "0"}}
         --build-arg GO_IMAGE={{.GO_IMAGE | default "golang:alpine"}}
         --build-arg RUNTIME_IMAGE={{.RUNTIME_IMAGE | default "gcr.io/distroless/static-debian12"}}

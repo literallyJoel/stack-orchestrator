@@ -7,6 +7,7 @@ package host
 
 import (
 	"context"
+	_ "embed"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -75,9 +76,14 @@ func (p Part) methods(m *manifest.Manifest) []manifest.Method {
 	return m.Methods
 }
 
+// The release workflow reads this file when publishing the desktop installer.
+//
+//go:embed desktop-api.version
+var desktopAPI string
+
 // provides holds the versions of the contracts this core implements, from the
 // specs in docs/plugins.
-var provides = manifest.Contracts{Protocol: protocol.Version, CoreAPI: "0.1.0", UISDK: "0.1.0", DesktopAPI: "0.1.0"}
+var provides = manifest.Contracts{Protocol: protocol.Version, CoreAPI: "0.1.0", UISDK: "0.1.0", DesktopAPI: strings.TrimSpace(desktopAPI)}
 
 // provides returns the contracts this part's host offers: the server the core
 // API, and the desktop app the desktop API.

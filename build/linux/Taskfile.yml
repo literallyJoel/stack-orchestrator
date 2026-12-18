@@ -33,7 +33,7 @@ tasks:
     vars:
       BUILD_FLAGS:
         sh: |
-          TARGET_OS=linux DEV='{{.DEV}}' EXTRA_TAGS='{{.EXTRA_TAGS}}' OBFUSCATED='{{.OBFUSCATED}}'
+          TARGET_OS=linux SOURCE_DIR='{{.ROOT_DIR}}' DEV='{{.DEV}}' EXTRA_TAGS='{{.EXTRA_TAGS}}' OBFUSCATED='{{.OBFUSCATED}}'
           . "{{.ROOT_DIR}}/build/go-flags.sh"
           print_build_flags "$@"
       DEFAULT_OUTPUT: '{{.BIN_DIR}}/{{.APP_NAME}}'
@@ -59,7 +59,6 @@ tasks:
           DEV:
             ref: .DEV
       - task: common:generate:icons
-      - task: generate:dotdesktop
     preconditions:
       - sh: '{{if eq .OBFUSCATED "true"}}command -v garble >/dev/null 2>&1{{else}}true{{end}}'
         msg: "garble is required for obfuscated builds. Install it with: go install mvdan.cc/garble@v0.16.0 (requires Go 1.24+). See https://github.com/burrowers/garble/releases for version/toolchain compatibility."
@@ -86,7 +85,6 @@ tasks:
           OBFUSCATED:
             ref: .OBFUSCATED
       - task: common:generate:icons
-      - task: generate:dotdesktop
     preconditions:
       - sh: docker info > /dev/null 2>&1
         msg: "Docker is required for cross-compilation to Linux. Please install Docker."
@@ -179,18 +177,6 @@ tasks:
       - wails tool package -name "{{.APP_NAME}}" -format archlinux -config ./build/linux/nfpm/nfpm.yaml -out {{.ROOT_DIR}}/bin
     env:
       GOARCH: '{{.ARCH | default ARCH}}'
-
-  generate:dotdesktop:
-    summary: Generates a `.desktop` file
-    dir: build
-    cmds:
-      - mkdir -p {{.ROOT_DIR}}/build/linux/appimage
-      - wails generate .desktop -name "{{.PRODUCT_NAME}}" -exec "{{.EXEC}}" -icon "{{.ICON}}" -outputfile "{{.ROOT_DIR}}/build/linux/{{.APP_NAME}}.desktop" -categories "{{.CATEGORIES}}"
-    vars:
-      APP_NAME: '{{.APP_NAME}}'
-      EXEC: '{{.APP_NAME}}'
-      ICON: '{{.APP_NAME}}'
-      CATEGORIES: 'Development;'
 
   run:
     cmds:
