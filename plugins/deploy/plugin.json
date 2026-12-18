@@ -1,0 +1,77 @@
+{
+  "id": "deploy",
+  "name": "Deploy",
+  "version": "0.1.0",
+  "description": "Roll a stack out to a commit without dropping requests, and roll it back to the images it ran before.",
+  "contracts": {"protocol": "^0.1.0", "coreApi": "^0.1.0", "uiSdk": "^0.1.0"},
+  "capabilities": ["compose", "stacks", "tools"],
+  "server": {"command": ["bin/deploy"]},
+  "extensionPoints": [
+    {
+      "name": "deploy.step",
+      "kind": "additive",
+      "version": "0.1.0",
+      "description": "Runs a plugin's own steps at the stages of a rollout. Its contract is docs/deploy-step.md in the plugin's folder."
+    }
+  ],
+  "contributes": [{"point": "core.swapStrategy", "version": "^0.1.0"}],
+  "strategy": {"name": "Blue-green", "requires": {"healthcheck": true, "label": "traefik.enable"}},
+  "ui": {
+    "placements": [
+      {"id": "deployments", "slot": "page", "component": "Deployments", "label": "Deployments"},
+      {"id": "deploymentsNav", "slot": "nav.item", "page": "deployments", "label": "Deployments", "icon": "rocket", "accent": "teal"},
+      {"id": "deploy", "slot": "stack.actions", "component": "DeployAction", "label": "Deploy"},
+      {"id": "card", "slot": "dashboard.card", "component": "DashboardCard", "label": "Deployment"}
+    ]
+  },
+  "methods": [
+    {
+      "name": "deploy.Rollout",
+      "description": "Fetches the stack's repos, checks out ref, builds and starts the stack with its swap strategies, then returns the rollout once it has finished.",
+      "params": [
+        {"name": "stack", "schema": {"type": "string"}},
+        {"name": "ref", "schema": {"type": "string"}}
+      ]
+    },
+    {
+      "name": "deploy.Rollback",
+      "description": "Starts the stack with the images it ran before its current rollout, then returns the rollback once it has finished.",
+      "params": [{"name": "stack", "schema": {"type": "string"}}]
+    },
+    {
+      "name": "deploy.Overview",
+      "description": "Every stack of the workspace with the rollout it runs now, the one in progress and its history.",
+      "readOnly": true
+    },
+    {
+      "name": "deploy.Status",
+      "description": "The rollout the stack runs now and the one in progress, if any.",
+      "readOnly": true,
+      "params": [{"name": "stack", "schema": {"type": "string"}}]
+    },
+    {
+      "name": "deploy.History",
+      "description": "The stack's rollouts and rollbacks, newest first.",
+      "readOnly": true,
+      "params": [{"name": "stack", "schema": {"type": "string"}}]
+    }
+  ],
+  "mcp": {
+    "tools": [
+      {
+        "name": "deploy.rollout",
+        "description": "Roll a stack out to a git ref, such as a commit hash, a tag or origin/main: fetch, check out, build, and replace its services' containers with their swap strategies. Waits until the rollout has finished.",
+        "input": {
+          "type": "object",
+          "properties": {
+            "stack": {"type": "string", "description": "The stack's ID"},
+            "ref": {"type": "string"}
+          },
+          "required": ["stack", "ref"]
+        },
+        "badge": "interrupting",
+        "askFirst": true
+      }
+    ]
+  }
+}
