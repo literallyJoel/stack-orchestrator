@@ -4,6 +4,7 @@ import { call, unavailable, type Remote } from "../rpc";
 import type * as $service from "../../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktop/workspaceservice";
 
 export const Checkpoint: Remote<typeof $service.Checkpoint> = (...args) => call("WorkspaceService.Checkpoint", args);
+export const Clone: Remote<typeof $service.Clone> = (...args) => call("WorkspaceService.Clone", args);
 export const EditorPath: Remote<typeof $service.EditorPath> = (...args) => call("WorkspaceService.EditorPath", args);
 export const FetchAll: Remote<typeof $service.FetchAll> = (...args) => call("WorkspaceService.FetchAll", args);
 export const FetchRepo: Remote<typeof $service.FetchRepo> = (...args) => call("WorkspaceService.FetchRepo", args);

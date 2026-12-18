@@ -233,6 +233,24 @@ func (s *WorkspaceService) FetchRepo(repo string) (jobs.Info, error) {
 	return s.d.Jobs.Start("fetch "+repo, s.d.Fetches.FetchOrigin(target.Path)), nil
 }
 
+// Clone clones a repository into the workspace, as a job, with the git
+// credentials the server has. Its folder is the repository's name.
+func (s *WorkspaceService) Clone(remote string) (jobs.Info, error) {
+	root, err := s.d.root()
+	if err != nil {
+		return jobs.Info{}, err
+	}
+	folder, err := workspace.CloneFolder(remote)
+	if err != nil {
+		return jobs.Info{}, err
+	}
+	run, err := workspace.Clone(root, remote, folder)
+	if err != nil {
+		return jobs.Info{}, err
+	}
+	return s.d.Jobs.Start("clone "+folder, run), nil
+}
+
 // EditorPath checks that path is a folder or file in the workspace that an
 // editor can open, and returns it cleaned. The client opens it.
 func (s *WorkspaceService) EditorPath(path string) (string, error) {

@@ -112,16 +112,22 @@ func shareableSettings(root string, settings Settings, includeAutomation bool) w
 		}
 		item := overlayExport{ID: overlay.ID, Repos: make([]overlayRepoExport, 0, len(overlay.Repos))}
 		for _, repo := range overlay.Repos {
-			export := overlayRepoExport{Repo: repo.Repo, Branch: repo.Branch}
-			if includeAutomation {
-				export.Pre = exportOverlaySteps(repo.Pre)
-				export.Post = exportOverlaySteps(repo.Post)
-			}
-			item.Repos = append(item.Repos, export)
+			item.Repos = append(item.Repos, exportOverlayRepo(repo, includeAutomation))
 		}
 		out.Overlays = append(out.Overlays, item)
 	}
 	return out
+}
+
+// exportOverlayRepo is a repo of an overlay as it is shared, with its steps
+// only when includeSteps is set, since they run commands.
+func exportOverlayRepo(repo OverlayRepo, includeSteps bool) overlayRepoExport {
+	export := overlayRepoExport{Repo: repo.Repo, Branch: repo.Branch}
+	if includeSteps {
+		export.Pre = exportOverlaySteps(repo.Pre)
+		export.Post = exportOverlaySteps(repo.Post)
+	}
+	return export
 }
 
 func exportOverlaySteps(steps Steps) []overlayStepExport {

@@ -1143,6 +1143,17 @@ td .service-row-content > div { min-width: min-content; }
   border-radius: 0.45rem;
   background: color-mix(in srgb, var(--purple) 12%, var(--card));
 }
+.overlay-worktree[data-missing] { border-style: dashed; }
+/* Steps in a shared overlay come from someone else, so they stand out until accepted. */
+.import-steps {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-left: 0.25rem solid var(--sun);
+  border-radius: 0.45rem;
+  background: color-mix(in srgb, var(--sun) 12%, var(--card));
+}
 .overlay-management { border-top: 1px solid var(--border); }
 .overlay-disclosure {
   display: flex;
