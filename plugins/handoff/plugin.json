@@ -3,9 +3,21 @@
   "name": "Handoffs",
   "version": "0.1.0",
   "description": "Hand repo work to a command-line agent, or to a plugin that takes handoffs, with backups when a run fails.",
-  "contracts": {"protocol": "^0.1.0", "coreApi": "^0.1.0", "uiSdk": "^0.1.0"},
-  "dependencies": {"required": ["agents"]},
-  "server": {"command": ["bin/handoff"]},
+  "contracts": {
+    "protocol": "^0.1.0",
+    "coreApi": "^0.1.0",
+    "uiSdk": "^0.1.0"
+  },
+  "dependencies": {
+    "required": [
+      "agents"
+    ]
+  },
+  "server": {
+    "command": [
+      "bin/handoff"
+    ]
+  },
   "extensionPoints": [
     {
       "name": "handoff.provider",
@@ -25,14 +37,33 @@
           "settings": {
             "type": "object",
             "properties": {
-              "defaultProvider": {"type": "string"},
-              "backupProviders": {"type": "array", "items": {"type": "string"}},
-              "runtimeMode": {"type": "string"},
+              "defaultProvider": {
+                "type": "string"
+              },
+              "backupProviders": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "runtimeMode": {
+                "type": "string"
+              },
               "cliModels": {
                 "type": "object",
                 "additionalProperties": {
                   "type": "object",
-                  "properties": {"model": {"type": "string"}, "backups": {"type": "array", "items": {"type": "string"}}}
+                  "properties": {
+                    "model": {
+                      "type": "string"
+                    },
+                    "backups": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -42,19 +73,43 @@
             "items": {
               "type": "object",
               "properties": {
-                "id": {"type": "string"},
-                "name": {"type": "string"},
-                "plugin": {"type": "boolean"},
-                "ready": {"type": "boolean"},
-                "note": {"type": "string"}
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "plugin": {
+                  "type": "boolean"
+                },
+                "ready": {
+                  "type": "boolean"
+                },
+                "note": {
+                  "type": "string"
+                }
               }
             }
           },
-          "default": {"type": "string"},
-          "maxBackups": {"type": "integer"},
+          "default": {
+            "type": "string"
+          },
+          "maxBackups": {
+            "type": "integer"
+          },
           "modes": {
             "type": "array",
-            "items": {"type": "object", "properties": {"value": {"type": "string"}, "label": {"type": "string"}}}
+            "items": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }
@@ -68,14 +123,33 @@
           "schema": {
             "type": "object",
             "properties": {
-              "defaultProvider": {"type": "string"},
-              "backupProviders": {"type": "array", "items": {"type": "string"}},
-              "runtimeMode": {"type": "string"},
+              "defaultProvider": {
+                "type": "string"
+              },
+              "backupProviders": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "runtimeMode": {
+                "type": "string"
+              },
               "cliModels": {
                 "type": "object",
                 "additionalProperties": {
                   "type": "object",
-                  "properties": {"model": {"type": "string"}, "backups": {"type": "array", "items": {"type": "string"}}}
+                  "properties": {
+                    "model": {
+                      "type": "string"
+                    },
+                    "backups": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -88,15 +162,35 @@
       "description": "What a handoff of the repo to a provider plugin can choose from, as the provider gives it.",
       "readOnly": true,
       "params": [
-        {"name": "provider", "schema": {"type": "string"}},
-        {"name": "repoPath", "schema": {"type": "string"}}
+        {
+          "name": "provider",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "repoPath",
+          "schema": {
+            "type": "string"
+          }
+        }
       ],
       "result": {
         "type": "object",
         "properties": {
           "modes": {
             "type": "array",
-            "items": {"type": "object", "properties": {"value": {"type": "string"}, "label": {"type": "string"}}}
+            "items": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "choice": {}
         }
@@ -111,15 +205,31 @@
           "schema": {
             "type": "object",
             "properties": {
-              "title": {"type": "string"},
-              "prompt": {"type": "string"},
-              "repoPath": {"type": "string"},
-              "provider": {"type": "string"},
-              "runtimeMode": {"type": "string"},
+              "title": {
+                "type": "string"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "repoPath": {
+                "type": "string"
+              },
+              "provider": {
+                "type": "string"
+              },
+              "runtimeMode": {
+                "type": "string"
+              },
               "choice": {},
-              "cliModel": {"type": "string"}
+              "cliModel": {
+                "type": "string"
+              }
             },
-            "required": ["title", "prompt", "repoPath"]
+            "required": [
+              "title",
+              "prompt",
+              "repoPath"
+            ]
           }
         }
       ],
@@ -127,20 +237,47 @@
         "type": "object",
         "format": "job",
         "properties": {
-          "id": {"type": "string"},
-          "title": {"type": "string"},
-          "status": {"enum": ["running", "succeeded", "failed", "cancelled"]},
-          "startedAt": {"type": "string"},
-          "endedAt": {"type": "string"},
-          "error": {"type": "string"}
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "endedAt": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          }
         }
       }
     }
   ],
   "ui": {
     "placements": [
-      {"id": "repo", "slot": "repo.actions", "component": "HandoffButton", "label": "Hand off"},
-      {"id": "worktree", "slot": "worktree.actions", "component": "WorktreeHandoff", "label": "Hand off"},
+      {
+        "id": "repo",
+        "slot": "repo.actions",
+        "component": "HandoffButton",
+        "label": "Hand off"
+      },
+      {
+        "id": "worktree",
+        "slot": "worktree.actions",
+        "component": "WorktreeHandoff",
+        "label": "Hand off"
+      },
       {
         "id": "providers",
         "slot": "settings.section",

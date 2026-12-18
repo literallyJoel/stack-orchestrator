@@ -3,29 +3,59 @@
   "name": "Git",
   "version": "0.1.0",
   "description": "Every repo and worktree of the workspace on one board, the same branch in several repos at once, what an overlay's branches change, and the workspace's pull requests on GitHub.",
-  "contracts": {"protocol": "^0.1.0", "coreApi": "^0.1.3", "uiSdk": "^0.1.0"},
-  "capabilities": ["tools"],
-  "dependencies": {"optional": ["deploy", "agents"]},
+  "contracts": {
+    "protocol": "^0.1.0",
+    "coreApi": "^0.1.3",
+    "uiSdk": "^0.1.0"
+  },
+  "capabilities": [
+    "tools"
+  ],
+  "dependencies": {
+    "optional": [
+      "deploy",
+      "agents"
+    ]
+  },
   "features": [
     {
       "id": "agentAssist",
       "label": "Agent help",
       "description": "An agent helps resolve conflicts when keeping overlays up to date, writes pull request descriptions and summarises what an overlay changes.",
-      "plugins": ["agents"]
+      "plugins": [
+        "agents"
+      ]
     },
     {
       "id": "deploys",
       "label": "Deploy checks",
       "description": "Shows the commits a deploy would ship.",
-      "plugins": ["deploy"]
+      "plugins": [
+        "deploy"
+      ]
     }
   ],
   "contributes": [
-    {"point": "core.gate", "version": "^0.1.0"},
-    {"point": "deploy.step", "version": "^0.1.0"}
+    {
+      "point": "core.gate",
+      "version": "^0.1.0"
+    },
+    {
+      "point": "deploy.step",
+      "version": "^0.1.0"
+    }
   ],
-  "gates": [{"point": "overlay.beforeActivate", "timeout": 660}],
-  "server": {"command": ["bin/git"]},
+  "gates": [
+    {
+      "point": "overlay.beforeActivate",
+      "timeout": 660
+    }
+  ],
+  "server": {
+    "command": [
+      "bin/git"
+    ]
+  },
   "settings": {
     "type": "object",
     "properties": {
@@ -40,7 +70,10 @@
         "type": "string",
         "title": "Bring the base into an overlay's branches by",
         "description": "What Keep up to date does unless the dialog picks the other: rebase rewrites the branches' commits, merge adds merge commits.",
-        "enum": ["rebase", "merge"],
+        "enum": [
+          "rebase",
+          "merge"
+        ],
         "default": "rebase",
         "group": "Overlays"
       },
@@ -48,14 +81,20 @@
         "type": "string",
         "title": "Agent that helps",
         "description": "The command-line agent that resolves conflicts, writes pull request descriptions and summarises overlays. Set it up under Agent tools.",
-        "enum": ["claude", "codex", "opencode"],
+        "enum": [
+          "claude",
+          "codex",
+          "opencode"
+        ],
         "default": "claude",
         "feature": "agentAssist",
         "group": "Agent help"
       },
       "allowUnpushedDeploys": {
         "type": "array",
-        "items": {"type": "string"},
+        "items": {
+          "type": "string"
+        },
         "title": "Stacks that may deploy commits not on origin",
         "description": "By stack ID. A rollout of any other stack stops before it builds when a repo is at a commit that no branch of origin has.",
         "feature": "deploys",
@@ -65,19 +104,91 @@
   },
   "ui": {
     "placements": [
-      {"id": "board", "slot": "page", "component": "Board", "label": "Git"},
-      {"id": "boardNav", "slot": "nav.item", "page": "board", "label": "Git", "icon": "git-branch", "accent": "purple"},
-      {"id": "badges", "slot": "repo.badges", "component": "RepoBadges", "label": "Git"},
-      {"id": "branchSet", "slot": "repos.actions", "component": "BranchSetAction", "label": "New branch set"},
-      {"id": "branchSetSource", "slot": "overlay.source", "component": "BranchSetSource", "label": "New branch set", "method": "git.CreateBranchSet"},
-      {"id": "changes", "slot": "overlay.actions", "component": "OverlayChanges", "label": "Changes"},
-      {"id": "sync", "slot": "overlay.actions", "component": "OverlaySync", "label": "Keep up to date"},
-      {"id": "summary", "slot": "overlay.actions", "component": "OverlaySummary", "label": "Summarise", "feature": "agentAssist"},
-      {"id": "openPullRequest", "slot": "overlay.actions", "component": "OverlayPullRequest", "label": "Open pull request"},
-      {"id": "pullRequestBadges", "slot": "overlay.badges", "component": "OverlayPullRequests", "label": "Pull requests"},
-      {"id": "pullRequestSource", "slot": "overlay.source", "component": "PullRequestSource", "label": "From a pull request…", "method": "git.FetchPullRequests"},
-      {"id": "pullRequests", "slot": "dashboard.card", "component": "PullRequestsCard", "label": "Pull requests", "columns": 2},
-      {"id": "deployChanges", "slot": "deploy.rolloutPreview", "component": "DeployChanges", "label": "What this will ship", "feature": "deploys"}
+      {
+        "id": "board",
+        "slot": "page",
+        "component": "Board",
+        "label": "Git"
+      },
+      {
+        "id": "boardNav",
+        "slot": "nav.item",
+        "page": "board",
+        "label": "Git",
+        "icon": "git-branch",
+        "accent": "purple"
+      },
+      {
+        "id": "badges",
+        "slot": "repo.badges",
+        "component": "RepoBadges",
+        "label": "Git"
+      },
+      {
+        "id": "branchSet",
+        "slot": "repos.actions",
+        "component": "BranchSetAction",
+        "label": "New branch set"
+      },
+      {
+        "id": "branchSetSource",
+        "slot": "overlay.source",
+        "component": "BranchSetSource",
+        "label": "New branch set",
+        "method": "git.CreateBranchSet"
+      },
+      {
+        "id": "changes",
+        "slot": "overlay.actions",
+        "component": "OverlayChanges",
+        "label": "Changes"
+      },
+      {
+        "id": "sync",
+        "slot": "overlay.actions",
+        "component": "OverlaySync",
+        "label": "Keep up to date"
+      },
+      {
+        "id": "summary",
+        "slot": "overlay.actions",
+        "component": "OverlaySummary",
+        "label": "Summarise",
+        "feature": "agentAssist"
+      },
+      {
+        "id": "openPullRequest",
+        "slot": "overlay.actions",
+        "component": "OverlayPullRequest",
+        "label": "Open pull request"
+      },
+      {
+        "id": "pullRequestBadges",
+        "slot": "overlay.badges",
+        "component": "OverlayPullRequests",
+        "label": "Pull requests"
+      },
+      {
+        "id": "pullRequestSource",
+        "slot": "overlay.source",
+        "component": "PullRequestSource",
+        "label": "From a pull request…",
+        "method": "git.FetchPullRequests"
+      },
+      {
+        "id": "pullRequests",
+        "slot": "dashboard.card",
+        "component": "PullRequestsCard",
+        "label": "Pull requests",
+        "columns": 2
+      },
+      {
+        "id": "deployChanges",
+        "slot": "deploy.rolloutPreview",
+        "component": "DeployChanges",
+        "label": "What this will ship",
+        "feature": "deploys"
+      }
     ]
   },
   "methods": [
@@ -88,12 +199,18 @@
     },
     {
       "name": "git.FetchAll",
-      "result": {"type": "object", "format": "job"},
+      "result": {
+        "type": "object",
+        "format": "job"
+      },
       "description": "Fetches every repo with an origin, as a job."
     },
     {
       "name": "git.UpdateAll",
-      "result": {"type": "object", "format": "job"},
+      "result": {
+        "type": "object",
+        "format": "job"
+      },
       "description": "Fast-forwards the main checkout of every repo that can be, as a job."
     },
     {
@@ -103,7 +220,10 @@
     },
     {
       "name": "git.DeleteBranches",
-      "result": {"type": "object", "format": "job"},
+      "result": {
+        "type": "object",
+        "format": "job"
+      },
       "description": "Delete local branches. Send each reviewed tip as expectedTip. A changed tip, checked-out branch or unconfirmed unpushed commit blocks the batch.",
       "params": [
         {
@@ -113,12 +233,23 @@
             "items": {
               "type": "object",
               "properties": {
-                "repo": {"type": "string"},
-                "branch": {"type": "string"},
-                "expectedTip": {"type": "string"},
-                "discardUnpushed": {"type": "boolean"}
+                "repo": {
+                  "type": "string"
+                },
+                "branch": {
+                  "type": "string"
+                },
+                "expectedTip": {
+                  "type": "string"
+                },
+                "discardUnpushed": {
+                  "type": "boolean"
+                }
               },
-              "required": ["repo", "branch"],
+              "required": [
+                "repo",
+                "branch"
+              ],
               "additionalProperties": false
             },
             "minItems": 1
@@ -128,13 +259,30 @@
     },
     {
       "name": "git.PruneWorktrees",
-      "result": {"type": "object", "format": "job"},
+      "result": {
+        "type": "object",
+        "format": "job"
+      },
       "description": "Remove Git’s records of missing, unlocked worktrees in the selected repositories.",
-      "params": [{"name": "repos", "schema": {"type": "array", "items": {"type": "string"}, "minItems": 1}}]
+      "params": [
+        {
+          "name": "repos",
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          }
+        }
+      ]
     },
     {
       "name": "git.DropStashes",
-      "result": {"type": "object", "format": "job"},
+      "result": {
+        "type": "object",
+        "format": "job"
+      },
       "description": "Drops stashes, named by repo and hash, as a job.",
       "params": [
         {
@@ -143,8 +291,18 @@
             "type": "array",
             "items": {
               "type": "object",
-              "properties": {"repo": {"type": "string"}, "hash": {"type": "string"}},
-              "required": ["repo", "hash"],
+              "properties": {
+                "repo": {
+                  "type": "string"
+                },
+                "hash": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "repo",
+                "hash"
+              ],
               "additionalProperties": false
             },
             "minItems": 1
@@ -161,12 +319,32 @@
           "schema": {
             "type": "object",
             "properties": {
-              "branch": {"type": "string", "minLength": 1},
-              "repos": {"type": "array", "items": {"type": "string"}, "minItems": 1},
-              "base": {"type": "string"},
-              "start": {"enum": ["", "overlay", "temporary"]}
+              "branch": {
+                "type": "string",
+                "minLength": 1
+              },
+              "repos": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1
+              },
+              "base": {
+                "type": "string"
+              },
+              "start": {
+                "enum": [
+                  "",
+                  "overlay",
+                  "temporary"
+                ]
+              }
             },
-            "required": ["branch", "repos"],
+            "required": [
+              "branch",
+              "repos"
+            ],
             "additionalProperties": false
           }
         }
@@ -176,42 +354,96 @@
       "name": "git.Changes",
       "description": "For each of the overlay's repos: the commits and changed files of its branch against the repo's default branch, and a link to the forge's compare view.",
       "readOnly": true,
-      "params": [{"name": "overlay", "schema": {"type": "string"}}]
+      "params": [
+        {
+          "name": "overlay",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
     },
     {
       "name": "git.SyncPreview",
       "description": "For each repo of the overlay: how far its branch is behind the repo's default branch, and whether bringing that in would conflict (git merge-tree), without changing anything. Also the strategy the settings choose.",
       "readOnly": true,
-      "params": [{"name": "overlay", "schema": {"type": "string"}}]
+      "params": [
+        {
+          "name": "overlay",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
     },
     {
       "name": "git.SyncOverlay",
-      "result": {"type": "object", "format": "job"},
+      "result": {
+        "type": "object",
+        "format": "job"
+      },
       "description": "Brings each repo's default branch into the overlay's branches in its worktrees, by rebase or merge (the settings choose when strategy is empty), as a job. Changes nothing if any repo would conflict. Never pushes.",
       "params": [
-        {"name": "overlay", "schema": {"type": "string"}},
-        {"name": "strategy", "schema": {"type": "string", "enum": ["", "rebase", "merge"]}}
+        {
+          "name": "overlay",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "strategy",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "",
+              "rebase",
+              "merge"
+            ]
+          }
+        }
       ]
     },
     {
       "name": "git.Unpushed",
       "description": "For each overlay worktree, the local branch and tip, commits on no branch of origin (unpushed), and commits missing on the matching branch (ahead).",
       "readOnly": true,
-      "params": [{"name": "overlay", "schema": {"type": "string"}}]
+      "params": [
+        {
+          "name": "overlay",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
     },
     {
       "name": "git.PushOverlay",
       "description": "Pushes the overlay's branches that have commits origin lacks, one at a time, and returns the repos pushed. With forceWithLease it may replace what origin has, as a rebased branch needs.",
       "params": [
-        {"name": "overlay", "schema": {"type": "string"}},
-        {"name": "forceWithLease", "schema": {"type": "boolean"}}
+        {
+          "name": "overlay",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "forceWithLease",
+          "schema": {
+            "type": "boolean"
+          }
+        }
       ]
     },
     {
       "name": "git.PushReviewed",
       "description": "Push the reviewed branches of an overlay. Refuses the batch if the list or local tips changed since git.Unpushed.",
       "params": [
-        {"name": "overlay", "schema": {"type": "string"}},
+        {
+          "name": "overlay",
+          "schema": {
+            "type": "string"
+          }
+        },
         {
           "name": "branches",
           "schema": {
@@ -220,16 +452,32 @@
             "items": {
               "type": "object",
               "properties": {
-                "repo": {"type": "string"},
-                "branch": {"type": "string"},
-                "tip": {"type": "string", "minLength": 1}
+                "repo": {
+                  "type": "string"
+                },
+                "branch": {
+                  "type": "string"
+                },
+                "tip": {
+                  "type": "string",
+                  "minLength": 1
+                }
               },
-              "required": ["repo", "branch", "tip"],
+              "required": [
+                "repo",
+                "branch",
+                "tip"
+              ],
               "additionalProperties": false
             }
           }
         },
-        {"name": "forceWithLease", "schema": {"type": "boolean"}}
+        {
+          "name": "forceWithLease",
+          "schema": {
+            "type": "boolean"
+          }
+        }
       ]
     },
     {
@@ -237,8 +485,18 @@
       "description": "For each repo of the stack's current rollout: the commits and changed files of gitRef, or of the repo's default branch on origin when it is empty, beyond the commit the rollout put it on, and a link to the forge's compare view.",
       "readOnly": true,
       "params": [
-        {"name": "stack", "schema": {"type": "string"}},
-        {"name": "gitRef", "schema": {"type": "string"}}
+        {
+          "name": "stack",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "gitRef",
+          "schema": {
+            "type": "string"
+          }
+        }
       ]
     },
     {
@@ -250,14 +508,31 @@
           "schema": {
             "type": "object",
             "properties": {
-              "repo": {"type": "string"},
-              "branch": {"type": "string"},
-              "title": {"type": "string", "minLength": 1},
-              "body": {"type": "string"},
-              "base": {"type": "string"},
-              "draft": {"type": "boolean"}
+              "repo": {
+                "type": "string"
+              },
+              "branch": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "body": {
+                "type": "string"
+              },
+              "base": {
+                "type": "string"
+              },
+              "draft": {
+                "type": "boolean"
+              }
             },
-            "required": ["repo", "branch", "title"],
+            "required": [
+              "repo",
+              "branch",
+              "title"
+            ],
             "additionalProperties": false
           }
         }
@@ -267,19 +542,43 @@
       "name": "git.DraftPullRequest",
       "description": "Has an agent write the title and description of a pull request for a repo's branch, from its commits and changes. Needs the Agents plugin. The agent changes nothing.",
       "params": [
-        {"name": "repo", "schema": {"type": "string"}},
-        {"name": "branch", "schema": {"type": "string"}}
+        {
+          "name": "repo",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "branch",
+          "schema": {
+            "type": "string"
+          }
+        }
       ]
     },
     {
       "name": "git.SummariseOverlay",
       "description": "Has an agent say in plain words what the overlay's branches change. Needs the Agents plugin. The agent changes nothing.",
-      "params": [{"name": "overlay", "schema": {"type": "string"}}]
+      "params": [
+        {
+          "name": "overlay",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
     },
     {
       "name": "git.ResolveConflicts",
       "description": "Has an agent bring the base into each of the overlay's branches that would conflict and resolve the conflicts, in the overlay's worktrees, and returns the repos it worked on. Needs the Agents plugin. It never pushes.",
-      "params": [{"name": "overlay", "schema": {"type": "string"}}]
+      "params": [
+        {
+          "name": "overlay",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
     },
     {
       "name": "git.PullRequests",
@@ -296,8 +595,19 @@
             "type": "array",
             "items": {
               "type": "object",
-              "properties": {"repo": {"type": "string"}, "number": {"type": "integer", "minimum": 1}},
-              "required": ["repo", "number"],
+              "properties": {
+                "repo": {
+                  "type": "string"
+                },
+                "number": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "repo",
+                "number"
+              ],
               "additionalProperties": false
             },
             "minItems": 1
@@ -311,7 +621,11 @@
       {
         "name": "git.workspace_status",
         "description": "Every repo and worktree of the workspace: branch, uncommitted changes, ahead and behind, stashes, last commit and whether the upstream is gone. Remote state is as of the last fetch.",
-        "input": {"type": "object", "properties": {}, "additionalProperties": false},
+        "input": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
         "badge": "read"
       },
       {
@@ -320,11 +634,26 @@
         "input": {
           "type": "object",
           "properties": {
-            "branch": {"type": "string", "minLength": 1},
-            "repos": {"type": "array", "items": {"type": "string"}, "minItems": 1},
-            "base": {"type": "string", "description": "Optional. The commit or branch to start from in every repo."}
+            "branch": {
+              "type": "string",
+              "minLength": 1
+            },
+            "repos": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            },
+            "base": {
+              "type": "string",
+              "description": "Optional. The commit or branch to start from in every repo."
+            }
           },
-          "required": ["branch", "repos"],
+          "required": [
+            "branch",
+            "repos"
+          ],
           "additionalProperties": false
         },
         "badge": "reversible"
@@ -334,8 +663,14 @@
         "description": "For each repo of an overlay: the commits and changed files of its branch against the repo's default branch, with counts, and a link to the forge's compare view.",
         "input": {
           "type": "object",
-          "properties": {"overlay": {"type": "string"}},
-          "required": ["overlay"],
+          "properties": {
+            "overlay": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "overlay"
+          ],
           "additionalProperties": false
         },
         "badge": "read"
@@ -346,14 +681,32 @@
         "input": {
           "type": "object",
           "properties": {
-            "repo": {"type": "string"},
-            "branch": {"type": "string"},
-            "title": {"type": "string", "minLength": 1},
-            "body": {"type": "string"},
-            "base": {"type": "string", "description": "Optional. The branch to merge into. Defaults to the repo's default branch."},
-            "draft": {"type": "boolean"}
+            "repo": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "body": {
+              "type": "string"
+            },
+            "base": {
+              "type": "string",
+              "description": "Optional. The branch to merge into. Defaults to the repo's default branch."
+            },
+            "draft": {
+              "type": "boolean"
+            }
           },
-          "required": ["repo", "branch", "title"],
+          "required": [
+            "repo",
+            "branch",
+            "title"
+          ],
           "additionalProperties": false
         },
         "badge": "interrupting",

@@ -3,25 +3,50 @@
   "name": "T3 Code",
   "version": "0.1.0",
   "description": "Connect to T3 Code and link its threads to overlays.",
-  "contracts": {"protocol": "^0.1.0", "coreApi": "^0.1.0", "uiSdk": "^0.1.0"},
-  "capabilities": ["annotations", "secrets"],
-  "dependencies": {"optional": ["handoff", "mcp"]},
+  "contracts": {
+    "protocol": "^0.1.0",
+    "coreApi": "^0.1.0",
+    "uiSdk": "^0.1.0"
+  },
+  "capabilities": [
+    "annotations",
+    "secrets"
+  ],
+  "dependencies": {
+    "optional": [
+      "handoff",
+      "mcp"
+    ]
+  },
   "features": [
     {
       "id": "handoffs",
       "label": "Handoffs to T3 threads",
       "description": "Hand repo work to a T3 thread from the handoff form.",
-      "plugins": ["handoff"]
+      "plugins": [
+        "handoff"
+      ]
     },
     {
       "id": "agentLink",
       "label": "Agents link their threads",
       "description": "An agent in T3 Code links its thread to the overlay it creates.",
-      "plugins": ["mcp"]
+      "plugins": [
+        "mcp"
+      ]
     }
   ],
-  "contributes": [{"point": "handoff.provider", "version": "^0.1.0"}],
-  "server": {"command": ["bin/t3"]},
+  "contributes": [
+    {
+      "point": "handoff.provider",
+      "version": "^0.1.0"
+    }
+  ],
+  "server": {
+    "command": [
+      "bin/t3"
+    ]
+  },
   "methods": [
     {
       "name": "t3.Status",
@@ -30,32 +55,70 @@
       "result": {
         "type": "object",
         "properties": {
-          "installed": {"type": "boolean"},
-          "cliFound": {"type": "boolean"},
-          "connected": {"type": "boolean"},
-          "hasSignIn": {"type": "boolean"},
-          "expired": {"type": "boolean"},
-          "ceiling": {"type": "string"},
-          "ceilingLabel": {"type": "string"},
-          "maxBackups": {"type": "integer"},
-          "limited": {"type": "boolean"},
-          "problem": {"type": "string"},
+          "installed": {
+            "type": "boolean"
+          },
+          "cliFound": {
+            "type": "boolean"
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "hasSignIn": {
+            "type": "boolean"
+          },
+          "expired": {
+            "type": "boolean"
+          },
+          "ceiling": {
+            "type": "string"
+          },
+          "ceilingLabel": {
+            "type": "string"
+          },
+          "maxBackups": {
+            "type": "integer"
+          },
+          "limited": {
+            "type": "boolean"
+          },
+          "problem": {
+            "type": "string"
+          },
           "preferences": {
             "type": "object",
             "properties": {
-              "baseUrl": {"type": "string"},
-              "providerInstanceId": {"type": "string"},
-              "model": {"type": "string"},
+              "baseUrl": {
+                "type": "string"
+              },
+              "providerInstanceId": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              },
               "backupModels": {
                 "type": "array",
                 "items": {
                   "type": "object",
-                  "properties": {"providerInstanceId": {"type": "string"}, "model": {"type": "string"}},
-                  "required": ["providerInstanceId", "model"]
+                  "properties": {
+                    "providerInstanceId": {
+                      "type": "string"
+                    },
+                    "model": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "providerInstanceId",
+                    "model"
+                  ]
                 }
               }
             },
-            "required": ["baseUrl"]
+            "required": [
+              "baseUrl"
+            ]
           }
         }
       }
@@ -67,16 +130,36 @@
         "type": "object",
         "format": "job",
         "properties": {
-          "id": {"type": "string"},
-          "title": {"type": "string"},
-          "status": {"enum": ["running", "succeeded", "failed", "cancelled"]},
-          "startedAt": {"type": "string"},
-          "endedAt": {"type": "string"},
-          "error": {"type": "string"}
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "endedAt": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          }
         }
       }
     },
-    {"name": "t3.Disconnect", "description": "Forgets the stored sign-in."},
+    {
+      "name": "t3.Disconnect",
+      "description": "Forgets the stored sign-in."
+    },
     {
       "name": "t3.SetPreferences",
       "description": "Saves the T3 address and the models a handoff uses.",
@@ -86,19 +169,37 @@
           "schema": {
             "type": "object",
             "properties": {
-              "baseUrl": {"type": "string"},
-              "providerInstanceId": {"type": "string"},
-              "model": {"type": "string"},
+              "baseUrl": {
+                "type": "string"
+              },
+              "providerInstanceId": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              },
               "backupModels": {
                 "type": "array",
                 "items": {
                   "type": "object",
-                  "properties": {"providerInstanceId": {"type": "string"}, "model": {"type": "string"}},
-                  "required": ["providerInstanceId", "model"]
+                  "properties": {
+                    "providerInstanceId": {
+                      "type": "string"
+                    },
+                    "model": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "providerInstanceId",
+                    "model"
+                  ]
                 }
               }
             },
-            "required": ["baseUrl"]
+            "required": [
+              "baseUrl"
+            ]
           }
         }
       ]
@@ -106,19 +207,34 @@
     {
       "name": "t3.Options",
       "description": "The projects, models and run modes a handoff of the repo can choose from.",
-      "params": [{"name": "repoPath", "schema": {"type": "string"}}],
+      "params": [
+        {
+          "name": "repoPath",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
       "result": {
         "type": "object",
         "properties": {
-          "problem": {"type": "string"},
+          "problem": {
+            "type": "string"
+          },
           "projects": {
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
-                "id": {"type": "string"},
-                "title": {"type": "string"},
-                "workspaceRoot": {"type": "string"}
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "workspaceRoot": {
+                  "type": "string"
+                }
               }
             }
           },
@@ -127,12 +243,20 @@
               {
                 "type": "object",
                 "properties": {
-                  "id": {"type": "string"},
-                  "title": {"type": "string"},
-                  "workspaceRoot": {"type": "string"}
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "workspaceRoot": {
+                    "type": "string"
+                  }
                 }
               },
-              {"type": "null"}
+              {
+                "type": "null"
+              }
             ]
           },
           "models": {
@@ -140,21 +264,42 @@
             "items": {
               "type": "object",
               "properties": {
-                "providerInstanceId": {"type": "string"},
-                "providerName": {"type": "string"},
-                "model": {"type": "string"},
-                "label": {"type": "string"}
+                "providerInstanceId": {
+                  "type": "string"
+                },
+                "providerName": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                }
               }
             }
           },
-          "modes": {"type": "array", "items": {"type": "object"}},
+          "modes": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
           "choice": {
             "type": "object",
             "properties": {
-              "projectId": {"type": "string"},
-              "providerInstanceId": {"type": "string"},
-              "model": {"type": "string"},
-              "noProject": {"type": "boolean"}
+              "projectId": {
+                "type": "string"
+              },
+              "providerInstanceId": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              },
+              "noProject": {
+                "type": "boolean"
+              }
             }
           }
         }
@@ -164,10 +309,22 @@
       "name": "t3.AddProject",
       "description": "Registers a repo folder with T3 as a project and returns its ID.",
       "params": [
-        {"name": "repoPath", "schema": {"type": "string"}},
-        {"name": "title", "schema": {"type": "string"}}
+        {
+          "name": "repoPath",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "title",
+          "schema": {
+            "type": "string"
+          }
+        }
       ],
-      "result": {"type": "string"}
+      "result": {
+        "type": "string"
+      }
     },
     {
       "name": "t3.PendingCode",
@@ -175,9 +332,15 @@
       "result": {
         "type": "object",
         "properties": {
-          "code": {"type": "string"},
-          "expiresAt": {"type": "string"},
-          "approvalUrl": {"type": "string"}
+          "code": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "approvalUrl": {
+            "type": "string"
+          }
         }
       }
     },
@@ -189,8 +352,18 @@
           "name": "thread",
           "schema": {
             "type": "object",
-            "properties": {"environmentId": {"type": "string"}, "threadId": {"type": "string"}},
-            "required": ["environmentId", "threadId"]
+            "properties": {
+              "environmentId": {
+                "type": "string"
+              },
+              "threadId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "environmentId",
+              "threadId"
+            ]
           }
         }
       ]
@@ -202,7 +375,14 @@
     {
       "name": "t3.OpenApprovalPageFor",
       "description": "Opens the approval page of the sign-in that made this code.",
-      "params": [{"name": "code", "schema": {"type": "string"}}]
+      "params": [
+        {
+          "name": "code",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
     }
   ],
   "mcp": {
@@ -213,10 +393,17 @@
         "input": {
           "type": "object",
           "properties": {
-            "overlayId": {"type": "string"},
-            "threadLink": {"type": "string"}
+            "overlayId": {
+              "type": "string"
+            },
+            "threadLink": {
+              "type": "string"
+            }
           },
-          "required": ["overlayId", "threadLink"]
+          "required": [
+            "overlayId",
+            "threadLink"
+          ]
         },
         "badge": "reversible",
         "feature": "agentLink"
@@ -226,10 +413,21 @@
   "settings": {
     "type": "object",
     "properties": {
-      "baseUrl": {"type": "string", "title": "T3 address", "default": "http://127.0.0.1:3773"},
+      "baseUrl": {
+        "type": "string",
+        "title": "T3 address",
+        "default": "http://127.0.0.1:3773"
+      },
       "model": {
         "type": "object",
-        "properties": {"providerInstanceId": {"type": "string"}, "model": {"type": "string"}},
+        "properties": {
+          "providerInstanceId": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          }
+        },
         "feature": "handoffs"
       },
       "backupModels": {
@@ -237,8 +435,18 @@
         "feature": "handoffs",
         "items": {
           "type": "object",
-          "properties": {"providerInstanceId": {"type": "string"}, "model": {"type": "string"}},
-          "required": ["providerInstanceId", "model"]
+          "properties": {
+            "providerInstanceId": {
+              "type": "string"
+            },
+            "model": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "providerInstanceId",
+            "model"
+          ]
         }
       }
     }
@@ -246,8 +454,18 @@
   "annotations": {
     "t3.thread": {
       "type": "object",
-      "properties": {"environmentId": {"type": "string"}, "threadId": {"type": "string"}},
-      "required": ["environmentId", "threadId"]
+      "properties": {
+        "environmentId": {
+          "type": "string"
+        },
+        "threadId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "environmentId",
+        "threadId"
+      ]
     }
   },
   "ui": {
@@ -268,8 +486,18 @@
         "label": "Connect T3 Code (optional)",
         "description": "Lets you hand repo work to a T3 thread from here. Skip it now and connect later in Settings."
       },
-      {"id": "openThread", "slot": "overlay.actions", "component": "OpenThread", "label": "Open thread"},
-      {"id": "threadBadge", "slot": "overlay.badges", "component": "ThreadBadge", "label": "T3 thread"},
+      {
+        "id": "openThread",
+        "slot": "overlay.actions",
+        "component": "OpenThread",
+        "label": "Open thread"
+      },
+      {
+        "id": "threadBadge",
+        "slot": "overlay.badges",
+        "component": "ThreadBadge",
+        "label": "T3 thread"
+      },
       {
         "id": "handoffFields",
         "slot": "handoff.providerOptions",
