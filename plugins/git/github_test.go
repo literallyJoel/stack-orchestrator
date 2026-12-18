@@ -185,19 +185,32 @@ var _ = ginkgo.Describe("GitHub client", func() {
 		}
 	})
 
-	ginkgo.It("prefers the configured token and falls back to the GitHub CLI", func(ctx ginkgo.SpecContext) {
+	ginkgo.It("prefers the configured token and finds gh on the login shell's PATH after a desktop launch", func(ctx ginkgo.SpecContext) {
 		t := ginkgo.GinkgoTB()
-		bin := t.TempDir()
-		t.Setenv("PATH", bin)
-		Expect(githubToken(ctx, "set")).To(Equal("set"))
-		if _, err := githubToken(ctx, ""); err != errNoToken {
-			ginkgo.Fail(fmt.Sprintf("no setting and no gh: got %v, want errNoToken", err))
-		}
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		t.Setenv("PATH", t.TempDir())
+		t.Setenv("SHELL", filepath.Join(home, "shell"))
+		t.Setenv("GH_TOKEN", "unused-test-token")
+		shell := "#!/bin/sh\nshift\nPATH=\"$HOME/bin\" exec /bin/sh -c \"$@\"\n"
+		Expect(os.WriteFile(os.Getenv("SHELL"), []byte(shell), 0o700)).To(Succeed())
+		bin := filepath.Join(home, "bin")
+		Expect(os.Mkdir(bin, 0o700)).To(Succeed())
 		gh := "#!/bin/sh\n[ \"$*\" = 'auth token --hostname github.com' ] && printf 'from-gh\\n'\n"
-		if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(gh), 0o700); err != nil { // #nosec G306 -- a test's fake gh must be executable
-			ginkgo.Fail(fmt.Sprint(err))
-		}
+		path := filepath.Join(bin, "gh")
+		Expect(os.WriteFile(path, []byte(gh), 0o700)).To(Succeed())
+		Expect(githubToken(ctx, "configured")).To(Equal("configured"))
 		Expect(githubToken(ctx, "")).To(Equal("from-gh"))
+
+		Expect(os.WriteFile(path, []byte("#!/bin/sh\necho partial\necho private >&2\nexit 1\n"), 0o700)).To(Succeed())
+		token, err := githubToken(ctx, "")
+		Expect(token).To(BeEmpty())
+		Expect(err).To(MatchError(ContainSubstring("Sign in")))
+		Expect(err.Error()).NotTo(ContainSubstring("private"))
+
+		Expect(os.WriteFile(path, []byte("#!/missing-interpreter\n"), 0o700)).To(Succeed())
+		_, err = githubToken(ctx, "")
+		Expect(err).To(MatchError(ContainSubstring("Couldn’t run the GitHub CLI")))
 	})
 
 	ginkgo.It("opens pull requests and explains refusals", func(ctx ginkgo.SpecContext) {
