@@ -292,25 +292,17 @@ jobs:
           sha256sum ./*.zip ./*.dmg >> SHA256SUMS
           gh release upload "$RELEASE_TAG" ./*.zip ./*.dmg SHA256SUMS --clobber
 
-  # Builds each plugin's archives into its release, and adds them to
-  # catalogue.json on the `plugins` release.
   plugins:
-    name: Release ${{ matrix.tag }}
+    name: Build ${{ matrix.tag }}
     needs: plan
     if: needs.plan.outputs.plugins && needs.plan.outputs.plugins != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    permissions:
-      contents: write
     strategy:
       fail-fast: false
-      # Release runs are serialised. Within a run each plugin must fetch the
-      # catalogue after the previous plugin has finished writing it.
-      max-parallel: 1
       matrix:
         tag: ${{ fromJSON(needs.plan.outputs.plugins) }}
     env:
-      GH_REPO: ${{ github.repository }}
       TAG: ${{ matrix.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -328,29 +320,42 @@ jobs:
           cache: npm
           cache-dependency-path: '**/package-lock.json'
 
-      - name: Fetch the current catalogue
+      - name: Build archives and catalogue entry
+        id: package
+        run: |
+          build/plugin-release.sh "$TAG" bin/plugin
+          echo "plugin=${TAG%/*}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.package.outputs.plugin }}
+          path: bin/plugin/
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: 7
+
+  publish-plugins:
+    name: Publish plugin archives and catalogue
+    needs: [plan, plugins]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: build
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: plugin-*
+          path: packages
+
+      - name: Publish all archives before updating the catalogue
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p bin/plugin
-          # Only bootstrap the catalogue if we successfully listed releases
-          # and there is no catalogue release. Never drop entries on a failed download.
-          gh api --paginate 'repos/{owner}/{repo}/releases?per_page=100' --jq '.[].tag_name' > "$RUNNER_TEMP/releases"
-          if grep -Fxq plugins "$RUNNER_TEMP/releases"; then
-            gh release download plugins --pattern catalogue.json --dir bin/plugin
-            jq -e '.plugins | type == "object"' bin/plugin/catalogue.json >/dev/null
-          fi
-
-      - name: Build the plugin and update the catalogue
-        run: build/plugin-release.sh "$TAG" bin/plugin
-
-      - name: Publish the archives and catalogue
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release upload "$TAG" bin/plugin/*.zip --clobber
-          if grep -Fxq plugins "$RUNNER_TEMP/releases"; then
-            gh release upload plugins bin/plugin/catalogue.json --clobber
-          else
-            gh release create plugins bin/plugin/catalogue.json --title plugins --notes "Plugin catalogue" --latest=false
-          fi
+          GH_REPO: ${{ github.repository }}
+          PLUGINS: ${{ needs.plan.outputs.plugins }}
+        run: bash build/publish-plugins.sh packages
