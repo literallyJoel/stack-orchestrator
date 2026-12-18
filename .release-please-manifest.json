@@ -6,7 +6,7 @@
   "plugins/deploy-migrations": "0.1.0",
   "plugins/git": "0.1.0",
   "plugins/handoff": "0.1.0",
-  "plugins/logs": "0.1.0",
+  "plugins/logs": "0.1.1",
   "plugins/mcp": "0.1.0",
   "plugins/ssh": "0.1.0",
   "plugins/t3": "0.1.0",
