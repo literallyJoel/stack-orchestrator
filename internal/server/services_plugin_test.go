@@ -568,6 +568,12 @@ var _ = ginkgo.Describe("Plugin service", func() {
 		Expect(s.d.pick("handoff.provider")).To(Equal(""))
 	})
 
+	ginkgo.It("uses the released version in the handshake", func() {
+		t := ginkgo.GinkgoTB()
+		released, exe := plugintest.BuildRelease(t, "../../plugins/hello", "1.2.3")
+		startPlugin(t, newPluginService(t), released, exe)
+	})
+
 	ginkgo.It("dispatches the Hello method and tool", func(ctx ginkgo.SpecContext) {
 		t := ginkgo.GinkgoTB()
 		srv, s := newMCPServer(t, shortDir(t), "hello")
