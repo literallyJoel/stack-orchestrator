@@ -297,6 +297,13 @@ export type DiskUsage = {
 };
 /** Docker's disk use, measured every 10 minutes: undefined while loading, null until the server has measured it. */
 export declare function useDiskUsage(): DiskUsage | null | undefined;
+/**
+ * Removes what Docker keeps that nothing uses, as a job: stopped containers,
+ * unused networks, images no container uses and unused build cache, and with
+ * volumes, anonymous volumes no container uses. Named volumes are kept. The
+ * job measures Docker's disk use again before it ends. Only admins may.
+ */
+export declare function pruneDocker(volumes: boolean): Promise<Job>;
 /** What a service's code is running from. */
 export type RunningRepo = {
     repo: string;

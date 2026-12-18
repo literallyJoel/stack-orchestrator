@@ -196,6 +196,8 @@ export const statsApi = {
   health: (stackID: string) => sent(Stats.Health(stackID)),
   attention: () => sent(Stats.Attention()),
   diskUsage: () => Stats.DiskUsage(),
+  /** Only admins may. */
+  pruneDocker: (volumes: boolean) => sent(Stats.PruneDocker(volumes)),
   endpoints: (stackID: string) => sent(Stats.Endpoints(stackID)),
   running: (stackID: string) => sent(Stats.Running(stackID)),
   stacksOverview: () => sent(Stats.StacksOverview()),

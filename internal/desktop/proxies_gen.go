@@ -23,7 +23,7 @@ import (
 )
 
 // serverContract is the contract of the server these proxies were made for.
-const serverContract = "abdcf160bb9093cc"
+const serverContract = "f8e61b85788b944a"
 
 // serviceProxies are the Wails services that call the server's services.
 func serviceProxies(c *Conn) []application.Service {
@@ -565,6 +565,12 @@ func (p *StatsService) Health(stackID string) ([]stats.ContainerState, error) {
 func (p *StatsService) History(stackID string, windowSeconds int) (stats.Series, error) {
 	var out stats.Series
 	err := callServer(p.c, "StatsService.History", &out, stackID, windowSeconds)
+	return out, err
+}
+
+func (p *StatsService) PruneDocker(volumes bool) (jobs.Info, error) {
+	var out jobs.Info
+	err := callServer(p.c, "StatsService.PruneDocker", &out, volumes)
 	return out, err
 }
 

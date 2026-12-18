@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // The web plugin's dashboard cards (plugins/web/ui/src), against the real SDK
 // hooks and Bandstand with the server's calls mocked.
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { PluginDialogs } from "@/plugins/dialogs";
 import { handleNavigation } from "@/plugins/navigation";
 import { emit } from "@/test/events";
 import { AttentionCard, bySeverity } from "../../../plugins/web/ui/src/Attention.jsx";
@@ -15,18 +16,18 @@ import { TimelineCard } from "../../../plugins/web/ui/src/Timeline.jsx";
 
 const mocks = vi.hoisted(() => ({
   stats: {
-    health: vi.fn(), attention: vi.fn(), diskUsage: vi.fn(), endpoints: vi.fn(), running: vi.fn(),
+    health: vi.fn(), attention: vi.fn(), diskUsage: vi.fn(), pruneDocker: vi.fn(), endpoints: vi.fn(), running: vi.fn(),
   },
   activity: { recent: vi.fn() },
   plugin: { call: vi.fn() },
-  allowed: { deploy: true },
+  allowed: { deploy: true, prune: true },
 }));
 vi.mock("@/lib/api", () => ({ api: {}, statsApi: mocks.stats, activityApi: mocks.activity, pluginApi: mocks.plugin }));
 vi.mock("@/lib/host", async () => ({
   onEvent: (await import("@/test/events")).onEvent,
   kind: "web",
   capabilities: {},
-  can: (method: string) => method !== "deploy.Status" || mocks.allowed.deploy,
+  can: (method: string) => ({ "deploy.Status": mocks.allowed.deploy, "StatsService.PruneDocker": mocks.allowed.prune })[method] ?? true,
 }));
 
 const minutes = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
@@ -35,6 +36,7 @@ const inDays = (n: number) => new Date(Date.now() + n * 86_400_000 + 3_600_000).
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.allowed.deploy = true;
+  mocks.allowed.prune = true;
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -106,6 +108,24 @@ it("links a target to its screen only where the app has screens", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Open stack" }));
   expect(open).toHaveBeenLastCalledWith({ page: "stack", params: undefined });
   stop();
+});
+
+it("leads from the space Docker can free to cleaning it up, for whoever may", async () => {
+  mocks.stats.attention.mockResolvedValue([{ ...item("d", "warning", "Docker can free 25 GB by removing what is unused.", { kind: "docker" }), kind: "docker-space" }]);
+  mocks.stats.diskUsage.mockResolvedValue(usage);
+  mocks.allowed.prune = false;
+  const { unmount } = render(<AttentionCard />);
+  await screen.findByText(/Docker can free/);
+  expect(screen.queryByRole("button")).toBeNull();
+  unmount();
+
+  mocks.allowed.prune = true;
+  render(<><AttentionCard /><PluginDialogs /></>);
+  fireEvent.click(await screen.findByRole("button", { name: "Clean up…" }));
+  const dialog = await screen.findByRole("dialog", { name: "Clean up Docker" });
+  fireEvent.click(await within(dialog).findByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(mocks.stats.pruneDocker).not.toHaveBeenCalled();
 });
 
 // ---- Services ----
@@ -332,12 +352,15 @@ it("says it is not probing while the stack is stopped, and how to add endpoints 
 
 const kind = (count: number, active: number, sizeBytes: number, reclaimableBytes: number) => ({ count, active, sizeBytes, reclaimableBytes });
 
-it("lists what Docker uses, what could be reclaimed, and the command, with nothing to press", async () => {
-  mocks.stats.diskUsage.mockResolvedValue({
-    time: minutes(3), images: kind(12, 4, 5 * 1024 ** 3, 3 * 1024 ** 3), containers: kind(5, 3, 100 * 1024 ** 2, 0),
-    volumes: kind(7, 6, 2 * 1024 ** 3, 1024 ** 3), buildCache: kind(40, 0, 1024 ** 3, 1024 ** 3),
-    totalBytes: 8 * 1024 ** 3 + 100 * 1024 ** 2, reclaimableBytes: 5 * 1024 ** 3,
-  });
+const usage = {
+  time: minutes(3), images: kind(12, 4, 5 * 1024 ** 3, 3 * 1024 ** 3), containers: kind(5, 3, 100 * 1024 ** 2, 0),
+  volumes: kind(7, 6, 2 * 1024 ** 3, 1024 ** 3), buildCache: kind(40, 0, 1024 ** 3, 1024 ** 3),
+  totalBytes: 8 * 1024 ** 3 + 100 * 1024 ** 2, reclaimableBytes: 5 * 1024 ** 3,
+};
+
+it("lists what Docker uses and what could be reclaimed, and offers cleaning up to whoever may", async () => {
+  mocks.stats.diskUsage.mockResolvedValue(usage);
+  mocks.allowed.prune = false;
   render(<DiskCard />);
   const images = (await screen.findByText("Images")).closest("tr") as HTMLElement;
   expect(within(images).getByText("12 total, 4 in use")).toBeTruthy();
@@ -346,9 +369,35 @@ it("lists what Docker uses, what could be reclaimed, and the command, with nothi
   const total = screen.getByText("Total").closest("tr") as HTMLElement;
   expect(within(total).getByText("8.1 GB")).toBeTruthy();
   expect(within(total).getByText("5.0 GB")).toBeTruthy();
-  expect(screen.getByText("docker system prune")).toBeTruthy();
   expect(screen.getByText(/Measured 3 min ago/)).toBeTruthy();
+  // Cleaning up changes the host, so only admins are offered it.
   expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("says what cleaning up removes and frees, and removes anonymous volumes only when asked", async () => {
+  mocks.stats.diskUsage.mockResolvedValue({ ...usage, containers: kind(5, 3, 100 * 1024 ** 2, 50 * 1024 ** 2) });
+  mocks.stats.pruneDocker.mockResolvedValue({ id: "job-1", title: "clean up Docker", status: "running" });
+  render(<><DiskCard /><PluginDialogs /></>);
+  fireEvent.click(await screen.findByRole("button", { name: "Clean up…" }));
+  const dialog = await screen.findByRole("dialog", { name: "Clean up Docker" });
+  const removed = within(within(dialog).getByRole("list", { name: "What is removed" }));
+  const rows = removed.getAllByRole("listitem");
+  const row = (name: string) => within(rows.find((item) => within(item).queryByText(name))!);
+  expect(row("Stopped containers").getByText("(2)")).toBeTruthy();
+  expect(row("Stopped containers").getByText("50.0 MB")).toBeTruthy();
+  expect(row("Images no container uses").getByText("(8)")).toBeTruthy();
+  expect(row("Images no container uses").getByText("3.0 GB")).toBeTruthy();
+  expect(removed.getByText("Networks no container uses")).toBeTruthy();
+  expect(row("Build cache nothing uses").getByText("1.0 GB")).toBeTruthy();
+  expect(within(dialog).getByText("Frees about 4.0 GB.")).toBeTruthy();
+  expect(within(dialog).getByText(/Named volumes are kept\. .* up to 1\.0 GB more/)).toBeTruthy();
+
+  const volumes = within(dialog).getByRole("checkbox");
+  expect(volumes.getAttribute("aria-checked")).toBe("false");
+  fireEvent.click(volumes);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Clean up with volumes" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(mocks.stats.pruneDocker).toHaveBeenCalledWith(true);
 });
 
 it("says when Docker's disk use has not been measured, or is still being read", async () => {

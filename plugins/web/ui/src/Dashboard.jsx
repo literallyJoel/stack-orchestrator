@@ -14,7 +14,8 @@ import "./style.css";
 // plugins add to the dashboard.card slot, in one grid that the viewer arranges
 // (DashboardCards keeps their layout and offers Customise and Display mode).
 // Each card has a stable key, which the layout is saved under. Every card only
-// reads, so the page works in the web plugin's dashboard-only mode.
+// reads or hides its action behind can(), so the page works in the web
+// plugin's dashboard-only mode.
 export default function Dashboard() {
   const snapshot = useStats();
   const stacks = useStacksOverview();

@@ -8,6 +8,7 @@ export const DiskUsage: Remote<typeof $service.DiskUsage> = (...args) => call("S
 export const Endpoints: Remote<typeof $service.Endpoints> = (...args) => call("StatsService.Endpoints", args);
 export const Health: Remote<typeof $service.Health> = (...args) => call("StatsService.Health", args);
 export const History: Remote<typeof $service.History> = (...args) => call("StatsService.History", args);
+export const PruneDocker: Remote<typeof $service.PruneDocker> = (...args) => call("StatsService.PruneDocker", args);
 export const Running: Remote<typeof $service.Running> = (...args) => call("StatsService.Running", args);
 export const Snapshot: Remote<typeof $service.Snapshot> = (...args) => call("StatsService.Snapshot", args);
 export const StacksOverview: Remote<typeof $service.StacksOverview> = (...args) => call("StatsService.StacksOverview", args);

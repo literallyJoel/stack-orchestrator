@@ -1,5 +1,6 @@
 import { navigate, useAttention, useCanNavigate } from "@stack-orchestrator/ui-sdk";
 import { Card } from "/sdk/bandstand/card.js";
+import { canCleanUp, openCleanUp } from "./Disk.jsx";
 import { CircleCheck, Info, OctagonAlert, TriangleAlert } from "./icons.jsx";
 import { Waiting } from "./parts.jsx";
 
@@ -43,9 +44,17 @@ function destination(target) {
   }
 }
 
+// What to do about an item: Docker's unused space is cleaned up from here,
+// and anything else is looked at on its screen.
+function action(item, canNavigate) {
+  if (item.kind === "docker-space") return canCleanUp() ? { label: "Clean up…", run: openCleanUp } : undefined;
+  const to = canNavigate ? destination(item.target ?? {}) : undefined;
+  return to && { label: to.label, run: () => navigate({ page: to.page, params: to.params }) };
+}
+
 function Item({ item, canNavigate }) {
   const style = severities[item.severity] ?? severities.info;
-  const to = canNavigate ? destination(item.target ?? {}) : undefined;
+  const act = action(item, canNavigate);
   return (
     <li className={`flex items-start gap-2 rounded-md border-l-4 px-2 py-1.5 ${style.row}`} data-severity={item.severity}>
       <style.Icon className={`mt-0.5 size-4 flex-none ${style.icon}`} />
@@ -53,10 +62,10 @@ function Item({ item, canNavigate }) {
         <span className="sr-only">{style.name}: </span>
         {item.message}
       </span>
-      {to && (
-        <button type="button" onClick={() => navigate({ page: to.page, params: to.params })}
+      {act && (
+        <button type="button" onClick={() => void act.run()}
           className="dashboard-link flex-none cursor-pointer rounded-sm px-1 text-foreground underline underline-offset-2 hover:bg-muted">
-          {to.label}
+          {act.label}
         </button>
       )}
     </li>

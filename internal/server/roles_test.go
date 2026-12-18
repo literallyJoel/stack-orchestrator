@@ -26,6 +26,7 @@ var adminOnly = []string{
 	"FilesService.List",
 	"PluginService.Disable", "PluginService.Enable", "PluginService.EnsureDependencies", "PluginService.Install", "PluginService.InstallFile", "PluginService.Offers", "PluginService.Pick", "PluginService.Remove", "PluginService.Restart", "PluginService.Rollback", "PluginService.SetSettings",
 	"ServerService.ReleaseNotes", "ServerService.Stop", "ServerService.Update", "ServerService.Updates",
+	"StatsService.PruneDocker",
 	"SettingsService.DeleteStack", "SettingsService.EditTags", "SettingsService.ExportData", "SettingsService.SaveStack", "SettingsService.SetActiveStack", "SettingsService.SetTags", "SettingsService.SetWorkspaceRoot",
 	"WorkspaceService.Checkpoint", "WorkspaceService.FetchAll", "WorkspaceService.FetchRepo", "WorkspaceService.PruneWorktrees", "WorkspaceService.RemoveWorktree", "WorkspaceService.RemoveWorktreeWithMode", "WorkspaceService.Update",
 }
