@@ -22,6 +22,7 @@ import (
 
 	"github.com/literallyJoel/stack-orchestrator/internal/config"
 	"github.com/literallyJoel/stack-orchestrator/internal/coreapi"
+	"github.com/literallyJoel/stack-orchestrator/internal/gittest"
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/catalogue"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/host"
@@ -493,6 +494,94 @@ var _ = ginkgo.Describe("Plugin service", func() {
 		Expect(s.d.pick("handoff.provider")).To(Equal("t3"))
 		Expect(s.Pick("handoff.provider", "")).To(Succeed())
 		Expect(s.d.pick("handoff.provider")).To(Equal(""))
+	})
+
+	ginkgo.It("dispatches the Hello method and tool", func(ctx ginkgo.SpecContext) {
+		t := ginkgo.GinkgoTB()
+		srv, s := newMCPServer(t, shortDir(t), "hello")
+
+		greet := func(name string) string {
+			t.Helper()
+			out, err := s.host.Call(ctx, "hello.Greet", []json.RawMessage{json.RawMessage(name)})
+			Expect(err).NotTo(HaveOccurred())
+			return string(out)
+		}
+		Expect(greet(`"Ada"`)).To(Equal(`"Hello, Ada!"`))
+		Expect(s.SetSettings("hello", map[string]any{"greeting": "Hi"})).To(Succeed())
+		// The plugin gets the change as an event, so it may arrive just after.
+		Eventually(func() string { return greet(`"Ada"`) }, 5*time.Second, 10*time.Millisecond).Should(Equal(`"Hi, Ada!"`))
+
+		a := connectAgent(t, srv, "claude-code")
+		if tools := a.waitForTools(len(capturedTools(t)) + 1); !slices.ContainsFunc(tools, func(tool listedTool) bool { return tool.Name == "hello.greet" }) {
+			ginkgo.Fail(fmt.Sprintf("the hello tool is not in the MCP tool list: %+v", tools))
+		}
+		if out, isError := a.call("hello.greet", map[string]any{"name": "Bo"}); isError || !strings.Contains(out, "Hi, Bo!") {
+			ginkgo.Fail(fmt.Sprintf("the hello tool answered %s", out))
+		}
+	})
+
+	// This spec checks that t3.Status is served by the plugin and reads its
+	// base URL from the plugin's settings. Nothing listens at that address, so
+	// T3 is never reached.
+	ginkgo.It("serves T3 status through the plugin", func(ctx ginkgo.SpecContext) {
+		t := ginkgo.GinkgoTB()
+		s := installBuiltPlugin(t, "t3")
+		const baseURL = "http://127.0.0.1:1"
+		setT3BaseURL(t, s, baseURL)
+		out, err := s.host.Call(ctx, "t3.Status", nil)
+		Expect(err).NotTo(HaveOccurred())
+		var st struct{ Connected bool }
+		Expect(json.Unmarshal(out, &st)).To(Succeed())
+		Expect(st.Connected).To(BeFalse())
+	})
+
+	// This spec runs the t3 plugin behind the MCP plugin and checks the steps
+	// an agent in T3 takes. The sign-in is a stored one that is never used
+	// against a T3 environment.
+	ginkgo.It("lets T3 agents create overlays and link threads", func() {
+		t := ginkgo.GinkgoTB()
+		root := t.TempDir()
+		gittest.NewRepo(t, root, "alpha")
+		// The plugin's socket path must be short, so its app folder is not the workspace's.
+		app := shortDir(t)
+		Expect(config.WriteWorkspace(app, root)).To(Succeed())
+		srv, plugins := newMCPServer(t, app, "t3")
+		plugintest.PrivateKeychain(t) // after the build, which needs go on PATH
+		a := connectAgent(t, srv, "claude-code")
+		a.waitForTools(len(capturedTools(t)) + 1)
+
+		if text, isError := a.call("overlay_create", map[string]any{
+			"id": "fix", "repos": []any{map[string]any{"repo": "alpha", "branch": "fix/it"}},
+		}); isError {
+			ginkgo.Fail(fmt.Sprint(text))
+		}
+		link := func(threadLink string) (string, bool) {
+			t.Helper()
+			return a.call("t3.link_thread", map[string]any{"overlayId": "fix", "threadLink": threadLink})
+		}
+		linked := func() bool {
+			t.Helper()
+			views, err := (&OverlayService{d: srv.Deps}).List()
+			Expect(err).NotTo(HaveOccurred())
+			return views[0].Annotations["t3.thread"] != nil
+		}
+
+		if out, isError := link("t3-thread://v2/env/thread-1"); !isError || !strings.Contains(out, "not connected to T3 Code") || linked() {
+			ginkgo.Fail(fmt.Sprintf("without a sign-in the tool answered %s (error %v), linked = %v", out, isError, linked()))
+		}
+		saveT3SignIn(t, plugins, fakeT3Token, "orchestration:read")
+		if out, isError := link("thread-1"); !isError || !strings.Contains(out, "must be a thread link") || linked() {
+			ginkgo.Fail(fmt.Sprintf("a bare thread ID was answered %s (error %v), linked = %v", out, isError, linked()))
+		}
+		if out, isError := link("[Fix](t3-thread://v2/env/thread-1)"); isError {
+			ginkgo.Fail(fmt.Sprintf("the tool failed: %s", out))
+		}
+		views, err := (&OverlayService{d: srv.Deps}).List()
+		Expect(err).NotTo(HaveOccurred())
+		var got map[string]string
+		Expect(json.Unmarshal(views[0].Annotations["t3.thread"], &got)).To(Succeed())
+		Expect(got["environmentId"]).To(Equal("env"))
+		Expect(got["threadId"]).To(Equal("thread-1"))
 	})
 
 	ginkgo.It("skips settings reads for unconditional placements", func() {
