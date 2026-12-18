@@ -5,6 +5,7 @@
 package config
 
 import (
+	"cmp"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -30,6 +31,61 @@ type Settings struct {
 	ActiveOverlayID  string              `json:"activeOverlayId"`
 	RepoTags         map[string][]string `json:"repoTags,omitempty"`
 	OverlayTags      map[string][]string `json:"overlayTags,omitempty"`
+	// OverlayLastActive is when each overlay was last running, in Unix seconds.
+	OverlayLastActive map[string]int64 `json:"overlayLastActive,omitempty"`
+	PreviousRun       *PreviousRun     `json:"previousRun,omitempty"`
+}
+
+// PreviousRun names what a stack ran from before an overlay switch.
+type PreviousRun struct {
+	StackID string `json:"stackId"`
+	// OverlayID is "" when the stack ran from the main checkouts.
+	OverlayID string `json:"overlayId"`
+}
+
+// Previous returns what the stack ran from before its latest overlay switch:
+// an overlay ID, or "" for the main checkouts. ok is false when there is
+// nothing to return to.
+func (s Settings) Previous(stackID string) (id string, ok bool) {
+	p := s.PreviousRun
+	if p == nil || p.StackID != stackID || p.OverlayID == s.ActiveOverlayID {
+		return "", false
+	}
+	return p.OverlayID, true
+}
+
+// SetRunningOverlay publishes the activation and its switch history together.
+// A nil next means the stack is running from the main checkouts.
+func (s *Settings) SetRunningOverlay(next *Overlay, at int64) {
+	from := s.ActiveOverlayID
+	s.ActiveOverlayID, s.ActiveOverlayRun = "", nil
+	if next != nil {
+		s.ActiveOverlayID, s.ActiveOverlayRun = next.ID, next.Activation
+	}
+	to := s.ActiveOverlayID
+	for _, id := range []string{from, to} {
+		if id == "" {
+			continue
+		}
+		if s.OverlayLastActive == nil {
+			s.OverlayLastActive = map[string]int64{}
+		}
+		s.OverlayLastActive[id] = at
+	}
+	if from != to {
+		s.PreviousRun = &PreviousRun{StackID: s.ActiveStackID, OverlayID: from}
+	}
+}
+
+func (s Settings) RecentOverlays() []Overlay {
+	overlays := slices.Clone(s.Overlays)
+	slices.SortFunc(overlays, func(a, b Overlay) int {
+		if recent := cmp.Compare(s.OverlayLastActive[b.ID], s.OverlayLastActive[a.ID]); recent != 0 {
+			return recent
+		}
+		return cmp.Compare(a.ID, b.ID)
+	})
+	return overlays
 }
 
 func (s Settings) FindStack(id string) (Stack, error) {
@@ -93,6 +149,9 @@ func (s *Settings) PutOverlay(o Overlay) {
 }
 
 func (s *Settings) RemoveStack(id string) {
+	if s.PreviousRun != nil && s.PreviousRun.StackID == id {
+		s.PreviousRun = nil
+	}
 	s.Stacks = slices.DeleteFunc(s.Stacks, func(st Stack) bool { return st.ID == id })
 	if s.ActiveStackID == id {
 		s.ActiveStackID = ""
@@ -101,6 +160,10 @@ func (s *Settings) RemoveStack(id string) {
 
 func (s *Settings) RemoveOverlay(id string) {
 	delete(s.OverlayTags, id)
+	delete(s.OverlayLastActive, id)
+	if s.PreviousRun != nil && s.PreviousRun.OverlayID == id {
+		s.PreviousRun = nil
+	}
 	s.Overlays = slices.DeleteFunc(s.Overlays, func(o Overlay) bool { return o.ID == id })
 }
 

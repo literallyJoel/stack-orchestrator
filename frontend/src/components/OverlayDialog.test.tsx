@@ -29,7 +29,7 @@ describe("OverlayDialog", () => {
     const create = await screen.findByRole("button", { name: "Create overlay" });
     expect((create as HTMLButtonElement).disabled).toBe(true);
 
-    await user.type(screen.getByLabelText("Name"), "secure-admin");
+    await user.type(screen.getByLabelText("Name"), "accounts-admin");
     await user.click(await screen.findByRole("checkbox", { name: "constructor" }));
     expect((create as HTMLButtonElement).disabled).toBe(true);
 
@@ -48,7 +48,7 @@ describe("OverlayDialog", () => {
 
     await user.click(screen.getByRole("button", { name: "New overlay" }));
     const create = await screen.findByRole("button", { name: "Create overlay" });
-    await user.type(await screen.findByLabelText("Name"), "secure-admin");
+    await user.type(await screen.findByLabelText("Name"), "accounts-admin");
     await user.click(await screen.findByRole("checkbox", { name: "api" }));
     await user.type(screen.getByRole("combobox", { name: "Branch for api" }), "feature/admin");
     await waitFor(() => expect((create as HTMLButtonElement).disabled).toBe(false));
@@ -76,6 +76,37 @@ describe("OverlayDialog", () => {
     ]);
   });
 
+  it("keeps multi-line steps and saves them in the order they were moved to", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.repoNames).mockResolvedValue(["api"]);
+    vi.mocked(api.repoBranches).mockResolvedValue([]);
+    vi.mocked(api.saveOverlay).mockResolvedValue(undefined);
+    render(
+      <OverlayDialog
+        trigger="Edit"
+        title="Edit overlay"
+        overlay={{
+          id: "feature", active: false, env: {}, worktrees: [], services: [], lastActive: 0,
+          repos: [{ repo: "api", branch: "feature/a", pre: [{ name: "first", run: "make" }] }],
+        }}
+        onSaved={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    expect(await screen.findByText("1 before")).toBeTruthy();
+    await user.click(screen.getAllByRole("button", { name: "Add step" })[0]);
+    await user.type(screen.getByLabelText("Before activating step 2 name"), "second");
+    await user.type(screen.getByLabelText("Before activating step 2 command"), "cd web{Enter}npm ci{Enter}");
+    await user.click(screen.getByRole("button", { name: "Move before activating step 2 up" }));
+
+    await user.click(screen.getByRole("button", { name: "Save overlay" }));
+    await waitFor(() => expect(api.saveOverlay).toHaveBeenCalled());
+    const calls = vi.mocked(api.saveOverlay).mock.calls;
+    const [, , repos] = calls[calls.length - 1];
+    expect(repos[0].pre).toEqual([{ name: "second", run: "cd web\nnpm ci" }, { name: "first", run: "make" }]);
+  });
+
   it("fills in the overlay folder with a button and saves the variable", async () => {
     const user = userEvent.setup();
     vi.mocked(api.repoNames).mockResolvedValue(["api"]);
@@ -87,7 +118,7 @@ describe("OverlayDialog", () => {
 
     await user.click(screen.getByRole("button", { name: "New overlay" }));
     const create = await screen.findByRole("button", { name: "Create overlay" });
-    await user.type(await screen.findByLabelText("Name"), "secure-admin");
+    await user.type(await screen.findByLabelText("Name"), "accounts-admin");
     await user.click(await screen.findByRole("checkbox", { name: "api" }));
 
     await user.click(screen.getByRole("button", { name: "Add variable" }));

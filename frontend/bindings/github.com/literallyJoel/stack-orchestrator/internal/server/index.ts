@@ -6,9 +6,11 @@ export type {
     FileService,
     JobDone,
     Listing,
+    OverlaySummary,
     OverlayView,
     ServerInfo,
     ServiceView,
     SettingsView,
+    StackCheckout,
     StackFiles
 } from "./models.js";

@@ -173,6 +173,16 @@ var _ = ginkgo.Describe("Overlays", func() {
 
 		o.Repos[0].Post = config.Steps{{Name: "fails", Run: "exit 3"}}
 		Expect(runScripts(context.Background(), root, o, post, func(string) {})).To(HaveOccurred(), "a failing command must fail the step")
+
+		o.Repos[0].Post = config.Steps{{Name: "several", Run: "touch first.txt\nfalse\ntouch after-failure.txt\n"}}
+		var logged []string
+		Expect(runScripts(context.Background(), root, o, post, func(line string) { logged = append(logged, line) })).To(HaveOccurred(), "a failing line must fail a multi-line step")
+		if _, err := os.Stat(filepath.Join(wt, "first.txt")); err != nil {
+			ginkgo.Fail(fmt.Sprintf("the first line did not run: %v", err))
+		}
+		Expect(os.Stat(filepath.Join(wt, "after-failure.txt"))).Error().To(HaveOccurred(), "the step kept running after a command failed")
+		Expect(logged).NotTo(BeEmpty())
+		Expect(logged[0]).To(ContainSubstring("several: touch first.txt … (+2 lines)"))
 	})
 
 	ginkgo.It("pass the environment to steps and the stack", func() {

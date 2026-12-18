@@ -19,7 +19,7 @@ func stashAll(ctx context.Context, path, message string, log func(string)) (save
 	if err != nil {
 		return "", err
 	}
-	oid, err := Git(ctx, path, "stash", "list", "-1", "--format=%H", "--grep-reflog="+token)
+	oid, err := Git(context.WithoutCancel(ctx), path, "stash", "list", "-1", "--format=%H", "--grep-reflog="+token)
 	return savedStash(strings.TrimSpace(oid)), err
 }
 

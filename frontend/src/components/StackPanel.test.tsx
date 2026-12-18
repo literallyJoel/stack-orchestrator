@@ -8,6 +8,7 @@ import { StackPanel } from "./StackPanel";
 vi.mock("@/lib/api", () => ({
   api: {
     stackServices: vi.fn(), stackStatus: vi.fn(), serviceUpdates: vi.fn(), composeProfiles: vi.fn(),
+    stackCheckouts: vi.fn(() => Promise.resolve([])),
     serviceRepoStatus: vi.fn(), updateServiceRepos: vi.fn(), updateAndRestart: vi.fn(),
   },
 }));
@@ -72,4 +73,26 @@ it("uses Update for hot reload and keeps Update and restart in the split menu", 
   await user.click(await screen.findByRole("menuitem", { name: "Update and restart" }));
   await user.click(within(await screen.findByRole("dialog", { name: "Update and restart web?" })).getByRole("button", { name: "Update and restart" }));
   expect(api.updateAndRestart).toHaveBeenCalledWith("dev", "web", [repo]);
+});
+
+it("tags services in the list with the overlay they run from", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  vi.mocked(api.stackServices).mockResolvedValue([{ name: "web", repos: ["web"], image: "" }, { name: "db", repos: [], image: "postgres" }]);
+  vi.mocked(api.stackStatus).mockResolvedValue([
+    { name: "dev-web-1", service: "web", state: "running", status: "Up", overlay: "feature" },
+    { name: "dev-db-1", service: "db", state: "running", status: "Up 5 seconds (health: starting)" },
+  ]);
+  vi.mocked(api.serviceUpdates).mockResolvedValue({});
+  vi.mocked(api.composeProfiles).mockResolvedValue([]);
+  const stack: Stack = { id: "dev", name: "Dev", projectName: "dev", composeFiles: [], profiles: [], serviceRepos: {} };
+  render(<StackPanel workspaceRoot="/work" stack={stack} activeOverlayId="feature" onTagsChanged={() => undefined} />);
+
+  const badges = await screen.findAllByTitle("Running from overlay feature");
+  expect(badges.map((badge) => [badge.closest(".service-list-item")?.textContent, badge.textContent])).toEqual([["webfeatureRunning", "feature"]]);
+  expect(screen.getByTitle("Up 5 seconds (health: starting)").textContent).toBe("Starting");
+
+  await userEvent.click(screen.getByText("db"));
+  const details = await screen.findByRole("region", { name: "db details" });
+  expect(within(details).getByText("Up 5 seconds")).toBeTruthy();
+  expect(within(details).getByText("Health check starting")).toBeTruthy();
 });

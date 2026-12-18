@@ -24,7 +24,7 @@ import { CheckoutPreview } from "./CheckoutPreview";
 import { Switch } from "@/components/ui/switch";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Label } from "@/components/ui/label";
-import { DeactivateButton } from "./DeactivateButton";
+import { RunningFrom } from "./RunningFrom";
 
 type Props = { stack: Stack };
 type StackService = ServiceView & {
@@ -42,7 +42,7 @@ export function StackPanel({ stack, workspaceRoot, activeOverlayId, onTagsChange
   activeOverlayId?: string;
   onTagsChanged: () => void;
 }) {
-  const { startJob, refreshKey, openOverlay } = useActions();
+  const { startJob, refreshKey } = useActions();
   const services = useAsync(() => api.stackServices(stack.id), refreshKey);
   const containers = useAsync(() => api.stackStatus(stack.id), refreshKey);
   const serviceUpdates = useAsync(() => api.serviceUpdates(stack.id), refreshKey);
@@ -169,18 +169,7 @@ export function StackPanel({ stack, workspaceRoot, activeOverlayId, onTagsChange
             <span className="max-[440px]:sr-only">{busy ? "Refreshing…" : "Refresh"}</span>
           </Button>
         </div>
-        {activeOverlayId && (
-          <div className="stack-overlay">
-            <span className="stack-overlay-icon" aria-hidden="true"><Layers size={17} /></span>
-            <div className="min-w-0 flex-1">
-              <p className="section-label">Active overlay</p>
-              <button type="button" className="stack-overlay-link" onClick={() => openOverlay(activeOverlayId)}>
-                {activeOverlayId}<ArrowUpRight size={14} aria-hidden="true" />
-              </button>
-            </div>
-            <DeactivateButton />
-          </div>
-        )}
+        <RunningFrom stack={stack} activeOverlayId={activeOverlayId} />
         <ProfileSwitches stack={stack} />
       </section>
 
@@ -256,9 +245,12 @@ export function StackPanel({ stack, workspaceRoot, activeOverlayId, onTagsChange
                       )}
                       <CheckoutBadges updates={updates} />
                     </span>
-                    <span className="service-list-state" data-state={container?.state ?? "missing"}>
-                      {container ? (container.state === "running" ? "Running" : container.state || container.status) : "Not created"}
-                    </span>
+                    {(container?.overlay || svc.overlayOnly) && (
+                      <Badge variant="outline" className="service-overlay-badge" title={container?.overlay ? `Running from overlay ${container.overlay}` : "Defined by an overlay branch"}>
+                        <Layers aria-hidden="true" /><span className="truncate">{container?.overlay || "overlay"}</span>
+                      </Badge>
+                    )}
+                    <ListState container={container} />
                     <ChevronRight className="service-list-arrow" size={15} aria-hidden="true" />
                   </button>} />
                 );
@@ -354,7 +346,7 @@ function ServiceDetails({ stackId, service, actions, tagSuggestions, saveTags }:
       </dl>
       <ItemTags name={service.name} tags={service.tags} label="Service tags" suggestions={tagSuggestions} onSave={(tags) => saveTags(service.name, tags)} />
       {overlayOnly ? (
-        <p className="text-sm text-muted-foreground">Defined by an overlay branch. Deactivate the overlay to remove this service.</p>
+        <p className="text-sm text-muted-foreground">Defined by an overlay branch. Switch back to the main checkouts to remove this service.</p>
       ) : (
         <div className="flex flex-wrap gap-2">
           <Button size="sm" disabled={act.disabled} onClick={act.logs}><ScrollText aria-hidden="true" />View logs</Button>
@@ -404,7 +396,7 @@ function ServiceRepoUpdate({ stackId, service, summaries }: { stackId: string; s
               <Menu.Portal>
                 <Menu.Positioner sideOffset={5} align="end" className="z-50">
                   <Menu.Popup className="min-w-40 rounded-md border bg-popover p-1 text-sm text-popover-foreground shadow-md">
-                    <Menu.Item className="cursor-default rounded px-2.5 py-1.5 outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+                    <Menu.Item className="cursor-pointer rounded px-2.5 py-1.5 outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
                       onClick={() => setAction("restart")}>
                       Update and restart
                     </Menu.Item>
@@ -550,15 +542,41 @@ function CheckoutBadges({ updates }: { updates: RepoUpdate[] }) {
   );
 }
 
+type Health = "healthy" | "starting" | "unhealthy";
+const healthLabels: Record<Health, string> = { healthy: "Healthy", starting: "Health check starting", unhealthy: "Unhealthy" };
+
+/** Splits Docker's status, such as "Up 5 seconds (health: starting)", into its uptime and health. */
+function splitStatus(status: string): { uptime: string; health?: Health } {
+  const match = /^(.*?)\s*\((healthy|unhealthy|health: starting)\)$/.exec(status.trim());
+  if (!match) return { uptime: status };
+  return { uptime: match[1], health: match[2] === "health: starting" ? "starting" : (match[2] as Health) };
+}
+
+/** The short state in the service list: Running, or the health check when it is not passing. */
+function ListState({ container }: { container?: Container }) {
+  if (!container) return <span className="service-list-state" data-state="missing">Not created</span>;
+  const { health } = splitStatus(container.status);
+  if (container.state === "running" && (health === "starting" || health === "unhealthy")) {
+    return <span className="service-list-state" data-state={health} title={container.status}>{health === "starting" ? "Starting" : "Unhealthy"}</span>;
+  }
+  return (
+    <span className="service-list-state" data-state={container.state} title={container.status}>
+      {container.state === "running" ? "Running" : container.state || container.status}
+    </span>
+  );
+}
+
 function StatusLine({ container, showOverlay = true }: { container?: Container; showOverlay?: boolean }) {
   if (!container) {
     return <span className="service-status">Not created</span>;
   }
+  const { uptime, health } = splitStatus(container.status);
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
       <span className="service-status" data-running={container.state === "running" || undefined} title={container.status}>
-        {container.status}
+        {uptime}
       </span>
+      {health && <span className="service-health" data-health={health}>{healthLabels[health]}</span>}
       {showOverlay && container.overlay && (
         <Badge variant="outline" className="font-mono" title="Run by the active overlay">
           overlay {container.overlay}

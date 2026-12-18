@@ -24,6 +24,8 @@ type OverlayView struct {
 	Env       map[string]string    `json:"env"`
 	Worktrees []overlay.RepoStatus `json:"worktrees"`
 	Services  []string             `json:"services"`
+	// LastActive is when the overlay last ran, in Unix seconds, or 0 if never.
+	LastActive int64 `json:"lastActive"`
 }
 
 func (s *OverlayService) List() ([]OverlayView, error) {
@@ -39,7 +41,7 @@ func (s *OverlayService) List() ([]OverlayView, error) {
 func overlayViews(ctx context.Context, root string, set config.Settings) ([]OverlayView, error) {
 	stack, _ := set.FindStack(set.ActiveStackID)
 	out := make([]OverlayView, 0, len(set.Overlays))
-	for _, o := range set.Overlays {
+	for _, o := range set.RecentOverlays() {
 		if err := o.ValidatePaths(); err != nil {
 			return nil, err
 		}
@@ -48,12 +50,13 @@ func overlayViews(ctx context.Context, root string, set config.Settings) ([]Over
 			services = []string{}
 		}
 		out = append(out, OverlayView{
-			ID:        o.ID,
-			Active:    set.ActiveOverlayID == o.ID,
-			Repos:     o.Repos,
-			Env:       o.Env,
-			Worktrees: overlay.Status(ctx, root, o),
-			Services:  services,
+			ID:         o.ID,
+			Active:     set.ActiveOverlayID == o.ID,
+			Repos:      o.Repos,
+			Env:        o.Env,
+			Worktrees:  overlay.Status(ctx, root, o),
+			Services:   services,
+			LastActive: set.OverlayLastActive[o.ID],
 		})
 	}
 	return out, nil
@@ -107,20 +110,25 @@ func (s *OverlayService) save(id, name string, repos []config.OverlayRepo, env m
 	})
 }
 
-// Delete removes an overlay's definition. Its worktrees are kept.
+// Delete removes an overlay's definition. Its worktrees are kept, with the
+// record that lets them be adopted back. An overlay without worktrees leaves
+// nothing behind.
 func (s *OverlayService) Delete(id string) error {
 	root, err := s.d.root()
 	if err != nil {
 		return err
 	}
 	return s.d.overlays.change(func() error {
-		return s.d.updateSettings(root, func(set *config.Settings) error {
+		if err := s.d.updateSettings(root, func(set *config.Settings) error {
 			if set.ActiveOverlayID == id {
 				return errors.New("deactivate the overlay before deleting it")
 			}
 			set.RemoveOverlay(id)
 			return nil
-		})
+		}); err != nil {
+			return err
+		}
+		return overlay.Forget(root, id)
 	})
 }
 
@@ -139,29 +147,31 @@ func (s *OverlayService) Orphans() ([]overlay.Orphan, error) {
 // Adopt recreates an overlay definition from its worktrees on disk, or from
 // the record saved beside them.
 func (s *OverlayService) Adopt(id string) error {
-	root, set, err := s.d.settings()
-	if err != nil {
-		return err
-	}
-	ctx, cancel := requestContext()
-	defer cancel()
-	orphans, err := overlay.Orphans(ctx, root, set)
-	if err != nil {
-		return err
-	}
-	i := slices.IndexFunc(orphans, func(o overlay.Orphan) bool { return o.ID == id })
-	if i < 0 {
-		return fmt.Errorf("no worktrees found for overlay %s", id)
-	}
-	if len(orphans[i].Repos) == 0 {
-		return fmt.Errorf("overlay %s has no usable worktrees to adopt", id)
-	}
-	return s.d.defineOverlay(root, id, func(o *config.Overlay, exists bool) error {
-		if exists {
-			return fmt.Errorf("overlay %s already exists", id)
+	return s.d.overlays.change(func() error {
+		root, set, err := s.d.settings()
+		if err != nil {
+			return err
 		}
-		o.Repos, o.Env = orphans[i].Repos, orphans[i].Env
-		return nil
+		ctx, cancel := requestContext()
+		defer cancel()
+		orphans, err := overlay.Orphans(ctx, root, set)
+		if err != nil {
+			return err
+		}
+		i := slices.IndexFunc(orphans, func(o overlay.Orphan) bool { return o.ID == id })
+		if i < 0 {
+			return fmt.Errorf("no worktrees found for overlay %s", id)
+		}
+		if len(orphans[i].Repos) == 0 {
+			return fmt.Errorf("overlay %s has no usable worktrees to adopt", id)
+		}
+		return s.d.defineOverlay(root, id, func(o *config.Overlay, exists bool) error {
+			if exists {
+				return fmt.Errorf("overlay %s already exists", id)
+			}
+			o.Repos, o.Env = orphans[i].Repos, orphans[i].Env
+			return nil
+		})
 	})
 }
 
@@ -198,6 +208,82 @@ func (s *OverlayService) Activate(id string) (jobs.Info, error) {
 // stack, as a job. The overlay's worktrees are kept.
 func (s *OverlayService) Deactivate() (jobs.Info, error) {
 	return s.switchOverlay(overlaySwitch{})
+}
+
+// Use runs the active stack from an overlay, or from the main checkouts when id
+// is "", as a job.
+func (s *OverlayService) Use(id string) (jobs.Info, error) {
+	return s.switchOverlay(overlaySwitch{to: id})
+}
+
+// Park moves the branches the listed repos' main checkouts are on, with their
+// uncommitted changes, into a new overlay, as a job. Each main checkout
+// switches to its default branch.
+func (s *OverlayService) Park(name string, repos []string) (jobs.Info, error) {
+	return s.d.startOverlayJob(func() (overlayJob, error) {
+		root, set, err := s.d.settings()
+		if err != nil {
+			return overlayJob{}, err
+		}
+		id, err := overlay.ID(name)
+		if err != nil {
+			return overlayJob{}, err
+		}
+		if _, exists := set.LookupOverlay(id); exists {
+			return overlayJob{}, fmt.Errorf("overlay %s already exists; choose another name", id)
+		}
+		ctx, cancel := requestContext()
+		defer cancel()
+		parked, err := overlay.CheckPark(ctx, root, id, repos)
+		if err != nil {
+			return overlayJob{}, err
+		}
+		return overlayJob{"park in " + id, "Parked in an overlay", func(ctx context.Context, log func(string)) error {
+			err := overlay.Park(root, id, parked)(ctx, log)
+			s.d.emit(ConfigChangedEvent, true)
+			return err
+		}}, nil
+	})
+}
+
+// BringIntoMain checks out an overlay's branches in their main checkouts, with
+// the worktrees' uncommitted changes, then removes its worktrees and the
+// overlay, as a job. A running overlay is replaced by the main checkouts,
+// which are then on the same branches.
+func (s *OverlayService) BringIntoMain(id string) (jobs.Info, error) {
+	return s.d.startOverlayJob(func() (overlayJob, error) {
+		root, set, err := s.d.settings()
+		if err != nil {
+			return overlayJob{}, err
+		}
+		o, err := set.FindOverlay(id)
+		if err != nil {
+			return overlayJob{}, err
+		}
+		active, err := set.ActiveOverlay(set.ActiveStackID)
+		if err != nil {
+			return overlayJob{}, err
+		}
+		running := active != nil && active.ID == id
+		var stack config.Stack
+		if running {
+			stack, err = set.FindStack(set.ActiveStackID)
+			if err != nil {
+				return overlayJob{}, err
+			}
+			o = *active
+		}
+		ctx, cancel := requestContext()
+		defer cancel()
+		if err := overlay.CheckBringIntoMain(ctx, root, o); err != nil {
+			return overlayJob{}, err
+		}
+		return overlayJob{"bring " + id + " into main", "Overlay brought into the main checkouts", func(ctx context.Context, log func(string)) error {
+			err := overlay.BringIntoMain(root, stack, o, running)(ctx, log)
+			s.d.emit(ConfigChangedEvent, true)
+			return err
+		}}, nil
+	})
 }
 
 // SetBranch switches one repo's worktree in an overlay to branch, as a job, and

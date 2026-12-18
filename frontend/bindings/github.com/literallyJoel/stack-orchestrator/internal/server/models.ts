@@ -55,6 +55,18 @@ export interface Listing {
     "entries": DirEntry[] | null;
 }
 
+/**
+ * OverlaySummary is the part of an overlay that choosing between them needs.
+ */
+export interface OverlaySummary {
+    "id": string;
+
+    /**
+     * LastActive is when the overlay last ran, in Unix seconds, or 0 if never.
+     */
+    "lastActive": number;
+}
+
 export interface OverlayView {
     "id": string;
     "active": boolean;
@@ -62,6 +74,11 @@ export interface OverlayView {
     "env": { [_ in string]?: string } | null;
     "worktrees": overlay$0.RepoStatus[] | null;
     "services": string[] | null;
+
+    /**
+     * LastActive is when the overlay last ran, in Unix seconds, or 0 if never.
+     */
+    "lastActive": number;
 }
 
 export interface ServerInfo {
@@ -86,6 +103,42 @@ export interface SettingsView {
     "activeOverlayId": string;
     "repoTags"?: { [_ in string]?: string[] | null } | null;
     "overlayTags"?: { [_ in string]?: string[] | null } | null;
+
+    /**
+     * Overlays lists every overlay, most recently run first.
+     */
+    "overlays": OverlaySummary[] | null;
+
+    /**
+     * PreviousOverlayID is what the active stack ran from before its latest
+     * overlay switch: an overlay ID, or "" for the main checkouts. It is nil
+     * when there is nothing to go back to.
+     */
+    "previousOverlayId": string | null;
+}
+
+/**
+ * StackCheckout is the checkout a stack runs one of its repos from.
+ */
+export interface StackCheckout {
+    "repo": string;
+
+    /**
+     * Overlay names the overlay whose worktree supplies the repo, or is "" for
+     * the repo's main checkout.
+     */
+    "overlay": string;
+    "path": string;
+
+    /**
+     * Branch is the branch checked out, or "" when HEAD is detached.
+     */
+    "branch": string;
+    "onDefault": boolean;
+    "changed": number;
+    "ahead": number;
+    "behind": number;
+    "error"?: string;
 }
 
 export interface StackFiles {

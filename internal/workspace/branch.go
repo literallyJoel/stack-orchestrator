@@ -113,6 +113,20 @@ func originDefaultBranch(ctx context.Context, repoPath string) string {
 	return strings.TrimPrefix(strings.TrimSpace(ref), "refs/remotes/origin/")
 }
 
+// DefaultBranch returns the repo's default branch: the one origin's HEAD names,
+// or main or master when origin names none. It is "" when neither exists.
+func DefaultBranch(ctx context.Context, repoPath string) string {
+	if name := originDefaultBranch(ctx, repoPath); name != "" {
+		return name
+	}
+	for _, name := range []string{"main", "master"} {
+		if branchRef(ctx, repoPath, name) != "" {
+			return name
+		}
+	}
+	return ""
+}
+
 func isSnapshotBranch(branch, defaultBranch string) bool {
 	if defaultBranch == "" {
 		return branch == "main" || branch == "master"
@@ -176,4 +190,43 @@ func checkedOutIn(ctx context.Context, repoPath string) (map[string][]Worktree, 
 		}
 	}
 	return out, nil
+}
+
+// Landing describes whether a branch's work has reached the default branch.
+type Landing struct {
+	// Merged is true when the branch has its own upstream and every commit on
+	// it is on the default branch.
+	Merged bool `json:"merged,omitempty"`
+	// UpstreamGone is true when the branch's upstream was deleted on origin,
+	// which usually happens when its pull request is merged.
+	UpstreamGone bool `json:"upstreamGone,omitempty"`
+}
+
+// BranchLanding reports whether branch looks finished. Only a branch with its
+// own upstream is reported, so new work that still shares the default branch's
+// tip is not mistaken for merged work.
+func BranchLanding(ctx context.Context, repoPath, branch string) Landing {
+	defaultBranch := DefaultBranch(ctx, repoPath)
+	if branch == "" || branch == defaultBranch {
+		return Landing{}
+	}
+	out, err := Git(ctx, repoPath, "for-each-ref", "--format=%(upstream)%09%(upstream:track)", "refs/heads/"+branch)
+	upstream, track, _ := strings.Cut(strings.TrimSpace(out), "\t")
+	if err != nil || upstream == "" {
+		return Landing{}
+	}
+	if track == "[gone]" {
+		return Landing{UpstreamGone: true}
+	}
+	// New branches track the default branch they started from until pushed.
+	if defaultBranch == "" || upstream == "refs/remotes/origin/"+defaultBranch || upstream == "refs/heads/"+defaultBranch {
+		return Landing{}
+	}
+	// A merged pull request reaches origin before the local default branch.
+	target := "refs/remotes/origin/" + defaultBranch
+	if _, err := Git(ctx, repoPath, "show-ref", "--verify", "--quiet", target); err != nil {
+		target = "refs/heads/" + defaultBranch
+	}
+	_, err = Git(ctx, repoPath, "merge-base", "--is-ancestor", "refs/heads/"+branch, target)
+	return Landing{Merged: err == nil}
 }

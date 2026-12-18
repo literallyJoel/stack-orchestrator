@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/compose"
 	"github.com/literallyJoel/stack-orchestrator/internal/config"
@@ -148,19 +149,17 @@ func publishActivation(root string, stack config.Stack, previous, next *config.O
 		if set.ActiveStackID != stack.ID || !reflect.DeepEqual(currentStack, stack) || !reflect.DeepEqual(current, previous) {
 			return errors.New("stack or overlay changed during the overlay switch")
 		}
-		if next == nil {
-			set.ActiveOverlayID, set.ActiveOverlayRun = "", nil
-			return nil
+		if next != nil {
+			definition, err := set.FindOverlay(next.ID)
+			if err != nil {
+				return err
+			}
+			definition.Activation = next.Activation
+			if !reflect.DeepEqual(definition, *next) {
+				return errors.New("overlay definition changed during activation")
+			}
 		}
-		definition, err := set.FindOverlay(next.ID)
-		if err != nil {
-			return err
-		}
-		definition.Activation = next.Activation
-		if !reflect.DeepEqual(definition, *next) {
-			return errors.New("overlay definition changed during activation")
-		}
-		set.ActiveOverlayID, set.ActiveOverlayRun = next.ID, next.Activation
+		set.SetRunningOverlay(next, time.Now().Unix())
 		return nil
 	})
 }
@@ -201,7 +200,7 @@ func runScripts(ctx context.Context, root string, o config.Overlay, p phase, log
 			if !st.Runnable() {
 				continue
 			}
-			log(fmt.Sprintf("== %s %s %s: %s (in %s)", r.Repo, name, st.Label(), st.Run, dir))
+			log(fmt.Sprintf("== %s %s %s: %s (in %s)", r.Repo, name, st.Label(), commandSummary(st.Run), dir))
 			if err := jobs.Command(dir, Env(root, o), "sh", stepArgs(dir, st.Run)...)(ctx, log); err != nil {
 				return fmt.Errorf("%s %s %q failed: %w", r.Repo, name, st.Label(), err)
 			}
@@ -210,11 +209,22 @@ func runScripts(ctx context.Context, root string, o config.Overlay, p phase, log
 	return nil
 }
 
+// stepArgs runs a step that names a file in the repo as a script, and
+// anything else as shell commands that stop at the first one that fails.
 func stepArgs(dir, step string) []string {
 	if info, err := os.Stat(filepath.Join(dir, step)); err == nil && info.Mode().IsRegular() {
 		return []string{step}
 	}
-	return []string{"-c", step}
+	return []string{"-e", "-c", step}
+}
+
+// commandSummary is the first line of a step's commands, for the job log.
+func commandSummary(run string) string {
+	first, rest, multi := strings.Cut(strings.TrimSpace(run), "\n")
+	if !multi {
+		return first
+	}
+	return fmt.Sprintf("%s … (+%d lines)", strings.TrimSpace(first), strings.Count(rest, "\n")+1)
 }
 
 func stepsOf(r config.OverlayRepo, p phase) (config.Steps, string) {

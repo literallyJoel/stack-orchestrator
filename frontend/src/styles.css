@@ -25,7 +25,7 @@
   --card-foreground: var(--foreground);
   --popover: #fff4dc;
   --popover-foreground: var(--foreground);
-  --primary: #f47745;
+  --primary: #f9a77e;
   --primary-foreground: #2b1b28;
   --secondary: #f7d172;
   --secondary-foreground: #382532;
@@ -50,6 +50,11 @@
   --purple: #b9a0d9;
   --readout: #3c2a42;
   --readout-ink: #fff0cf;
+  --stat: #fffaf0;
+  --stat-ink: #332235;
+  --stat-accent: #8a5a00;
+  --stat-track: #e3d3b5;
+  --stat-badge: #f1e3b1;
   --positive: #226552;
   --positive-fill: #d5e9d8;
 }
@@ -62,7 +67,7 @@
   --card-foreground: var(--foreground);
   --popover: #3e2c42;
   --popover-foreground: var(--foreground);
-  --primary: #ff9862;
+  --primary: #ffb48c;
   --primary-foreground: #311b2b;
   --secondary: #ebc069;
   --secondary-foreground: #311d2a;
@@ -87,6 +92,11 @@
   --purple: #b69ad8;
   --readout: #261c30;
   --readout-ink: #ffebce;
+  --stat: #261c30;
+  --stat-ink: #ffebce;
+  --stat-accent: #eebc64;
+  --stat-track: #635369;
+  --stat-badge: #f8e1b0;
   --positive: #a8ddbb;
   --positive-fill: #29473f;
 }
@@ -122,8 +132,11 @@
   *, ::before, ::after {
     border-color: var(--border);
   }
+  /* Everything that acts on a click shows it, menu items and options included. */
   button:enabled:not([aria-disabled="true"]),
-  [role="button"]:not(:disabled):not([aria-disabled="true"]) {
+  summary,
+  :is([role="button"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], [role="tab"],
+    [role="switch"], [role="checkbox"], [role="radio"]):not(:disabled):not([aria-disabled="true"]):not([data-disabled]) {
     cursor: pointer;
   }
 }
@@ -140,7 +153,7 @@ body {
 
 .app-shell {
   --bands: linear-gradient(to right, var(--orange) 0 25%, var(--sun) 25% 50%, var(--pink) 50% 75%, var(--teal) 75%);
-  width: min(100% - 3rem, 92rem);
+  width: min(100% - 3rem, 160rem);
   min-height: 100vh;
   margin: 0 auto;
   padding: 1.5rem 0 3rem;
@@ -219,6 +232,25 @@ body {
 
 .workspace-address svg { flex: none; }
 
+.run-switcher {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.55rem 0.55rem 0;
+}
+.run-switcher-trigger {
+  width: 100%;
+  height: auto;
+  justify-content: flex-start;
+  padding-block: 0.35rem;
+  background: color-mix(in srgb, var(--teal) 14%, var(--card));
+}
+.run-switcher-label {
+  color: var(--muted-foreground);
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
 .app-shell .app-tab-list {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -280,10 +312,13 @@ body {
 
 @media (min-width: 860px) {
   .app-tabs { grid-template-columns: 11.4rem minmax(0, 1fr); }
-  .workspace-rail { position: sticky; top: 1.5rem; }
+  /* Its own compositing layer, so WebKit does not repaint the rail in a new
+     layer when a popup opens or closes over it, which made it jump. */
+  .workspace-rail { position: sticky; top: 1.5rem; will-change: transform; }
   .workspace-rail .workspace-identity { padding: 1rem 0.75rem; }
   .workspace-rail .brand-name { font-size: 1.13rem; }
   .workspace-rail .app-tab-list { grid-template-columns: minmax(0, 1fr); padding: 0.65rem; }
+  .run-switcher { padding: 0.65rem 0.65rem 0; }
   .job-count { margin-inline-start: auto; }
 }
 
@@ -305,7 +340,11 @@ body {
   gap: clamp(1rem, 2.5vw, 2.15rem);
   padding: 1.45rem clamp(1rem, 2.6vw, 1.8rem) 1.15rem;
   background: var(--hero);
-  border-radius: 0.85rem 0.85rem 0 0;
+  /* The console's corner radius, less its border, so the hero follows the
+     inside of the border. It clips the bands, which are too thin to take
+     that radius themselves. */
+  border-radius: calc(0.9rem - 1.5px) calc(0.9rem - 1.5px) 0 0;
+  overflow: clip;
 }
 
 .stack-overview::before {
@@ -314,7 +353,6 @@ body {
   inset: 0 0 auto;
   height: 0.35rem;
   background: var(--bands);
-  border-radius: 0.85rem 0.85rem 0 0;
 }
 
 .section-label {
@@ -350,7 +388,7 @@ body {
 .stack-project span { font-weight: 700; }
 .stack-project code { margin-left: 0.26rem; font-size: 0.75rem; }
 
-.stack-operations, .stack-overlay {
+.stack-operations {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -360,16 +398,54 @@ body {
   border-top: 1px solid var(--outline);
 }
 
-.stack-overlay {
-  justify-content: flex-start;
-  background: color-mix(in srgb, var(--pink) 25%, var(--card));
+.stack-run {
+  --run-colour: var(--teal);
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.65rem 1rem;
+  border-top: 1px solid var(--outline);
+  background: color-mix(in srgb, var(--run-colour) 18%, var(--card));
 }
-.stack-overlay:last-child { border-radius: 0 0 0.85rem 0.85rem; }
+.stack-run[data-overlay] { --run-colour: var(--pink); }
+.stack-run:last-child { border-radius: 0 0 0.85rem 0.85rem; }
+.stack-run-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+.stack-run-name { font-size: 0.85rem; font-weight: 700; }
+.stack-checkouts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: 0.4rem;
+}
+.stack-checkout {
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+  min-width: 0;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.45rem;
+  background: var(--card);
+  font-size: 0.8rem;
+}
+.stack-checkout[data-overlay] { border-color: var(--outline); }
+.stack-checkout-branch {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.3rem;
+  color: var(--muted-foreground);
+  font: 0.75rem var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.stack-checkout-branch svg { flex: none; margin-top: 0.1rem; }
 .stack-overlay-icon {
   display: grid;
   place-items: center;
   padding: 0.4rem;
-  background: var(--pink);
+  background: var(--run-colour, var(--pink));
   color: #311b2b;
   border: 1px solid #523647;
   border-radius: 50%;
@@ -395,8 +471,8 @@ body {
   min-width: 0;
   align-content: center;
   padding: 0.7rem 0.85rem;
-  color: var(--readout-ink);
-  background: var(--readout);
+  color: var(--stat-ink);
+  background: var(--stat);
   border: 1px solid var(--outline);
   border-radius: 0.75rem;
   box-shadow: 2px 2px color-mix(in srgb, var(--outline) 75%, transparent);
@@ -406,7 +482,7 @@ body {
 
 .stack-state {
   color: #332235;
-  background: #f8e1b0;
+  background: var(--stat-badge);
   border-radius: 999px;
   padding: 0.2rem 0.55rem;
   font-size: 0.72rem;
@@ -424,7 +500,7 @@ body {
   line-height: 1;
   font-size: clamp(2rem, 3vw, 2.8rem);
 }
-.readout-total span { color: var(--sun); font-size: 0.62em; letter-spacing: -0.035em; }
+.readout-total span { color: var(--stat-accent); font-size: 0.62em; letter-spacing: -0.035em; }
 
 .service-meter {
   appearance: none;
@@ -432,9 +508,9 @@ body {
   height: 0.45rem;
   overflow: hidden;
   border-radius: 999px;
-  background: #635369;
+  background: var(--stat-track);
 }
-.service-meter::-webkit-progress-bar { background: #635369; border-radius: 999px; }
+.service-meter::-webkit-progress-bar { background: var(--stat-track); border-radius: 999px; }
 .service-meter::-webkit-progress-value { background: var(--bands); border-radius: 999px; }
 .service-meter::-moz-progress-bar { background: var(--bands); border-radius: 999px; }
 
@@ -452,6 +528,9 @@ body {
   border-radius: 0.7rem;
   box-shadow: 3px 3px var(--shadow);
 }
+/* Lists run to the panel's edges, so clip them to its rounded corners. Clip,
+   unlike hidden, keeps the sticky detail panes inside working. */
+:is(.service-browser, .checks-results, .repos-browser, .overlays-browser, .job-queue) { overflow: clip; }
 .profile-panel {
   padding: 0.7rem 1rem;
   background: var(--panel-alt);
@@ -552,7 +631,7 @@ body {
 .service-list-item[aria-pressed="true"] {
   background: var(--accent);
   color: var(--accent-foreground);
-  border-inline-start-color: var(--primary);
+  border-inline-start-color: var(--orange);
 }
 .service-list-item:focus-visible {
   outline: 2px solid var(--ring);
@@ -561,6 +640,16 @@ body {
 .service-list-item .service-icon { width: 1.8rem; height: 1.8rem; }
 .service-list-item .service-icon svg { width: 1rem; height: 1rem; }
 .service-list-arrow { flex: none; color: var(--muted-foreground); }
+
+.service-overlay-badge {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 35%;
+  border-color: color-mix(in srgb, var(--pink) 60%, var(--outline));
+  background: color-mix(in srgb, var(--pink) 16%, transparent);
+  font-family: var(--font-mono);
+}
+.service-overlay-badge svg { flex: none; }
 
 .service-list-state {
   max-width: 40%;
@@ -945,6 +1034,16 @@ body {
   border-radius: 0.45rem;
   background: var(--card);
 }
+.overlay-finished {
+  display: grid;
+  justify-items: start;
+  gap: 0.6rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-left: 0.25rem solid var(--purple);
+  border-radius: 0.45rem;
+  background: color-mix(in srgb, var(--purple) 12%, var(--card));
+}
 .overlay-management { border-top: 1px solid var(--border); }
 .overlay-disclosure {
   display: flex;
@@ -974,8 +1073,33 @@ body {
 }
 
 .service-status {
-  max-width: 10rem;
-  overflow-wrap: anywhere;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.service-health {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0.1rem 0.45rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--positive);
+  background: var(--positive-fill);
+}
+.service-health[data-health="starting"], .service-list-state[data-state="starting"] {
+  padding: 0.15em 0.5em;
+  border-radius: 999px;
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--sun) 35%, transparent);
+}
+.service-health[data-health="unhealthy"], .service-list-state[data-state="unhealthy"] {
+  padding: 0.15em 0.5em;
+  border-radius: 999px;
+  color: var(--destructive);
+  background: color-mix(in srgb, var(--destructive) 14%, transparent);
 }
 .service-status[data-running]::before { flex: none; }
 
@@ -1605,4 +1729,61 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .theme-option { transition: none; }
+}
+.overlay-steps {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 0.55rem;
+  background: color-mix(in srgb, var(--muted) 45%, transparent);
+}
+.overlay-steps-trigger {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  font-size: 0.78rem;
+  text-align: left;
+}
+.overlay-steps-trigger:hover { color: var(--link); }
+.overlay-steps-trigger:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 0.3rem; }
+.overlay-steps-chevron { flex: none; transition: transform 120ms ease; }
+.overlay-steps-trigger[data-panel-open] .overlay-steps-chevron { transform: rotate(90deg); }
+.overlay-step {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  padding: 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--card);
+}
+.overlay-step-number {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 50%;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.overlay-step-run {
+  min-height: 2.1rem;
+  max-height: 18rem;
+  overflow: auto;
+  resize: vertical;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  white-space: pre;
+  tab-size: 2;
+}
+@media (prefers-reduced-motion: reduce) {
+  .overlay-steps-chevron { transition: none; }
 }

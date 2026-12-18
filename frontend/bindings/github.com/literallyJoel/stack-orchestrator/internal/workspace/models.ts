@@ -41,6 +41,23 @@ export interface CheckoutPreview {
 }
 
 /**
+ * Landing describes whether a branch's work has reached the default branch.
+ */
+export interface Landing {
+    /**
+     * Merged is true when the branch has its own upstream and every commit on
+     * it is on the default branch.
+     */
+    "merged"?: boolean;
+
+    /**
+     * UpstreamGone is true when the branch's upstream was deleted on origin,
+     * which usually happens when its pull request is merged.
+     */
+    "upstreamGone"?: boolean;
+}
+
+/**
  * Removal describes local files Git would refuse to remove.
  */
 export interface Removal {

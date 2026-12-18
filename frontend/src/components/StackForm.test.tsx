@@ -36,7 +36,7 @@ describe("StackForm", () => {
     const user = userEvent.setup();
     vi.mocked(api.pickComposeFiles).mockResolvedValue(["/work/app/compose.yml"]);
     filesDefine([{ name: "dev-box", built: true, suggested: ["docker-development-environment"] }, { name: "redis" }]);
-    vi.mocked(api.repoNames).mockResolvedValue(["docker-development-environment", "secure"]);
+    vi.mocked(api.repoNames).mockResolvedValue(["docker-development-environment", "accounts"]);
     vi.mocked(api.saveStack).mockResolvedValue(undefined);
     render(<StackForm onSaved={vi.fn()} />);
 
@@ -141,23 +141,23 @@ describe("StackForm", () => {
     const user = userEvent.setup();
     vi.mocked(api.pickComposeFiles).mockResolvedValue(["/work/dde/docker-compose.yml"]);
     filesDefine(
-      [{ name: "dev-box" }, { name: "admin-backend", overlay: "secure-admin", built: true, suggested: ["secure"] }],
+      [{ name: "dev-box" }, { name: "admin-backend", overlay: "accounts-admin", built: true, suggested: ["accounts"] }],
       [],
       ["old-overlay: worktree missing"],
     );
-    vi.mocked(api.repoNames).mockResolvedValue(["docker-development-environment", "secure"]);
+    vi.mocked(api.repoNames).mockResolvedValue(["docker-development-environment", "accounts"]);
     vi.mocked(api.saveStack).mockResolvedValue(undefined);
     render(<StackForm onSaved={vi.fn()} />);
 
     await user.type(screen.getByLabelText("Name"), "Main");
     await user.click(screen.getByRole("button", { name: "Choose files" }));
-    expect(await screen.findByText("Only in overlay secure-admin")).toBeTruthy();
+    expect(await screen.findByText("Only in overlay accounts-admin")).toBeTruthy();
     expect(screen.getByText(/Services from overlay old-overlay/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Save stack" }));
 
     await waitFor(() => expect(api.saveStack).toHaveBeenCalled());
     const saved = vi.mocked(api.saveStack).mock.calls[0][0];
-    expect(saved.serviceRepos).toEqual({ "admin-backend": ["secure"] });
+    expect(saved.serviceRepos).toEqual({ "admin-backend": ["accounts"] });
   });
 
   it("flags a service mapped to a repo the workspace does not have", async () => {
@@ -172,12 +172,12 @@ describe("StackForm", () => {
           projectName: "dde",
           composeFiles: ["/work/dde/docker-compose.yml"],
           profiles: [],
-          serviceRepos: { "dev-box": ["secure"] },
+          serviceRepos: { "dev-box": ["accounts"] },
         }}
         onSaved={vi.fn()}
       />,
     );
-    expect(await screen.findByText(/dev-box runs from secure, which is not in the workspace/)).toBeTruthy();
+    expect(await screen.findByText(/dev-box runs from accounts, which is not in the workspace/)).toBeTruthy();
   });
 
   it("waits for discovery of the edited hook and preserves mappings for unreadable overlays", async () => {

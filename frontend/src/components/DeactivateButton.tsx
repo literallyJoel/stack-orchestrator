@@ -6,10 +6,10 @@ export function DeactivateButton() {
   const { startJob } = useActions();
   return (
     <ConfirmButton
-      label="Deactivate"
-      title="Deactivate the overlay?"
-      description="The services it used are recreated from the base stack. Worktrees are kept."
-      confirmLabel="Deactivate"
+      label="Use main checkouts"
+      title="Run from the main checkouts?"
+      description="The services the overlay used are recreated from your main checkouts. Its worktrees are kept."
+      confirmLabel="Use main checkouts"
       onConfirm={() => startJob(api.deactivateOverlay())}
     />
   );

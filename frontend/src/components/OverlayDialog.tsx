@@ -8,7 +8,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { X, Plus } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
+import { ArrowDown, ArrowUp, ChevronRight, Plus, Trash2, X } from "lucide-react";
 import { BranchPicker } from "./BranchPicker";
 
 type Props = {
@@ -76,7 +77,7 @@ export function OverlayDialog({ trigger, title, overlay, onSaved }: Props) {
         {!overlay && <Plus aria-hidden="true" />}
         {trigger}
       </DialogTrigger>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
@@ -87,7 +88,7 @@ export function OverlayDialog({ trigger, title, overlay, onSaved }: Props) {
               <Input
                 id="overlay-name"
                 value={name}
-                placeholder="For example, secure-admin"
+                placeholder="For example, new-checkout"
                 onChange={(e) => setName(e.target.value)}
               />
             </div>
@@ -147,21 +148,31 @@ export function OverlayDialog({ trigger, title, overlay, onSaved }: Props) {
 }
 
 function Scripts({ repo, current, onChange }: { repo: string; current: OverlayRepo; onChange: (patch: Partial<OverlayRepo>) => void }) {
-  const count = (current.pre?.length ?? 0) + (current.post?.length ?? 0);
+  const before = current.pre?.length ?? 0;
+  const after = current.post?.length ?? 0;
+  const [open, setOpen] = useState(before + after > 0);
+  const summary = before + after === 0 ? "None" : [before && `${before} before`, after && `${after} after`].filter(Boolean).join(" · ");
   return (
-    <Collapsible className="flex flex-col gap-2">
-      <CollapsibleTrigger className="w-fit text-xs text-muted-foreground hover:text-foreground">
-        Steps {count > 0 ? `(${count})` : ""}
+    <Collapsible open={open} onOpenChange={setOpen} className="overlay-steps">
+      <CollapsibleTrigger className="overlay-steps-trigger">
+        <ChevronRight aria-hidden="true" className="overlay-steps-chevron" size={14} />
+        <span className="font-medium">Steps</span>
+        <span className="text-muted-foreground">{summary}</span>
       </CollapsibleTrigger>
-      <CollapsibleContent className="flex flex-col gap-4 pt-1">
+      <CollapsibleContent className="flex flex-col gap-4 pt-2">
+        <p className="text-xs text-muted-foreground">
+          Steps run with <code>sh</code> in the {repo} worktree, with the overlay's environment, and stop at the first command that fails. A step that is just a file in the repo, such as <code>scripts/setup.sh</code>, runs that script. Use a script for anything long or shared.
+        </p>
         <StepList
           label="Before activating"
+          hint="After the worktree is ready, before services are recreated."
           idPrefix={`pre-${repo}`}
           steps={current.pre ?? []}
           onChange={(pre) => onChange({ pre })}
         />
         <StepList
           label="After activating"
+          hint="Once the recreated services are running."
           idPrefix={`post-${repo}`}
           steps={current.post ?? []}
           onChange={(post) => onChange({ post })}
@@ -173,50 +184,72 @@ function Scripts({ repo, current, onChange }: { repo: string; current: OverlayRe
 
 function StepList({
   label,
+  hint,
   idPrefix,
   steps,
   onChange,
 }: {
   label: string;
+  hint: string;
   idPrefix: string;
   steps: OverlayStep[];
   onChange: (steps: OverlayStep[]) => void;
 }) {
   const edit = (index: number, patch: Partial<OverlayStep>) =>
     onChange(steps.map((step, i) => (i === index ? { ...step, ...patch } : step)));
+  const move = (index: number, by: number) => {
+    const next = [...steps];
+    const [step] = next.splice(index, 1);
+    next.splice(index + by, 0, step);
+    onChange(next);
+  };
   return (
     <fieldset className="flex min-w-0 flex-col gap-2">
-      <legend className="mb-1 text-xs font-medium text-muted-foreground">{label}</legend>
-      {steps.length === 0 && <p className="text-xs text-muted-foreground">No steps.</p>}
-      {steps.map((step, index) => (
-        <div key={index} className="grid min-w-0 grid-cols-[6.5rem_minmax(0,1fr)_auto] items-center gap-2">
-          <Input
-            id={`${idPrefix}-name-${index}`}
-            aria-label={`${label} step ${index + 1} name`}
-            className="h-8 text-xs"
-            value={step.name}
-            placeholder="Name"
-            onChange={(e) => edit(index, { name: e.target.value })}
-          />
-          <Input
-            id={`${idPrefix}-run-${index}`}
-            aria-label={`${label} step ${index + 1} command`}
-            className="h-8 min-w-0 font-mono text-xs"
-            value={step.run}
-            placeholder="vpr build, or scripts/setup.sh"
-            onChange={(e) => edit(index, { run: e.target.value })}
-          />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`Remove ${label.toLowerCase()} step ${index + 1}`}
-            onClick={() => onChange(steps.filter((_, i) => i !== index))}
-          >
-            <X aria-hidden="true" />
-          </Button>
-        </div>
-      ))}
+      <legend className="text-xs font-semibold">{label}</legend>
+      <p className="-mt-1 text-xs text-muted-foreground">{hint}</p>
+      {steps.length > 0 && (
+        <ol className="flex min-w-0 flex-col gap-2">
+          {steps.map((step, index) => (
+            <li key={index} className="overlay-step">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span className="overlay-step-number" aria-hidden="true">{index + 1}</span>
+                <Input
+                  id={`${idPrefix}-name-${index}`}
+                  aria-label={`${label} step ${index + 1} name`}
+                  className="h-7 min-w-0 flex-1 text-xs"
+                  value={step.name}
+                  placeholder="Name, such as Install dependencies"
+                  onChange={(e) => edit(index, { name: e.target.value })}
+                />
+                <Button type="button" variant="ghost" size="icon-sm" disabled={index === 0}
+                  aria-label={`Move ${label.toLowerCase()} step ${index + 1} up`} onClick={() => move(index, -1)}>
+                  <ArrowUp aria-hidden="true" />
+                </Button>
+                <Button type="button" variant="ghost" size="icon-sm" disabled={index === steps.length - 1}
+                  aria-label={`Move ${label.toLowerCase()} step ${index + 1} down`} onClick={() => move(index, 1)}>
+                  <ArrowDown aria-hidden="true" />
+                </Button>
+                <Button type="button" variant="ghost" size="icon-sm"
+                  aria-label={`Remove ${label.toLowerCase()} step ${index + 1}`} onClick={() => onChange(steps.filter((_, i) => i !== index))}>
+                  <Trash2 aria-hidden="true" />
+                </Button>
+              </div>
+              <Textarea
+                id={`${idPrefix}-run-${index}`}
+                aria-label={`${label} step ${index + 1} command`}
+                className="overlay-step-run"
+                value={step.run}
+                rows={1}
+                spellCheck={false}
+                autoCapitalize="off"
+                autoCorrect="off"
+                placeholder={"vpr build\nor scripts/setup.sh"}
+                onChange={(e) => edit(index, { run: e.target.value })}
+              />
+            </li>
+          ))}
+        </ol>
+      )}
       <Button
         type="button"
         variant="outline"

@@ -91,6 +91,7 @@ export interface RepoStatus {
     "path": string;
     "exists": boolean;
     "snapshot"?: boolean;
+    "landing": workspace$0.Landing;
     "changed": number;
     "preview"?: workspace$0.CheckoutPreview | null;
     "error"?: string;

@@ -100,3 +100,12 @@ func removeRecordIfEmpty(root, overlayID string) error {
 	}
 	return os.Remove(dir)
 }
+
+// Forget removes a deleted overlay's record when no worktrees are left beside
+// it, so an overlay that never had any is not offered back as an orphan.
+func Forget(root, overlayID string) error {
+	if err := fspath.ValidateComponent(overlayID); err != nil {
+		return err
+	}
+	return removeRecordIfEmpty(root, overlayID)
+}

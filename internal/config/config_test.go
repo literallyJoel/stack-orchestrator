@@ -60,4 +60,33 @@ var _ = ginkgo.Describe("Workspace configuration", func() {
 		}
 		Expect(DefaultProjectName(nil)).To(Equal(""))
 	})
+
+	ginkgo.It("tracks switch history for the active stack", func() {
+		set := Settings{ActiveStackID: "dev"}
+		set.SetRunningOverlay(&Overlay{ID: "login"}, 100)
+		if id, ok := set.Previous("dev"); !ok || id != "" {
+			ginkgo.Fail(fmt.Sprintf("previous after leaving the main checkouts = %q, %v", id, ok))
+		}
+		set.SetRunningOverlay(&Overlay{ID: "billing"}, 200)
+		if id, ok := set.Previous("dev"); !ok || id != "login" {
+			ginkgo.Fail(fmt.Sprintf("previous after switching overlays = %q, %v", id, ok))
+		}
+		Expect(set.OverlayLastActive["login"]).To(BeNumerically("==", 200))
+		Expect(set.OverlayLastActive["billing"]).To(BeNumerically("==", 200))
+		if _, ok := set.Previous("other"); ok {
+			ginkgo.Fail("another stack has nothing to return to")
+		}
+		set.SetRunningOverlay(&Overlay{ID: "billing"}, 300)
+		if id, _ := set.Previous("dev"); id != "login" || set.OverlayLastActive["billing"] != 300 {
+			ginkgo.Fail(fmt.Sprintf("reactivating changed the previous run to %q or kept the old time %v", id, set.OverlayLastActive))
+		}
+		set.RemoveOverlay("login")
+		if _, ok := set.Previous("dev"); ok || set.OverlayLastActive["login"] != 0 {
+			ginkgo.Fail("a deleted overlay is still offered or remembered")
+		}
+		set.SetRunningOverlay(nil, 400)
+		if id, ok := set.Previous("dev"); !ok || id != "billing" || set.ActiveOverlayID != "" || set.ActiveOverlayRun != nil {
+			ginkgo.Fail(fmt.Sprintf("unexpected return to main: %+v", set))
+		}
+	})
 })

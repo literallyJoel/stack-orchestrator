@@ -22,6 +22,27 @@ type SettingsView struct {
 	ActiveOverlayID string              `json:"activeOverlayId"`
 	RepoTags        map[string][]string `json:"repoTags,omitempty"`
 	OverlayTags     map[string][]string `json:"overlayTags,omitempty"`
+	// Overlays lists every overlay, most recently run first.
+	Overlays []OverlaySummary `json:"overlays"`
+	// PreviousOverlayID is what the active stack ran from before its latest
+	// overlay switch: an overlay ID, or "" for the main checkouts. It is nil
+	// when there is nothing to go back to.
+	PreviousOverlayID *string `json:"previousOverlayId"`
+}
+
+// OverlaySummary is the part of an overlay that choosing between them needs.
+type OverlaySummary struct {
+	ID string `json:"id"`
+	// LastActive is when the overlay last ran, in Unix seconds, or 0 if never.
+	LastActive int64 `json:"lastActive"`
+}
+
+func overlaySummaries(set config.Settings) []OverlaySummary {
+	out := make([]OverlaySummary, 0, len(set.Overlays))
+	for _, o := range set.RecentOverlays() {
+		out = append(out, OverlaySummary{ID: o.ID, LastActive: set.OverlayLastActive[o.ID]})
+	}
+	return out
 }
 
 // Get returns the current settings. Without a workspace it returns empty
@@ -29,19 +50,25 @@ type SettingsView struct {
 func (s *SettingsService) Get() (SettingsView, error) {
 	root, err := config.ReadWorkspace(s.d.AppDir)
 	if err != nil || root == "" {
-		return SettingsView{Stacks: []config.Stack{}}, err
+		return SettingsView{Stacks: []config.Stack{}, Overlays: []OverlaySummary{}}, err
 	}
 	set, err := config.LoadSettings(root)
 	if err != nil {
 		return SettingsView{}, err
 	}
+	var previous *string
+	if id, ok := set.Previous(set.ActiveStackID); ok {
+		previous = &id
+	}
 	return SettingsView{
-		WorkspaceRoot:   root,
-		ActiveStackID:   set.ActiveStackID,
-		Stacks:          set.Stacks,
-		ActiveOverlayID: set.ActiveOverlayID,
-		RepoTags:        set.RepoTags,
-		OverlayTags:     set.OverlayTags,
+		Overlays:          overlaySummaries(set),
+		PreviousOverlayID: previous,
+		WorkspaceRoot:     root,
+		ActiveStackID:     set.ActiveStackID,
+		Stacks:            set.Stacks,
+		ActiveOverlayID:   set.ActiveOverlayID,
+		RepoTags:          set.RepoTags,
+		OverlayTags:       set.OverlayTags,
 	}, nil
 }
 

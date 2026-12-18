@@ -15,10 +15,10 @@ vi.mock("@/lib/api", () => ({
 
 
 const deleted: Branch = {
-  name: "secure_admin_app_integration",
+  name: "accounts_admin_integration",
   remote: false,
   updated: 1,
-  checkedOutIn: [{ path: "/Users/joel/sr/.worktrees/admin-integration/secure", branch: "x", missing: true, main: false, overlay: "admin-integration" }],
+  checkedOutIn: [{ path: "/Users/joel/sr/.worktrees/admin-integration/accounts", branch: "x", missing: true, main: false, overlay: "admin-integration" }],
 };
 
 describe("BranchPicker stale worktrees", () => {
@@ -27,23 +27,23 @@ describe("BranchPicker stale worktrees", () => {
     const user = userEvent.setup();
     vi.mocked(api.repoBranches).mockResolvedValue([deleted]);
     vi.mocked(api.pruneWorktrees).mockResolvedValue({ id: "prune-1" } as never);
-    render(<BranchPicker repo="secure" value="" onChange={vi.fn()} />);
+    render(<BranchPicker repo="accounts" value="" onChange={vi.fn()} />);
 
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("secure_admin_app_integration is held by a worktree whose folder was deleted");
+    expect(alert.textContent).toContain("accounts_admin_integration is held by a worktree whose folder was deleted");
 
     await user.click(screen.getByRole("button", { name: "Prune stale worktrees" }));
-    expect(api.pruneWorktrees).toHaveBeenCalledWith("secure");
+    expect(api.pruneWorktrees).toHaveBeenCalledWith("accounts");
     expect(await screen.findByRole("button", { name: "Pruning…" })).toBeTruthy();
   });
 
   it("shows no warning when nothing is stale", async () => {
     vi.mocked(api.repoBranches).mockResolvedValue([{ ...deleted, checkedOutIn: [{ ...deleted.checkedOutIn[0], missing: false }] }]);
     render(
-      <BranchPicker repo="secure" value="" onChange={vi.fn()} />,
+      <BranchPicker repo="accounts" value="" onChange={vi.fn()} />,
     );
-    await userEvent.click(screen.getByRole("combobox", { name: "Branch for secure" }));
-    await screen.findByRole("option", { name: /secure_admin_app_integration/ });
+    await userEvent.click(screen.getByRole("combobox", { name: "Branch for accounts" }));
+    await screen.findByRole("option", { name: /accounts_admin_integration/ });
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });

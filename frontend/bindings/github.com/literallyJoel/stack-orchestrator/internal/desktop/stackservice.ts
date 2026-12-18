@@ -22,6 +22,10 @@ export function Build(id: string): $CancellablePromise<jobs$0.Info> {
     return $Call.ByID(2831384088, id);
 }
 
+export function Checkouts(id: string): $CancellablePromise<server$0.StackCheckout[] | null> {
+    return $Call.ByID(1273771941, id);
+}
+
 export function Down(id: string): $CancellablePromise<jobs$0.Info> {
     return $Call.ByID(36776468, id);
 }
