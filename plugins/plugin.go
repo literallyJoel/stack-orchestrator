@@ -31,6 +31,9 @@ var (
 	//go:embed mcp/plugin.json
 	MCP manifest
 
+	//go:embed ssh/plugin.json
+	SSH manifest
+
 	//go:embed t3/plugin.json
 	T3 manifest
 
