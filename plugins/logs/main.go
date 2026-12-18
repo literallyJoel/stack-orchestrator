@@ -40,9 +40,7 @@ func main() {
 		}
 		// Image pulls can outlast the plugin handshake.
 		wg.Go(func() {
-			if err := svc.connect(ctx, cfg, func(message string) { _ = p.SetWarning(message) }, p.DataDir()); err != nil {
-				_ = p.SetWarning(err.Error())
-			}
+			svc.connect(ctx, cfg, func(message string) { _ = p.SetWarning(message) }, p.DataDir())
 		})
 		return nil
 	})
@@ -54,31 +52,39 @@ func main() {
 	}
 }
 
-func (s *service) connect(ctx context.Context, cfg settings, warn func(string), dir string) error {
+func (s *service) connect(ctx context.Context, cfg settings, warn func(string), dir string) {
+	fail := func(err error) {
+		s.mu.Lock()
+		s.startErr = err
+		s.mu.Unlock()
+		warn(err.Error())
+	}
 	managed := project{dir, cfg}
 	if cfg.Managed {
 		warn("Starting the log containers…")
 		url, err := managed.start(ctx)
 		if err != nil {
-			return err
+			fail(err)
+			return
 		}
 		defer func() {
-			if managed.stop() != nil {
-				slog.Warn("Could not stop the managed log containers")
+			if err := managed.stop(); err != nil {
+				slog.Warn("Could not stop the managed log containers", "err", err)
 			}
 		}()
 		cfg.Endpoint, cfg.Token = url, ""
 	}
 	store, err := newVictoria(cfg.Endpoint, cfg.Token)
 	if err != nil {
-		return err
+		fail(err)
+		return
 	}
 	s.mu.Lock()
 	s.store = store
+	s.startErr = nil
 	s.mu.Unlock()
 	warn("")
 	if cfg.Managed {
 		managed.watch(ctx, warn)
 	}
-	return nil
 }

@@ -69,6 +69,7 @@ type service struct {
 	exclude  []string
 	mu       sync.RWMutex
 	store    logStore
+	startErr error
 }
 
 var fieldName = regexp.MustCompile("^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$")
@@ -102,8 +103,11 @@ func (s *service) resolve(ctx context.Context, q Query) (logStore, window, error
 		return nil, w, err
 	}
 	s.mu.RLock()
-	store := s.store
+	store, startErr := s.store, s.startErr
 	s.mu.RUnlock()
+	if startErr != nil {
+		return nil, w, startErr
+	}
 	if store == nil {
 		return nil, w, errors.New("Logs is waiting for a connection. Check the server’s Logs plugin settings.")
 	}

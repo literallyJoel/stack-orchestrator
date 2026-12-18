@@ -17,8 +17,9 @@ import (
 
 var _ = ginkgo.Describe("Upstream log pipeline", ginkgo.Label("docker"), func() {
 	ginkgo.It("collects only selected services, searches structured fields and preserves data across restarts", func(ctx ginkgo.SpecContext) {
+		t := ginkgo.GinkgoT()
 		id := fmt.Sprintf("so-log-test-%d", time.Now().UnixNano())
-		p := project{ginkgo.GinkgoT().TempDir(), settings{RetentionDays: 1, DiskGiB: 1, Projects: []string{id}, Exclude: []string{"other"}}}
+		p := project{t.TempDir(), settings{RetentionDays: 1, DiskGiB: 1, Projects: []string{id}, Exclude: []string{"other"}}}
 		ginkgo.DeferCleanup(func() {
 			_, err := p.run(context.Background(), "down", "--timeout", "2", "--volumes")
 			Expect(err).NotTo(HaveOccurred())
@@ -85,6 +86,8 @@ var _ = ginkgo.Describe("Upstream log pipeline", ginkgo.Label("docker"), func() 
 		w.Text = "Request failed"
 		Expect(p.stop()).To(Succeed())
 		Expect(p.running(ctx)).To(BeFalse())
+		// Finder can start the plugin without Docker on its inherited PATH.
+		t.Setenv("PATH", t.TempDir())
 		endpoint, err = p.start(ctx)
 		Expect(err).NotTo(HaveOccurred())
 		db, err = newVictoria(endpoint, "")
