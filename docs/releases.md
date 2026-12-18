@@ -31,6 +31,11 @@ published version. Use `0.0.0` for an unpublished plugin so its first release
 uses the shared `initial-version` of `0.1.0`. Later versions advance
 independently of the app and its [host APIs](plugins/README.md#change-a-contract).
 
+CI checks the first release against `initial-version` and compares each
+workspace package and lockfile entry with the release manifest. Installable
+plugins must also match their `plugin.json`. Run `node build/check-release-versions.mjs`
+on the release commit to repeat the check against its first parent.
+
 ## Verify a release
 
 - **App.** The draft becomes GitHub’s latest release once the Linux clients

@@ -32,6 +32,7 @@ jobs:
 
       - name: Check release selection and plugin publishing
         run: |
+          node build/check-release-versions.mjs
           bash build/check-release-plan.sh
           bash build/check-publish-plugins.sh
 
