@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/literallyJoel/stack-orchestrator/internal/sysenv"
 	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/logging"
 )
 
@@ -66,13 +67,55 @@ type project struct {
 	cfg settings
 }
 
-func (p project) run(ctx context.Context, args ...string) (string, error) {
+func (p project) run(ctx context.Context, action string, args ...string) (string, error) {
 	id := fmt.Sprintf("so-logs-%x", sha256.Sum256([]byte(p.dir)))[:24]
-	cmd := exec.CommandContext(ctx, "docker", append([]string{"compose", "-p", id, "-f", "compose.yaml"}, args...)...) // #nosec G204 -- Fixed Compose actions and a generated project ID.
-	cmd.Dir = p.dir
-	cmd.Env = append(os.Environ(), "LOG_GROUP="+strconv.Itoa(os.Getgid()), "LOG_DAYS="+strconv.Itoa(p.cfg.RetentionDays), "LOG_GIB="+strconv.Itoa(p.cfg.DiskGiB))
+	env := []string{
+		"LOG_GROUP=" + strconv.Itoa(os.Getgid()),
+		"LOG_DAYS=" + strconv.Itoa(p.cfg.RetentionDays),
+		"LOG_GIB=" + strconv.Itoa(p.cfg.DiskGiB),
+	}
+	compose := []string{"compose", "-p", id, "-f", "compose.yaml", action}
+	cmd := sysenv.Command(ctx, p.dir, env, "docker", append(compose, args...)...)
 	out, err := cmd.Output()
-	return strings.TrimSpace(string(out)), err
+	if err != nil {
+		if ctx.Err() != nil {
+			err = ctx.Err()
+		}
+		return "", &composeError{action: action, cause: err}
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+type composeError struct {
+	action string
+	cause  error
+}
+
+func (e *composeError) Unwrap() error { return e.cause }
+
+// Warnings reach remote clients. Docker's stderr may contain credentials or host paths.
+func (e *composeError) Error() string {
+	switch {
+	case errors.Is(e.cause, exec.ErrNotFound):
+		return "Logs couldn't find the Docker CLI. Check the server's PATH and restart Logs."
+	case errors.Is(e.cause, context.DeadlineExceeded):
+		return "Docker Compose timed out. Check Docker on the server and restart Logs."
+	case errors.Is(e.cause, os.ErrPermission):
+		return "Logs doesn't have permission to run Docker on the server."
+	}
+	if exit, ok := errors.AsType[*exec.ExitError](e.cause); ok {
+		reason := strings.ToLower(string(exit.Stderr))
+		switch {
+		case strings.Contains(reason, "permission denied"):
+			return "Docker reported a permission error. Check access to the Docker socket and log files."
+		case strings.Contains(reason, "no space left on device"):
+			return "Docker ran out of disk space on the server. Free space and restart Logs."
+		case strings.Contains(reason, "cannot connect to the docker daemon"):
+			return "Logs couldn't reach Docker. Check that Docker is running on the server."
+		}
+		return fmt.Sprintf("Docker Compose %s failed (%s). Check Docker Compose on the server.", e.action, exit)
+	}
+	return "Logs couldn't run Docker Compose on the server."
 }
 
 func (p project) running(ctx context.Context) bool {
@@ -126,11 +169,14 @@ func (p project) start(ctx context.Context) (endpoint string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
 	if _, err := p.run(ctx, "up", "--detach", "--force-recreate", "--wait", "--wait-timeout", "60"); err != nil {
-		return "", errors.New("Could not start the log containers. Check Docker Compose, socket access and available disk space.")
+		return "", err
 	}
 	addr, err := p.run(ctx, "port", "store", "9428")
+	if err != nil {
+		return "", err
+	}
 	host, _, parseErr := net.SplitHostPort(addr)
-	if err != nil || parseErr != nil || host != "127.0.0.1" {
+	if parseErr != nil || host != "127.0.0.1" {
 		return "", errors.New("Could not find the local VictoriaLogs port.")
 	}
 	return "http://" + addr, nil
