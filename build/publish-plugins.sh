@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One writer per release run. Each plugin-<id> directory is a build artifact.
+# One writer per release run. Each build artifact contains one plugin.
 set -euo pipefail
 
 packages=${1:?Expected the directory of plugin artifacts}
@@ -19,11 +19,16 @@ jq -e '.plugins | type == "object"' "$work/catalogue.json" >/dev/null
 
 # Check the whole plan before replacing any published files. A download
 # pattern can succeed even when one of the expected artifacts is missing.
+declare -A archive_dirs
 for tag in "${tags[@]}"; do
     plugin=${tag%/*}
     id=${plugin#plugin-}
     version=${tag#*/v}
     dir=$packages/$plugin
+    # download-artifact omits the artifact directory for a single match.
+    if (( ${#tags[@]} == 1 )) && [[ -f $packages/catalogue.json ]]; then
+        dir=$packages
+    fi
     jq -er --arg id "$id" --arg version "$version" '
         .plugins[$id] | select(length == 1) | .[0] | select(.version == $version)
         | .archives | to_entries[]
@@ -31,6 +36,7 @@ for tag in "${tags[@]}"; do
     ' "$dir/catalogue.json" | sort > "$work/expected"
     (cd "$dir" && sha256sum -- *.zip) | sort > "$work/actual"
     diff -u "$work/expected" "$work/actual"
+    archive_dirs[$tag]=$dir
 
     jq -e -L "$(dirname "$0")" --arg id "$id" --slurpfile part "$dir/catalogue.json" '
         include "plugin-catalogue";
@@ -40,7 +46,7 @@ for tag in "${tags[@]}"; do
 done
 
 for tag in "${tags[@]}"; do
-    gh release upload "$tag" "$packages/${tag%/*}"/*.zip --clobber
+    gh release upload "$tag" "${archive_dirs[$tag]}"/*.zip --clobber
 done
 if grep -Fxq plugins "$work/releases"; then
     gh release upload plugins "$work/catalogue.json" --clobber
