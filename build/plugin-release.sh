@@ -11,7 +11,7 @@
 #
 # A plugin lives in plugins/<id>: plugin.json, a Go main package when the
 # manifest has a server part, another in desktop/ when it has a desktop part,
-# optionally prepare.sh (run before the Go builds), and optionally ui/ (built
+# optionally prepare.sh (run before the Go builds), and optionally a UI workspace (built
 # with npm into ui/dist, which ships as ui/ in the archive and holds
 # chunks.json, the list of chunk hashes the catalogue records). Both parts'
 # programs go in the same archive, built at the paths their commands name.
@@ -46,8 +46,9 @@ if [[ -x $dir/prepare.sh ]]; then
     "$dir/prepare.sh"
 fi
 
-if [[ -f $dir/ui/package.json ]]; then
-    (cd "$dir/ui" && npm ci && npm run build)
+if [[ -f $dir/package.json ]]; then
+    npm ci --no-fund --no-audit
+    npm run build -w "$dir"
 fi
 
 server=$(jq -r '.server.command[0] // empty' "$manifest")

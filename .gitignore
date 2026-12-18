@@ -2,4 +2,8 @@
 .wails
 bin
 frontend/dist
-frontend/node_modules
+frontend/dist-web
+plugins/*/ui/dist
+plugins/web/app/*
+!plugins/web/app/.gitkeep
+node_modules

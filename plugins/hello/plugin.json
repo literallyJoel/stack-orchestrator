@@ -1,0 +1,53 @@
+{
+  "id": "hello",
+  "name": "Hello",
+  "version": "0.1.0",
+  "description": "An example plugin: a greeting method and tool, a badge on each overlay, and a desktop part that says hello.",
+  "contracts": { "protocol": "^0.1.0", "coreApi": "^0.1.0", "uiSdk": "^0.1.0", "desktopApi": "^0.1.0" },
+  "server": { "command": ["bin/hello"] },
+  "desktop": {
+    "command": ["bin/hello-desktop"],
+    "methods": [
+      {
+        "name": "hello.GreetHere",
+        "description": "Greets someone from this computer, with the greeting from the plugin's settings here.",
+        "params": [{ "name": "name", "schema": { "type": "string" } }],
+        "result": { "type": "string" }
+      }
+    ]
+  },
+  "methods": [
+    {
+      "name": "hello.Greet",
+      "description": "Greets someone with the greeting from the plugin's settings.",
+      "readOnly": true,
+      "params": [{ "name": "name", "schema": { "type": "string" } }],
+      "result": { "type": "string" }
+    }
+  ],
+  "settings": {
+    "type": "object",
+    "properties": {
+      "greeting": { "type": "string", "title": "Greeting", "default": "Hello" }
+    }
+  },
+  "mcp": {
+    "tools": [
+      {
+        "name": "hello.greet",
+        "description": "Greets someone by name.",
+        "input": {
+          "type": "object",
+          "properties": { "name": { "type": "string" } },
+          "required": ["name"]
+        },
+        "badge": "read"
+      }
+    ]
+  },
+  "ui": {
+    "placements": [
+      { "id": "badge", "slot": "overlay.badges", "label": "Hello badge", "component": "Badge" }
+    ]
+  }
+}
