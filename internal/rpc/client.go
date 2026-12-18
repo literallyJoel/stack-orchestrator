@@ -24,9 +24,7 @@ type Client struct {
 	writeMu sync.Mutex
 	enc     *json.Encoder
 
-	mu      sync.Mutex
-	nextID  uint64
-	pending map[uint64]chan message
+	calls calls
 
 	done    chan struct{}
 	err     error
@@ -71,16 +69,8 @@ func NewClient(ctx context.Context, rw io.ReadWriteCloser, onEvent func(name str
 		_ = rw.Close()
 		return nil, &ProtocolError{Hello: res.hello}
 	}
-	c := &Client{rw: rw, hello: res.hello, enc: json.NewEncoder(rw), pending: map[uint64]chan message{}, done: make(chan struct{})}
-	events := make(chan event, outbox)
-	go c.read(r, events)
-	go func() {
-		for ev := range events {
-			if onEvent != nil {
-				onEvent(ev.Name, ev.Data)
-			}
-		}
-	}()
+	c := &Client{rw: rw, hello: res.hello, enc: json.NewEncoder(rw), done: make(chan struct{})}
+	go c.read(r, deliverEvents(onEvent))
 	return c, nil
 }
 
@@ -138,22 +128,11 @@ func (c *Client) read(r io.Reader, events chan<- event) {
 		}
 		switch {
 		case m.ID != nil:
-			c.mu.Lock()
-			ch := c.pending[*m.ID]
-			delete(c.pending, *m.ID)
-			c.mu.Unlock()
-			if ch != nil {
-				ch <- m
-			}
+			c.calls.deliver(m)
 		case m.Method == eventMethod:
-			var ev event
-			if json.Unmarshal(m.Params, &ev) == nil {
-				select {
-				case events <- ev:
-				default:
-					c.fail(errors.New("events arrived faster than the app could handle them"))
-					return
-				}
+			if !queueEvent(events, m.Params) {
+				c.fail(errors.New("events arrived faster than the app could handle them"))
+				return
 			}
 		case m.Error != nil:
 			c.fail(fmt.Errorf("the server reported: %s", m.Error.Message))
@@ -198,10 +177,77 @@ func (c *Client) write(m message) error {
 	return nil
 }
 
+// SetCaller names who this client calls for, such as the command line, to the
+// server's ConnContext. Calls made after it carry the name.
+func (c *Client) SetCaller(caller string) error {
+	params, _ := json.Marshal(callerParams{Caller: caller})
+	return c.write(message{JSONRPC: "2.0", Method: callerMethod, Params: params})
+}
+
 // Call runs method, such as "StackService.Up", with args, and decodes its
 // result into result unless that is nil. An error the method returned comes
 // back as an *Error with its message.
 func (c *Client) Call(ctx context.Context, method string, result any, args ...any) error {
+	return c.calls.call(ctx, c, method, result, args)
+}
+
+// deliverEvents passes the events sent on the returned channel to onEvent, in
+// order, on a goroutine of its own, so a slow handler does not hold up the
+// replies read after them. Closing the channel stops it.
+func deliverEvents(onEvent func(name string, data json.RawMessage)) chan<- event {
+	events := make(chan event, outbox)
+	go func() {
+		for ev := range events {
+			if onEvent != nil {
+				onEvent(ev.Name, ev.Data)
+			}
+		}
+	}()
+	return events
+}
+
+// queueEvent queues the event in params, and reports false when the queue is
+// full.
+func queueEvent(events chan<- event, params json.RawMessage) bool {
+	var ev event
+	if json.Unmarshal(params, &ev) != nil {
+		return true
+	}
+	select {
+	case events <- ev:
+		return true
+	default:
+		return false
+	}
+}
+
+// endpoint is one end of a stream that makes calls: a Client or a Peer.
+type endpoint interface {
+	write(message) error
+	// Done is closed once no more replies will be read, and Err then says why.
+	Done() <-chan struct{}
+	Err() error
+}
+
+// calls numbers the requests an endpoint sends and matches the replies to
+// them.
+type calls struct {
+	mu      sync.Mutex
+	nextID  uint64
+	pending map[uint64]chan message
+}
+
+func (cs *calls) deliver(m message) {
+	cs.mu.Lock()
+	ch := cs.pending[*m.ID]
+	delete(cs.pending, *m.ID)
+	cs.mu.Unlock()
+	if ch != nil {
+		ch <- m
+	}
+}
+
+func (cs *calls) call(ctx context.Context, e endpoint, method string, result any, args []any) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -213,34 +259,37 @@ func (c *Client) Call(ctx context.Context, method string, result any, args ...an
 		return fmt.Errorf("%s: %w", method, err)
 	}
 	ch := make(chan message, 1)
-	c.mu.Lock()
-	c.nextID++
-	id := c.nextID
-	c.pending[id] = ch
-	c.mu.Unlock()
+	cs.mu.Lock()
+	if cs.pending == nil {
+		cs.pending = map[uint64]chan message{}
+	}
+	cs.nextID++
+	id := cs.nextID
+	cs.pending[id] = ch
+	cs.mu.Unlock()
 	defer func() {
-		c.mu.Lock()
-		delete(c.pending, id)
-		c.mu.Unlock()
+		cs.mu.Lock()
+		delete(cs.pending, id)
+		cs.mu.Unlock()
 	}()
 
-	if err := c.write(message{JSONRPC: "2.0", ID: &id, Method: method, Params: params}); err != nil {
+	if err := e.write(message{JSONRPC: "2.0", ID: &id, Method: method, Params: params}); err != nil {
 		return err
 	}
 
 	var m message
 	select {
 	case m = <-ch:
-	case <-c.done:
-		// read delivers a reply before observing EOF on the same stream.
+	case <-e.Done():
+		// The reader delivers a reply before observing EOF on the same stream.
 		select {
 		case m = <-ch:
 		default:
-			return c.err
+			return e.Err()
 		}
 	case <-ctx.Done():
 		params, _ := json.Marshal(cancelRequest{ID: id})
-		go func() { _ = c.write(message{JSONRPC: "2.0", Method: cancelMethod, Params: params}) }()
+		go func() { _ = e.write(message{JSONRPC: "2.0", Method: cancelMethod, Params: params}) }()
 		return ctx.Err()
 	}
 
