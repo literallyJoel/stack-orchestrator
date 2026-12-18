@@ -93,3 +93,12 @@ export interface Step {
  * Steps lists the commands to run in order.
  */
 export type Steps = Step[] | null;
+
+/**
+ * TagEdit only changes paths the user added or removed. Another client
+ * may have changed the other paths while the editor was open.
+ */
+export interface TagEdit {
+    "add": string[] | null;
+    "remove": string[] | null;
+}

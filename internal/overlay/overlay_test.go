@@ -3,6 +3,7 @@ package overlay
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/literallyJoel/stack-orchestrator/internal/compose"
 	"github.com/literallyJoel/stack-orchestrator/internal/config"
+	"github.com/literallyJoel/stack-orchestrator/internal/gates"
 	"github.com/literallyJoel/stack-orchestrator/internal/gittest"
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
 	"github.com/literallyJoel/stack-orchestrator/internal/workspace"
@@ -32,6 +34,8 @@ func runJob(t testing.TB, fn jobs.Func) {
 	var lines []string
 	Expect(fn(context.Background(), func(s string) { lines = append(lines, s) })).To(Succeed())
 }
+
+func noGates(context.Context, config.Stack, string, []string, func(string)) error { return nil }
 
 // resolvedConfig mimics `docker compose config --format json`: paths are absolute.
 func resolvedConfig(t testing.TB, root string) []byte {
@@ -142,7 +146,7 @@ var _ = ginkgo.Describe("Overlays", func() {
 		t := ginkgo.GinkgoTB()
 		root := testRoot(t)
 		o := config.Overlay{ID: "login", Repos: []config.OverlayRepo{{Repo: "alpha", Branch: "feature/a"}}}
-		if err := Activate(root, config.Stack{}, o, nil)(context.Background(), func(string) {}); err == nil || !strings.Contains(err.Error(), "no compose files") {
+		if err := Activate(root, config.Stack{}, o, nil, noGates)(context.Background(), func(string) {}); err == nil || !strings.Contains(err.Error(), "no compose files") {
 			ginkgo.Fail("activating without a base stack must fail with an error, not panic")
 		}
 	})
@@ -226,6 +230,36 @@ fi
 		Expect(strings.Join(lines, "\n")).To(ContainSubstring("startup failure"))
 	})
 
+	ginkgo.It("allow annotation changes while rejecting changed switch inputs", func() {
+		t := ginkgo.GinkgoTB()
+		root := t.TempDir()
+		stack := config.Stack{ID: "dev"}
+		from := config.Overlay{ID: "from"}
+		to := config.Overlay{ID: "to"}
+		Expect(config.UpdateSettings(root, func(s *config.Settings) error {
+			s.PutStack(stack)
+			s.ActiveStackID = stack.ID
+			s.SetRunningOverlay(&from, 1)
+			for _, o := range []config.Overlay{from, to} {
+				o.Annotations = map[string]json.RawMessage{"agents.createdBy": json.RawMessage(`"agent"`)}
+				s.PutOverlay(o)
+			}
+			return nil
+		})).To(Succeed())
+		changed := to
+		changed.Env = map[string]string{"SERVICE": "other"}
+		Expect(publishActivation(root, stack, &from, &changed)).To(HaveOccurred(), "published an activation with outdated environment variables")
+		Expect(publishActivation(root, stack, &from, &to)).To(Succeed())
+		s, err := config.LoadSettings(root)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(s.ActiveOverlayID).To(Equal(to.ID))
+		for _, id := range []string{from.ID, to.ID} {
+			o, err := s.FindOverlay(id)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(o.Annotations["agents.createdBy"])).To(Equal(`"agent"`))
+		}
+	})
+
 	ginkgo.It("preserve the published override on failed reactivation", func(ctx ginkgo.SpecContext) {
 		t := ginkgo.GinkgoTB()
 		root := t.TempDir()
@@ -269,14 +303,28 @@ esac
 			Expect(os.ReadFile(p.Files[1])).Error().NotTo(HaveOccurred())
 			return p.Files[1]
 		}
-		runJob(t, Activate(root, stack, o, nil))
+		var points []string
+		record := func(_ context.Context, _ config.Stack, point string, _ []string, _ func(string)) error {
+			points = append(points, point)
+			return nil
+		}
+		runJob(t, Activate(root, stack, o, nil, record))
+		Expect(slices.Equal(points, []string{gates.OverlayBeforeActivate, gates.OverlayAfterActivate})).To(BeTrue())
 		first := runningOverride()
+		// A gate refusing before activation leaves the published override.
+		refuse := func(_ context.Context, _ config.Stack, point string, _ []string, _ func(string)) error {
+			return errors.New(point + " refused")
+		}
+		if err := Activate(root, stack, o, active(), refuse)(ctx, func(string) {}); err == nil || err.Error() != "overlay.beforeActivate refused" {
+			ginkgo.Fail(fmt.Sprintf("reactivation with a refusing gate: %v", err))
+		}
+		Expect(runningOverride()).To(Equal(first))
 		marker := filepath.Join(root, "fail-health")
 		Expect(os.WriteFile(marker, nil, 0o600)).To(Succeed())
-		Expect(Activate(root, stack, o, active())(ctx, func(string) {})).To(HaveOccurred(), "reactivation succeeded with failing health check")
+		Expect(Activate(root, stack, o, active(), noGates)(ctx, func(string) {})).To(HaveOccurred(), "reactivation succeeded with failing health check")
 		Expect(runningOverride()).To(Equal(first))
 		Expect(os.Remove(marker)).To(Succeed())
-		runJob(t, Activate(root, stack, o, active()))
+		runJob(t, Activate(root, stack, o, active(), noGates))
 		Expect(runningOverride()).NotTo(Equal(first), "expected a fresh override after successful activation")
 		runJob(t, Deactivate(root, stack, *active()))
 		Expect(active()).To(BeNil())

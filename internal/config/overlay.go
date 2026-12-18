@@ -52,6 +52,16 @@ type Overlay struct {
 	// (<plugin id>.<name>). Each value matches the schema in the manifest of
 	// the plugin that owns the key.
 	Annotations map[string]json.RawMessage `json:"annotations,omitempty"`
+	// Temporary marks a one-off overlay, made to look at a branch and then torn
+	// down. It is nil for an overlay that is kept.
+	Temporary *TemporaryOverlay `json:"temporary,omitempty"`
+}
+
+// TemporaryOverlay records what a one-off overlay needs to clean up after itself.
+type TemporaryOverlay struct {
+	// ReturnTo is the run to go back to when the overlay ends: an overlay ID, or
+	// "" for the main checkouts.
+	ReturnTo string `json:"returnTo"`
 }
 
 func (o Overlay) HasRepo(name string) bool {

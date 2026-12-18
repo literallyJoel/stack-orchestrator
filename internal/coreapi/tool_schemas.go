@@ -52,6 +52,18 @@ var overlaySchema = map[string]any{
 	"required": []string{"id", "repos"},
 }
 
+// temporaryOverlaySchema is overlaySchema without the ID and update, which a
+// temporary overlay does not need: name is optional and defaults to its branch.
+var temporaryOverlaySchema = map[string]any{
+	"type": "object",
+	"properties": map[string]any{
+		"name":  map[string]any{"type": "string", "description": "Optional. Defaults to temp- and the first branch."},
+		"repos": overlaySchema["properties"].(map[string]any)["repos"],
+		"env":   overlaySchema["properties"].(map[string]any)["env"],
+	},
+	"required": []string{"repos"},
+}
+
 var stepSchema = map[string]any{
 	"type":       "object",
 	"properties": map[string]any{"name": map[string]any{"type": "string"}, "run": map[string]any{"type": "string"}},

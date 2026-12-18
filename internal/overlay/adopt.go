@@ -66,10 +66,7 @@ func Orphans(ctx context.Context, root string, set config.Settings) ([]Orphan, e
 			if !exists {
 				continue
 			}
-			branch := workspace.CurrentBranch(ctx, path)
-			if branch == "" {
-				branch = snapshotBranch(ctx, path)
-			}
+			branch := checkoutBranch(ctx, path)
 			if branch == "" {
 				o.Skipped = append(o.Skipped, repo.Name+": detached or not a worktree")
 				continue

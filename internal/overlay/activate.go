@@ -15,11 +15,16 @@ import (
 
 	"github.com/literallyJoel/stack-orchestrator/internal/compose"
 	"github.com/literallyJoel/stack-orchestrator/internal/config"
+	"github.com/literallyJoel/stack-orchestrator/internal/gates"
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
 	"github.com/literallyJoel/stack-orchestrator/internal/store"
 )
 
-func Activate(root string, stack config.Stack, o config.Overlay, previous *config.Overlay) jobs.Func {
+// Activate runs the overlay in place of previous, which may be nil. It runs
+// the gates at overlay.beforeActivate once it knows which services it will
+// recreate, before it changes any, and at overlay.afterActivate once the
+// overlay is active.
+func Activate(root string, stack config.Stack, o config.Overlay, previous *config.Overlay, gate gates.Func) jobs.Func {
 	return func(ctx context.Context, log func(string)) error {
 		if previous != nil {
 			if err := previous.ValidatePaths(); err != nil {
@@ -48,6 +53,9 @@ func Activate(root string, stack config.Stack, o config.Overlay, previous *confi
 		if previous != nil {
 			services = union(services, keepDefined(RecordedServices(root, stack, *previous), p.defined))
 		}
+		if err := gate(ctx, stack, gates.OverlayBeforeActivate, services, log); err != nil {
+			return err
+		}
 		target := p.project
 		target.Env = append(target.Env, Env(root, o)...)
 		if len(services) > 0 {
@@ -59,7 +67,7 @@ func Activate(root string, stack config.Stack, o config.Overlay, previous *confi
 		published := o
 		published.Activation = &config.OverlayActivation{Generation: rand.Text(), Services: own}
 		path := overridePath(root, published)
-		if err := store.WriteFile(path, data, 0o644); err != nil {
+		if err := store.WriteFile(path, data, 0o600); err != nil {
 			return err
 		}
 		committed := false
@@ -88,7 +96,7 @@ func Activate(root string, stack config.Stack, o config.Overlay, previous *confi
 		}
 		committed = true
 		cleanupPrevious(root, previous, log)
-		return nil
+		return gate(ctx, stack, gates.OverlayAfterActivate, services, log)
 	}
 }
 
@@ -140,11 +148,18 @@ func publishActivation(root string, stack config.Stack, previous, next *config.O
 		if err != nil {
 			return err
 		}
-		// Tags can change independently of the running project.
-		currentStack.ServiceTags = stack.ServiceTags
+		// Tags, diagnostics, gate order and strategies can change
+		// independently of the running project.
+		currentStack.Checks, currentStack.ServiceTags, currentStack.GateOrder = stack.Checks, stack.ServiceTags, stack.GateOrder
+		currentStack.Strategies, currentStack.StrategyFallback = stack.Strategies, stack.StrategyFallback
 		current, err := set.ActiveOverlay(stack.ID)
 		if err != nil {
 			return err
+		}
+		// Plugins may annotate either overlay during a switch, for example
+		// when Agents records who created a temporary overlay.
+		if current != nil && previous != nil {
+			current.Annotations = previous.Annotations
 		}
 		if set.ActiveStackID != stack.ID || !reflect.DeepEqual(currentStack, stack) || !reflect.DeepEqual(current, previous) {
 			return errors.New("stack or overlay changed during the overlay switch")
@@ -155,6 +170,7 @@ func publishActivation(root string, stack config.Stack, previous, next *config.O
 				return err
 			}
 			definition.Activation = next.Activation
+			definition.Annotations = next.Annotations
 			if !reflect.DeepEqual(definition, *next) {
 				return errors.New("overlay definition changed during activation")
 			}

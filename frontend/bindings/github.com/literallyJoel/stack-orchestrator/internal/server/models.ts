@@ -3,13 +3,28 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as json$0 from "../../../../../encoding/json/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as config$0 from "../config/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as gates$0 from "../gates/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as jobs$0 from "../jobs/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as overlay$0 from "../overlay/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as host$0 from "../plugin/host/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as manifest$0 from "../plugin/manifest/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as strategy$0 from "../strategy/models.js";
 
 export interface DirEntry {
     "name": string;
@@ -30,6 +45,14 @@ export interface FileService {
      * stack's own files do not.
      */
     "overlay"?: string;
+}
+
+/**
+ * GatePoint is the plugins' gates at one point, in the order they run.
+ */
+export interface GatePoint {
+    "point": string;
+    "gates": gates$0.Gate[] | null;
 }
 
 /**
@@ -56,6 +79,14 @@ export interface Listing {
 }
 
 /**
+ * Notice is a message an agent shows the user.
+ */
+export interface Notice {
+    "message": string;
+    "tone": Tone;
+}
+
+/**
  * OverlaySummary is the part of an overlay that choosing between them needs.
  */
 export interface OverlaySummary {
@@ -65,6 +96,13 @@ export interface OverlaySummary {
      * LastActive is when the overlay last ran, in Unix seconds, or 0 if never.
      */
     "lastActive": number;
+
+    /**
+     * Temporary is true for a temporary overlay, which ends with its worktrees.
+     * ReturnTo is the run it goes back to, "" for the main checkouts.
+     */
+    "temporary"?: boolean;
+    "returnTo"?: string;
 }
 
 export interface OverlayView {
@@ -79,6 +117,77 @@ export interface OverlayView {
      * LastActive is when the overlay last ran, in Unix seconds, or 0 if never.
      */
     "lastActive": number;
+
+    /**
+     * Annotations is the data plugins attached to the overlay, by key.
+     */
+    "annotations"?: { [_ in string]?: json$0.RawMessage } | null;
+
+    /**
+     * Temporary is true for a temporary overlay: one that ends with its
+     * worktrees. ReturnTo is the run it goes back to, "" for the main checkouts.
+     */
+    "temporary"?: boolean;
+    "returnTo"?: string;
+}
+
+/**
+ * PluginInfo is an installed plugin as the Plugins page shows it.
+ */
+export interface PluginInfo {
+    "id": string;
+    "name": string;
+    "version": string;
+    "description": string;
+    "enabled": boolean;
+    "state": host$0.State;
+
+    /**
+     * Message says why the plugin crashed or was refused.
+     */
+    "message": string;
+
+    /**
+     * Incompatible says why this server cannot run the plugin; it is empty
+     * when it can.
+     */
+    "incompatible": string[] | null;
+
+    /**
+     * CanRollback is whether a previous version is kept.
+     */
+    "canRollback": boolean;
+    "placements": manifest$0.Placement[] | null;
+
+    /**
+     * Tools, Dependencies and Settings are what the Plugins page shows before
+     * the plugin is enabled and in its settings form.
+     */
+    "tools": PluginTool[] | null;
+    "dependencies": manifest$0.Dependencies;
+
+    /**
+     * Settings is the plugin's settings JSON Schema, or null.
+     */
+    "settings": json$0.RawMessage;
+}
+
+/**
+ * PluginTool is an MCP tool a plugin declares, with its default for "Ask first".
+ */
+export interface PluginTool {
+    "name": string;
+    "description": string;
+    "badge": string;
+    "askFirst": boolean;
+}
+
+/**
+ * ReviewRequest is an agent saying an overlay is ready for review.
+ */
+export interface ReviewRequest {
+    "overlay": string;
+    "summary": string;
 }
 
 export interface ServerInfo {
@@ -88,6 +197,21 @@ export interface ServerInfo {
     "startedAt": string;
     "clients": number;
     "runningJobs": number;
+}
+
+export interface ServiceStrategy {
+    "service": string;
+
+    /**
+     * Plugin is the plugin of the picked strategy, or "" for recreate.
+     */
+    "plugin": string;
+
+    /**
+     * Unavailable says why the picked strategy cannot run, when it cannot.
+     */
+    "unavailable"?: string;
+    "choices": strategy$0.Choice[] | null;
 }
 
 export interface ServiceView {
@@ -103,6 +227,7 @@ export interface SettingsView {
     "activeOverlayId": string;
     "repoTags"?: { [_ in string]?: string[] | null } | null;
     "overlayTags"?: { [_ in string]?: string[] | null } | null;
+    "checkTags"?: { [_ in string]?: { [_ in string]?: string[] | null } | null } | null;
 
     /**
      * Overlays lists every overlay, most recently run first.
@@ -156,3 +281,26 @@ export interface StackFiles {
      */
     "skipped": string[] | null;
 }
+
+/**
+ * StackStrategies are the swap strategies of a stack's services.
+ */
+export interface StackStrategies {
+    /**
+     * Fallback is whether a service whose strategy cannot run is recreated
+     * without asking.
+     */
+    "fallback": boolean;
+    "services": ServiceStrategy[] | null;
+}
+
+export enum Tone {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    ToneInfo = "info",
+    ToneSuccess = "success",
+    ToneError = "error",
+};

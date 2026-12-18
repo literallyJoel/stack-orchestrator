@@ -68,4 +68,54 @@ var _ = ginkgo.Describe("Worktree removal", func() {
 		}
 		Expect(gittest.Run(t, repo, "stash", "list")).To(Equal(""))
 	})
+
+	ginkgo.It("refuses discard when a reviewed file has changed", func(ctx ginkgo.SpecContext) {
+		t := ginkgo.GinkgoTB()
+		root := t.TempDir()
+		repo := gittest.NewRepo(t, root, "main")
+		worktree := filepath.Join(root, "linked")
+		gittest.Run(t, repo, "worktree", "add", "-b", "work", worktree)
+		gittest.Write(t, worktree, "local", "before")
+		gittest.Write(t, worktree, "README", "stage 1")
+		gittest.Run(t, worktree, "add", "README")
+		gittest.Write(t, worktree, "README", "editing")
+		link := filepath.Join(worktree, "link")
+		Expect(os.Symlink("missing-a", link)).To(Succeed())
+		check := func(name string, edit func()) {
+			t.Helper()
+			preview, err := InspectRemoval(ctx, "main", worktree)
+			Expect(err).NotTo(HaveOccurred())
+			edit()
+			err = RemoveLinked(ctx, repo, worktree, DiscardAndRemove, preview.ReviewID, func(string) {})
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).To(ContainSubstring("changed since"), "%s", name)
+		}
+		check("untracked", func() { gittest.Write(t, worktree, "local", "edited") })
+		check("unstaged", func() { gittest.Write(t, worktree, "README", "updated") })
+		check("staged only", func() {
+			gittest.Write(t, worktree, "README", "stage 2")
+			gittest.Run(t, worktree, "add", "README")
+			gittest.Write(t, worktree, "README", "updated")
+		})
+		check("link target", func() {
+			Expect(os.Remove(link)).To(Succeed())
+			Expect(os.Symlink("missing-b", link)).To(Succeed())
+		})
+	})
+
+	ginkgo.It("protects nested untracked repositories", func(ctx ginkgo.SpecContext) {
+		t := ginkgo.GinkgoTB()
+		root := t.TempDir()
+		repo := gittest.NewRepo(t, root, "main")
+		worktree := filepath.Join(root, "linked")
+		gittest.Run(t, repo, "worktree", "add", "-b", "work", worktree)
+		nested := gittest.NewRepo(t, worktree, "nested")
+		gittest.Write(t, nested, "local", "newer than git")
+		preview, err := InspectRemoval(ctx, "main", worktree)
+		Expect(err).NotTo(HaveOccurred())
+		for _, mode := range []RemovalMode{DiscardAndRemove, StashAndRemove} {
+			Expect(RemoveLinked(ctx, repo, worktree, mode, preview.ReviewID, func(string) {})).To(HaveOccurred())
+		}
+		Expect(os.Stat(filepath.Join(nested, "local"))).Error().NotTo(HaveOccurred())
+	})
 })

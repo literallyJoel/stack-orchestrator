@@ -31,7 +31,8 @@ var _ = ginkgo.Describe("Overlay preview", func() {
 		p, err := Describe(context.Background(), root, stack, o)
 		Expect(err).NotTo(HaveOccurred())
 		all := strings.Join(p.Warnings, "\n")
-		for _, want := range []string{"branch feature/a is already checked out", "ghost is not in the workspace", "old maps to removed-repo"} {
+		Expect(p.Blocked).To(BeTrue(), "activation requires the missing repo and a free branch")
+		for _, want := range []string{elsewhere, "ghost is not in the workspace", "old maps to removed-repo"} {
 			Expect(all).To(ContainSubstring(want))
 		}
 		Expect(p.Repos).To(HaveLen(2))
@@ -43,7 +44,7 @@ var _ = ginkgo.Describe("Overlay preview", func() {
 		Expect(os.RemoveAll(elsewhere)).To(Succeed())
 		p, err = Describe(ctx, root, stack, o)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(strings.Join(p.Warnings, "\n")).To(ContainSubstring("branch feature/a is already checked out"))
+		Expect(strings.Join(p.Warnings, "\n")).To(ContainSubstring("missing worktree"))
 
 		gittest.Run(t, alpha, "worktree", "prune")
 		wt := WorktreePath(root, o.ID, "alpha")
@@ -56,7 +57,30 @@ var _ = ginkgo.Describe("Overlay preview", func() {
 		Expect(strings.Join(p.Warnings, "\n")).To(ContainSubstring("still registered"))
 	})
 
-	ginkgo.It("maps a new service built inside the worktree", func() {
+	ginkgo.It("waits for a locked offline worktree to release its branch", func(ctx ginkgo.SpecContext) {
+		t := ginkgo.GinkgoTB()
+		root := t.TempDir()
+		repo := gittest.NewRepo(t, root, "alpha")
+		drive := filepath.Join(t.TempDir(), "drive")
+		offline := drive + "-offline"
+		gittest.Run(t, repo, "worktree", "add", "-b", "portable", drive)
+		gittest.Run(t, repo, "worktree", "lock", drive)
+		Expect(os.Rename(drive, offline)).To(Succeed())
+		o := config.Overlay{ID: "review", Repos: []config.OverlayRepo{{Repo: "alpha", Branch: "portable"}}}
+		p, err := Describe(ctx, root, config.Stack{}, o)
+		message := strings.Join(p.Warnings, " ")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(p.Blocked).To(BeTrue())
+		Expect(message).To(ContainSubstring("locked"))
+		Expect(message).NotTo(ContainSubstring("Prune"))
+		Expect(os.Rename(offline, drive)).To(Succeed())
+		gittest.Run(t, drive, "switch", "--detach")
+		p, err = Describe(ctx, root, config.Stack{}, o)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(p.Blocked).To(BeFalse())
+	})
+
+	ginkgo.It("maps a new service built inside the worktree", func(ctx ginkgo.SpecContext) {
 		t := ginkgo.GinkgoTB()
 		root := testRoot(t)
 		o := config.Overlay{ID: "feature", Repos: []config.OverlayRepo{{Repo: "alpha", Branch: "feature"}}}
@@ -74,5 +98,13 @@ if [ -f resolved.json ]; then cat resolved.json; else echo '{"services":{}}'; fi
 		Expect(err).NotTo(HaveOccurred())
 		Expect(got.Added).To(HaveLen(1))
 		Expect(slices.Equal(got.Added[0].Suggested, []string{"alpha"})).To(BeTrue())
+
+		gittest.Run(t, path, "branch", "other")
+		o.Repos[0].Branch = "other"
+		got, err = Describe(ctx, root, stack, o)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got.ComposePending).To(BeTrue())
+		Expect(got.Added).To(BeEmpty())
+		Expect(strings.Join(got.Warnings, " ")).To(ContainSubstring("other"))
 	})
 })

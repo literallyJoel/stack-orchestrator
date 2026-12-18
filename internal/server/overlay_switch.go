@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 
+	"github.com/literallyJoel/stack-orchestrator/internal/config"
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
 	"github.com/literallyJoel/stack-orchestrator/internal/overlay"
 )
@@ -101,27 +102,33 @@ func (s *OverlayService) planSwitch(change overlaySwitch) (overlayJob, error) {
 	if err != nil {
 		return overlayJob{}, errors.New("choose a stack before switching overlays")
 	}
-	var fn jobs.Func
+	var next config.Overlay
 	var title, success string
 	if change.to == "" {
 		if previous == nil {
 			return overlayJob{}, errors.New("no overlay is active")
 		}
-		fn = overlay.Deactivate(root, stack, *previous)
 		title, success = "deactivate "+previous.ID, "Overlay deactivated"
 	} else {
-		target, err := set.FindOverlay(change.to)
+		next, err = set.FindOverlay(change.to)
 		if err != nil {
 			return overlayJob{}, err
 		}
-		fn = overlay.Activate(root, stack, target, previous)
-		title, success = "activate "+target.ID, "Overlay activated"
+		title, success = "activate "+next.ID, "Overlay activated"
 	}
 	return overlayJob{title, success, func(ctx context.Context, log func(string)) error {
-		if err := fn(ctx, log); err != nil {
+		target, err := s.recordReturn(root, previous, next)
+		if err != nil {
 			return err
 		}
-		s.d.emit(ConfigChangedEvent, true)
+		run := s.switchFunc(root, stack, previous, target)
+		if err := run(ctx, log); err != nil {
+			return err
+		}
+		// Moving off a temporary overlay ends it, unless that would lose work.
+		if previous != nil && previous.Temporary != nil && previous.ID != change.to {
+			s.retireAfterSwitch(ctx, root, *previous, log)
+		}
 		if change.agent {
 			if switches.previous == nil {
 				switches.previous = make(map[overlayScope]string)
@@ -130,4 +137,22 @@ func (s *OverlayService) planSwitch(change overlaySwitch) (overlayJob, error) {
 		}
 		return nil
 	}}, nil
+}
+
+// Both explicit switches and ending a temporary overlay can return to the
+// main checkouts. In that case previous is the overlay to deactivate.
+func (s *OverlayService) switchFunc(root string, stack config.Stack, previous *config.Overlay, target config.Overlay) jobs.Func {
+	var run jobs.Func
+	if target.ID == "" {
+		run = overlay.Deactivate(root, stack, *previous)
+	} else {
+		run = overlay.Activate(root, stack, target, previous, s.d.runGates)
+	}
+	return func(ctx context.Context, log func(string)) error {
+		// An after-activation gate can fail after the stack has switched.
+		err := run(ctx, log)
+		s.d.approvals.Invalidate()
+		s.d.emit(ConfigChangedEvent, true)
+		return err
+	}
 }

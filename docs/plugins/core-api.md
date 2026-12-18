@@ -12,9 +12,6 @@ types, and the app's services can change without breaking plugins. Versions
 follow `protocol.md`, "Versions"; `internal/coreapi/testdata/core-api.golden`
 holds the shape of this version.
 
-This version holds what the plugin host and moving T3 out need. Later tasks
-add to it.
-
 ## Conventions
 
 - Methods are `<namespace>.<method>` and take their arguments as a JSON array,
@@ -252,7 +249,10 @@ the job is cancelled. Output and errors have the stack's secrets redacted.
 
 - `stacks.buildInJob` and `stacks.upInJob` have the suffix because `stacks.build`
   and `stacks.up` are the methods behind the `stack_build` and `stack_up` tools
-  ("Tools", below), which start a job of their own.
+  ("Tools", below), which start a job of their own and return at once. A
+  plugin that drives a rollout needs the work in its own job instead: the swap
+  strategy's phases and the gates' output go to the job the start runs in, so
+  a start in a second job would split the rollout's log and its phases.
 - `stacks.checkout` fetches `origin`, where there is one, in each repo the
   stack's services come from, then checks out `ref`, detached: anything Git
   resolves to a commit, such as a commit hash, a tag or `origin/main`. It
@@ -309,8 +309,8 @@ another way, such as the web plugin serving the app to a browser.
   the server's reads, and the plugin methods whose manifests say `readOnly`),
   operator (also the stack, overlay and job services and the `deploy` plugin)
   and admin (everything). The core reads which role a user has from the
-  forwarding plugin's settings, `viewers`, `operators` and `admins`, each a
-  list of user names separated by commas. A user in none of them may call
+  forwarding plugin's settings, `viewers`, `operators` and `admins`, each an
+  array of user names. A user in none of them may call
   nothing. A user in several has the greatest role.
 - The core records each call that changes something in its audit log with the
   caller `web:<user>`, and each such call the role refused. Reads are not
@@ -321,6 +321,306 @@ another way, such as the web plugin serving the app to a browser.
 - While a plugin watches, it receives `forward.event`, `{name: string, data:
   any}`, for every event the core sends the apps. Watching ends with
   `forward.watch(false)` or when the plugin's stream closes.
+- The web plugin checks the current role before sending each browser event.
+  Viewers and operators receive job, workspace, stats and plugin state updates,
+  deploy progress and MCP activity. Sign-in codes, approval prompts and new
+  plugin events are admin-only until their payloads have been reviewed.
+- With the web plugin's `dashboardOnly` setting on, every role, an admin's
+  too, may call only what the dashboard draws, and the core, like the plugin,
+  refuses the rest with code 3. That is `ServerService.Permissions`,
+  `PluginService.List`, `Bundle` and `Chunk` (for the forwarding plugin's own
+  UI and that of plugins with a `dashboard.card` placement), `StatsService.Snapshot` and
+  `Watch`, the dashboard reads of "Dashboard data" below (`StatsService.History`,
+  `Health`, `Attention`, `DiskUsage`, `Endpoints`, `Running` and
+  `StacksOverview`, and `ActivityService.Recent`), `JobService.List`, and the
+  `readOnly` methods of enabled plugins that have a `dashboard.card`
+  placement: a card can read, never change. A user with no role still may call
+  nothing. `ServerService.Permissions` lists exactly these, so a card's
+  `can()` hides its actions. The plugin sends the browser only the
+  `stats.sample`, `job:update`, `deploy.phase` and `activity.item` events. The
+  list is in `internal/webaccess/dashboard.go`, shared by the plugin and the
+  core. The setting applies to the next call, with no restart, and the desktop
+  app, which does not go through the web plugin, is not affected. The dashboard
+  excludes logs and job output. The [dashboard access specs](../../internal/server/dashboard_only_test.go)
+  check the allowed methods for each role.
+
+### Dashboard data
+
+The server samples in the background, whether or not anything watches, and the
+dashboard reads what it found. These are the server's own services (called as
+`StatsService.History(...)`, with positional arguments, over the app's
+connection or the web plugin's), not plugin methods; they are listed here
+because the cards of plugins and the dashboard page read them through the UI
+SDK hooks of `ui-sdk.md`. All of them only read, are in the read role and on the
+dashboard-only allow list, and answer from what the server holds: none runs
+docker when called. None returns an environment, a token, a file's content, a
+log, or a job's output or arguments; `internal/server/monitor_test.go` plants
+a secret in each place one could come from and checks that none of these
+payloads holds it. An argument can only choose a stack, a window or a number
+of items, and the server bounds each; none names a file or a service's log.
+Lists are never `null`.
+
+#### Sampling
+
+| What | Every | Kept |
+| --- | --- | --- |
+| Host CPU, memory and disk, and the active stack's containers (`docker ps`, then `inspect` and `stats` while it has containers) | 10 s (`HistoryInterval`), always, from when the server starts | 24 hours in memory: every sample for 2 hours, then one a minute; at most 720 + 1440 entries and 64 containers per entry, about 2 MB. Lost when the server restarts |
+| The stack's services as Compose resolves them, for the services it defines and its endpoints, while it has containers. This runs the stack's compose hook | not on a timer: when the stack, its active overlay or run, its compose files (size and time) or its hook change, when `config:changed` is sent, and when containers appear for a stack whose reading failed or was never made. The checks for a change run nothing and are made every 15 s | the latest |
+| HTTP probes of the endpoints, while a container runs | 30 s (`ProbeInterval`), 5 s timeout | 2880 probes of each, a day; at most 24 endpoints |
+| Docker's disk use (`docker system df`) | 10 min (`DiskInterval`) | the latest |
+| Activity | as it happens | the last 500 items |
+
+The 5 second `stats.sample` stream of "Stats" is separate: it runs only while
+something watches, and does not feed the history. Sampling asks docker by the
+Compose project label, so it reads no Compose file, runs no hook and needs no
+secret. Only the reading of the services runs the stack's hook, and only when
+the row above says so, so a hook that is slow or fetches a secret runs a few
+times a day, not 720.
+
+```ts
+type StatsHistory = {
+  stackId: string;
+  intervalSeconds: number; // the spacing of the points
+  times: number[]; // Unix seconds, oldest first
+  host: {
+    cpuPercent: (number | null)[]; // of all CPUs
+    memoryUsedBytes: (number | null)[];
+    diskUsedBytes: (number | null)[]; // the filesystem holding the workspace
+  };
+  hostMemoryTotalBytes: number; // the latest totals
+  hostDiskTotalBytes: number;
+  containers: {
+    service: string;
+    container: string;
+    cpuPercent: (number | null)[]; // of one CPU
+    memoryBytes: (number | null)[];
+    networkInBytes: (number | null)[]; // cumulative since the container started
+    networkOutBytes: (number | null)[];
+    restarts: (number | null)[];
+  }[]; // sorted by service; every list has times.length values
+};
+
+type ContainerHealth = {
+  service: string;
+  container: string;
+  state: string; // running, exited, restarting, paused, created, dead, removing
+  health: "healthy" | "unhealthy" | "starting" | "none"; // none: no health check
+  startedAt?: string; // when it last started: its uptime is the time since, while it runs
+  finishedAt?: string; // when it last stopped; left out while it runs
+  exitCode: number; // of its last exit, 0 if it has not exited
+  oomKilled: boolean; // the kernel killed its last run for memory
+  restarts: number; // by its restart policy
+  lastRestartAt?: string; // startedAt, when restarts > 0
+};
+
+type AttentionItem = {
+  id: string; // stable while the problem lasts, such as "unhealthy:dev-web-1"
+  severity: "critical" | "warning" | "info"; // "info" is not used yet
+  kind: string; // "unhealthy" | "restart-loop" | "oom" | "exited" | "not-running" | "starting" | "disk" | "docker-space" | "job-failed" | "deploy-failed" | "endpoint-down" | "cert-expiring" | "docker-unreachable"
+  message: string; // one short sentence
+  target: {
+    kind: "service" | "stack" | "job" | "endpoint" | "host" | "docker";
+    id?: string; // a service name, a job ID or an endpoint ID, for those kinds
+  };
+};
+
+type ActivityItem = {
+  id: number; // rises with each item, from 1 for each run of the server
+  time: string;
+  kind: string; // see below
+  severity: "info" | "success" | "warning" | "error";
+  message: string; // one line, at most 200 characters
+  stack?: string; // the stack ID
+  service?: string;
+  overlay?: string; // the overlay ID
+  job?: string; // the job's ID
+  status?: "succeeded" | "failed" | "cancelled"; // of a finished job
+  count?: number; // an item that stands for several of one thing: how many
+  since?: string; // and when the first was; time is then when the latest was
+};
+
+type StackOverview = {
+  id: string;
+  name: string;
+  active: boolean;
+  containers: number; // of any state
+  running: number; // services with a container running
+  total: number; // services it defines (the active stack) or that have a container (another)
+  unhealthy: number; // containers unhealthy, restarting or dead
+};
+
+type EndpointStatus = {
+  id: string; // stable: "port:<service>:<port>", "traefik:<url>" or "config:<hash of the url>"
+  name: string;
+  service: string; // the Compose service, "" when unknown
+  source: "port" | "traefik" | "config";
+  url: string; // each query value shown as "…": a configured URL may carry a token there
+  expectedStatus?: number; // else any status below 500 counts as up
+  checked: boolean; // false until the first probe; the fields below are then zero
+  up: boolean;
+  statusCode: number; // 0 when there was no answer
+  latencyMs: number;
+  error?: string; // why there was no answer: "timed out", "connection refused", "name not found", "connection reset", "not an https server", "request failed"
+  checkedAt?: string;
+  since?: string; // when it last went up or down
+  consecutiveFailures: number;
+  uptimePercent: number | null; // of the probes kept, up to a day; null before the first
+  checks: number; // how many probes uptimePercent is of
+  certExpiresAt?: string; // https: the leaf certificate's expiry, even for one that is not trusted
+  recent: { time: number; up: boolean; latencyMs: number }[]; // the latest 30, oldest first
+};
+
+type EndpointsReport = {
+  stackId: string;
+  probing: boolean; // a container of the stack runs, so its endpoints are being probed
+  endpoints: EndpointStatus[];
+};
+
+type DiskKind = { count: number; active: number; sizeBytes: number; reclaimableBytes: number };
+type DiskUsage = {
+  time: string; // when it was measured
+  images: DiskKind;
+  containers: DiskKind;
+  volumes: DiskKind;
+  buildCache: DiskKind;
+  totalBytes: number; // the sums of the four
+  reclaimableBytes: number;
+};
+
+type RunningInfo = {
+  stackId: string;
+  time: string;
+  run: {
+    kind: "main" | "overlay" | "temporary"; // the main checkouts, an overlay, or a temporary overlay
+    overlay: string; // its ID, which is its name; "" for main
+    returnTo: string; // a temporary overlay's run to return to: an overlay ID, "" for main
+  };
+  services: {
+    service: string;
+    image: string; // "" when none is named
+    repos: { // the repos the service's code comes from (the stack's serviceRepos); [] for a service with none
+      repo: string;
+      overlay: string; // the overlay whose worktree runs, "" for the repo's main checkout
+      branch: string; // "" when HEAD is detached
+      commit: string; // short hash
+      subject: string; // the commit's first line, at most 200 characters
+      ahead: number; // of the branch's upstream; 0 when it has none
+      behind: number; // as of the last fetch
+      changed: number; // files with local changes
+      error?: string; // the checkout could not be read
+    }[];
+  }[];
+};
+```
+
+| Method | Arguments | Result | Errors |
+| --- | --- | --- | --- |
+| `StatsService.History` | `stackId: string, windowSeconds: number` | `StatsHistory` | 1 when the stack does not exist |
+| `StatsService.Health` | `stackId: string` | `ContainerHealth[]` | 1 when the stack does not exist |
+| `StatsService.Attention` | none | `AttentionItem[]` | — |
+| `StatsService.DiskUsage` | none | `DiskUsage \| null` | — |
+| `StatsService.Endpoints` | `stackId: string` | `EndpointsReport` | 1 when the stack does not exist |
+| `StatsService.Running` | `stackId: string` | `RunningInfo` | 1 when the stack does not exist |
+| `StatsService.StacksOverview` | none | `StackOverview[]` | — |
+| `ActivityService.Recent` | `limit: number` | `ActivityItem[]` | — |
+
+- An empty `stackId` is the active stack, as for `StatsService.Snapshot`.
+- `History`: `windowSeconds` of 0, less, or over a day is a day. A window of up
+  to 2 hours is drawn from every sample, a longer one from the one-a-minute
+  entries (so the last minute is averaged into one point). There are at most
+  240 points: samples within a point are averaged, except the counters (network
+  and restarts), which are the latest. Containers appear only for the times the
+  stack was the active one, and `null` marks where one was not running; the
+  host is recorded for every sample. A server that has just started has little
+  history.
+- `Health` is as of the last sample, at most 10 s old. For a stack other than
+  the active one it has only `state` and `health`, as `docker ps` shows them,
+  and the other fields are zero.
+- `Attention` is computed from the same samples, the jobs and the endpoints,
+  most severe first (then by `id`). The rules: a container `unhealthy`
+  (critical); `restarting`, or 3 restarts with the last start under 10 minutes
+  ago (critical, `restart-loop`); killed for memory (critical if it is down,
+  warning if it started again); `exited` with a non-zero code, or `dead`
+  (critical), or `paused` (warning); a health check still `starting` after 5
+  minutes (warning); a service the stack defines with no container, while others
+  have one (warning, `not-running`); the host disk at 90% (warning) or 95%
+  (critical); Docker able to free 20 GB or more (warning, `docker-space`); the
+  most recently finished job failed within a day (warning, or critical for a
+  rollout or rollback); an endpoint whose last 2 probes failed, while a
+  container runs (critical); a certificate that expires within 14 days
+  (warning) or 3 days or has expired (critical); Docker unreachable (critical).
+  A stack with no container at all is stopped, which is not a problem. A card
+  opens `target` as the kind says: a `service` by `id`, a `job` by its ID, an
+  `endpoint` by its ID in `Endpoints`, `host` for the host card and `docker` for
+  the disk card.
+- `Endpoints` are those found for the active stack, each listed once: the
+  published TCP ports of its services (as `http://127.0.0.1:<port>/`, `https`
+  for container ports 443 and 8443), except ports of well-known databases and
+  brokers; and the `Host(...)` and `PathPrefix(...)` of its services'
+  `traefik.http.routers.<name>.rule` labels (`https` when the router has `tls`
+  or a `websecure` entrypoint); then the stack's own list, below. This
+  discovery is on unless the stack sets `endpointsOnly`, which probes only its
+  own list. Another stack has none. A compose file may come from a repo's
+  branch, so what discovery finds is held back from a few places: it never
+  probes a link-local address (`169.254.0.0/16`, `fe80::/10`), a cloud's
+  metadata service (`169.254.169.254`, `100.100.100.200`, `192.0.0.192`,
+  `fd00:ec2::254`, or a name such as `metadata.google.internal`) or an
+  unspecified address (`0.0.0.0`, `::`). Such a port or rule is left out, and a
+  name is also checked on each address it resolves to, when the connection is
+  made, so a name that changes its answer cannot get past it (the probe says
+  "address not allowed"). Loopback and private addresses are allowed, since a
+  published port is probed on the host's loopback. An endpoint in the stack's
+  own list, set by an admin, is not held back from any address. A probe is a
+  `GET` with a 5 s timeout, no cookies, no `Authorization` or other header of
+  the user's, and no proxy; it follows up to 3 redirects, to the same host only,
+  and a redirect elsewhere, or to a URL that carries a user name or password, is
+  the answer. A certificate that is not trusted does not fail the
+  probe. A status below 500 is up, or exactly `expectedStatus` when it is set.
+- `Running`: the core knows the run, the repos, their branch and HEAD, and how
+  far each is from its upstream (as of the last fetch). It does **not** know
+  what the deploy plugin deployed: a card gets that from the plugin, by calling
+  `deploy.Status(stackId)` (a `readOnly` method, which the dashboard-only mode
+  allows for a plugin with a card) and reading `current.ref` and
+  `current.commits`, the commit of each repo by name, to compare with `commit`
+  (a hash prefix of it) here. The answer is kept 30 s for each stack, so asking for one stack after another does not run git again.
+- `ActivityService.Recent`: newest first, up to the last 500 items; a `limit` of
+  0 or less is 50, and over 200 is 200. Each new item is also sent as the
+  `activity.item` event, with the item as its data, to apps and, through the
+  web plugin, to browsers, including dashboard-only ones. An item the server
+  changes is sent again with the same `id`, and a client replaces the one it
+  holds: restarts of one container that follow each other within 10 minutes
+  (`RestartQuiet`) are one `container.restarted` item whose `count` rises, whose
+  `message` says "web restarted 12 times", whose `since` is the first and whose
+  `time` the latest restart, so a restart loop is one line, not the whole log. A
+  restart after 10 quiet minutes, or of a container made again, is a new item. The log is in memory
+  and starts empty with the server. Kinds: `job.started`, `job.finished`
+  (`status` says how), `deploy.started`, `deploy.finished`, `rollback.started`,
+  `rollback.finished` (the jobs titled "roll out ..." and "roll back ...", which
+  the deploy plugin starts), `container.restarted`, `container.oom`,
+  `container.exited`, `container.unhealthy`, `container.healthy`,
+  `overlay.switched`, `overlay.temporary.started`, `overlay.temporary.ended` (its
+  message says so when it also switched the stack back, and to what),
+  `stack.switched`, `docker.unreachable` and `docker.reachable`. A job that only
+  follows a log (titled "logs ...") is left out. A deploy that is not a job of
+  that title has no item: the hook is `activity.Log.Add` in
+  `internal/activity`, for the core; plugins have no method for it yet.
+
+A stack's settings gain an optional list of endpoints, set with
+`SettingsService.SaveStack` (the stack form's Endpoints section edits it and sends it only once
+edited; leaving it out keeps the current list, and an empty list clears it):
+
+```ts
+type Stack = {
+  // ...
+  endpoints?: { url: string; name?: string; expectedStatus?: number }[]; // at most 24
+  endpointsOnly?: boolean; // probe only these, not those found in the compose files
+};
+```
+
+A `url` is `http` or `https`, with a host, no user name or password and no
+fragment, and `expectedStatus` is from 100 to 599; saving refuses others. An
+entry whose `url` is one that was found sets that endpoint's name and expected
+status instead of adding another.
 
 ### Events
 
@@ -414,6 +714,8 @@ type CoreTool = {
 | `overlays.activate` | `overlay_activate` | `{id}` | `StartedJob` |
 | `overlays.deactivate` | `overlay_deactivate` | `{}` | `StartedJob` |
 | `overlays.restorePrevious` | `overlay_restore_previous` | `{}` | `StartedJob` |
+| `overlays.startTemporary` | `temporary_overlay_start` | `{name?, repos: {repo, branch, pre?, post?}[], env?}` | `StartedJob` and the overlay's `id` |
+| `overlays.endTemporary` | `temporary_overlay_end` | `{id?}` | `StartedJob` |
 | `checks.report` | `checks_report` | `{stack?, all?, waitSeconds?}` | `CheckReport` |
 | `checks.run` | `checks_run` | `{stack?, all?, waitSeconds?}` | `CheckReport` |
 | `checks.fix` | `checks_fix` | `{stack?, check, job, fix?, waitSeconds?}` | `CheckReport` |

@@ -23,6 +23,39 @@ var _ = ginkgo.Describe("Workspace configuration", func() {
 		}
 	})
 
+	ginkgo.It("preserves references when editing a legacy stack with an empty ID", func() {
+		t := ginkgo.GinkgoTB()
+		root := t.TempDir()
+		Expect(UpdateSettings(root, func(s *Settings) error {
+			s.Stacks = []Stack{{Name: "配達"}, {ID: "stack", Name: "Other"}}
+			s.ActiveOverlayID = "feature"
+			s.PreviousRun = &PreviousRun{OverlayID: "before"}
+			s.CheckTags = map[string]map[string][]string{"": {"test": {"fast"}}}
+			return nil
+		})).To(Succeed())
+		set, err := LoadSettings(root)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(set.ActiveStackID).NotTo(BeEmpty())
+		Expect(set.ActiveStackID).NotTo(Equal("stack"))
+		id := set.ActiveStackID
+		Expect(UpdateSettings(root, func(s *Settings) error {
+			stack, err := s.FindStack(id)
+			if err != nil {
+				return err
+			}
+			stack.Name = "Delivery"
+			s.PutStack(stack)
+			return nil
+		})).To(Succeed())
+		set, err = LoadSettings(root)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(set.Stacks).To(HaveLen(2))
+		Expect(set.Stacks[0].ID).To(Equal(id))
+		Expect(set.Stacks[0].Name).To(Equal("Delivery"))
+		Expect(set.PreviousRun.StackID).To(Equal(id))
+		Expect(set.CheckTags[id]["test"]).To(HaveLen(1))
+	})
+
 	ginkgo.It("round-trips the workspace location", func() {
 		t := ginkgo.GinkgoTB()
 		app := t.TempDir()

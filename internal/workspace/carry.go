@@ -64,7 +64,7 @@ func Clean(ctx context.Context, path string) error {
 		return err
 	}
 	if n := len(changes.modified) + len(changes.untracked); n > 0 {
-		return fmt.Errorf("%s has %d uncommitted change(s); commit them or park them in an overlay first", path, n)
+		return fmt.Errorf("%s has %d uncommitted change(s); commit or stash them first", path, n)
 	}
 	return nil
 }

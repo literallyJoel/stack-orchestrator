@@ -10,7 +10,7 @@
 // and then swap.beforeSwitch, and stops with the core's error if a report fails,
 // and deploy.step.Run, which fails with "not today". fake.Relay(method, args)
 // calls the core's method with args and answers with its result, or its error
-// with code 1.
+// with code 1. A second argument is the version it reports, 1.0.0 by default.
 package main
 
 import (
@@ -24,6 +24,10 @@ import (
 
 func main() {
 	mode := os.Args[1]
+	version := "1.0.0"
+	if len(os.Args) > 2 {
+		version = os.Args[2]
+	}
 	token, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 	sock := os.Getenv("STACK_ORCHESTRATOR_PLUGIN_SOCKET")
 	if info, err := os.Stat(sock); err == nil { // #nosec G703 -- The test supervisor names the socket.
@@ -37,7 +41,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	params := map[string]string{"token": strings.TrimSpace(token), "id": "fake", "version": "1.0.0", "protocol": "0.1.0"}
+	params := map[string]string{"token": strings.TrimSpace(token), "id": "fake", "version": version, "protocol": "0.1.0"}
 	switch mode {
 	case "wait-handshake":
 		gate, err := net.Dial("unix", os.Getenv("FAKE_HANDSHAKE_GATE")) // #nosec G704 -- Local socket created by the test.
