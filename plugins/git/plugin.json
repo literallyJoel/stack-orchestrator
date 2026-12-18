@@ -1,7 +1,7 @@
 {
   "id": "git",
   "name": "Git",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Every repo and worktree of the workspace on one board, the same branch in several repos at once, what an overlay's branches change, and the workspace's pull requests on GitHub.",
   "contracts": {
     "protocol": "^0.1.0",
