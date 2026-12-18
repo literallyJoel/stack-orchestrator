@@ -31,6 +31,9 @@ var (
 	//go:embed hello/plugin.json
 	Hello manifest
 
+	//go:embed logs/plugin.json
+	Logs manifest
+
 	//go:embed mcp/plugin.json
 	MCP manifest
 

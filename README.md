@@ -71,6 +71,11 @@ mode** for a spare monitor. [Set up the dashboard](docs/servers.md#dashboard-and
 
 ![The compact dashboard in dark mode showing host usage, three stacks, container health and one hour of history for Marketplace.](docs/images/dashboard.png)
 
+For searchable history, install the optional [Logs plugin](plugins/logs/README.md).
+Follow several services live, filter by a request ID or jump to the logs
+around a restart. Use an existing VictoriaLogs instance or have the plugin
+run VictoriaLogs and Vector with Docker.
+
 ## Guides
 
 Reading this in a Linux download? [Open the README with screenshots and guides on GitHub](https://github.com/literallyJoel/stack-orchestrator#readme).

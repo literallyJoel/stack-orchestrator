@@ -1,0 +1,57 @@
+{
+  "id": "logs",
+  "name": "Logs",
+  "version": "0.1.0",
+  "description": "Search Compose logs, follow services and investigate changes with VictoriaLogs and Vector.",
+  "contracts": {"protocol": "^0.1.0", "coreApi": "^0.1.4", "uiSdk": "^0.1.1"},
+  "server": {"command": ["bin/logs"]},
+  "capabilities": ["logReader"],
+  "settings": {
+    "type": "object",
+    "properties": {
+      "managed": {
+        "type": "boolean", "default": false, "title": "Run VictoriaLogs and Vector with Docker",
+        "description": "Use only on a trusted host. Vector gets access to the Docker socket, which can control this machine. Full workspace viewers can read collected logs. Disabling stops both containers and keeps the data.",
+        "restart": "plugin"
+      },
+      "projects": {
+        "type": "array", "items": {"type": "string"}, "default": [], "title": "Compose projects to collect",
+        "description": "Required for managed collection. Use the Compose project name shown on the Stack page. Only include projects safe for every workspace viewer.",
+        "when": "managed", "restart": "plugin"
+      },
+      "retentionDays": {
+        "type": "integer", "minimum": 1, "maximum": 365, "default": 7, "title": "Keep logs for (days)", "when": "managed", "restart": "plugin"
+      },
+      "diskGiB": {
+        "type": "integer", "minimum": 1, "maximum": 1000, "default": 2, "title": "Disk target (GiB)",
+        "description": "VictoriaLogs removes old daily partitions. Leave room for the current day.", "when": "managed", "restart": "plugin"
+      },
+      "endpoint": {
+        "type": "string", "title": "Existing VictoriaLogs URL", "default": "", "description": "Use HTTPS or a loopback address. Ignored in managed mode.", "group": "Existing instance", "restart": "plugin"
+      },
+      "token": {
+        "type": "string", "title": "Bearer token", "writeOnly": true, "group": "Existing instance", "restart": "plugin"
+      },
+      "exclude": {
+        "type": "array", "items": {"type": "string"}, "default": [], "title": "Excluded services",
+        "description": "Hide these Compose services and skip collecting new lines from them in managed mode.", "restart": "plugin"
+      },
+      "serviceLogs": {
+        "type": "boolean", "default": true, "title": "Open View logs in Logs", "description": "You can still open the original Compose output in service details.", "restart": "app"
+      }
+    }
+  },
+  "ui": {
+    "placements": [
+      {"id": "explore", "slot": "page", "component": "Explore", "label": "Logs"},
+      {"id": "navigation", "slot": "nav.item", "page": "explore", "label": "Logs", "icon": "file-text", "accent": "teal"},
+      {"id": "viewer", "slot": "service.logs", "page": "explore", "label": "Logs", "when": "serviceLogs"},
+      {"id": "volume", "slot": "dashboard.card", "component": "Volume", "label": "Log volume"}
+    ]
+  },
+  "methods": [
+    {"name": "logs.Search", "description": "Search a stack’s logs and contributors in a bounded time window.", "readOnly": true, "excludeFromDashboard": true, "params": [{"name": "query", "schema": {"type": "object"}}]},
+    {"name": "logs.Recent", "description": "Recent events from available sources for the event picker.", "readOnly": true, "excludeFromDashboard": true, "params": [{"name": "stack", "schema": {"type": "string"}}]},
+    {"name": "logs.Volume", "description": "Log and error counts for the last 15 minutes.", "readOnly": true, "params": [{"name": "stack", "schema": {"type": "string"}}]}
+  ]
+}

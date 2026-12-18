@@ -1,0 +1,24 @@
+# Both images are upstream multi-platform manifests. See ../README.md for the upgrade check.
+services:
+  store:
+    image: victoriametrics/victoria-logs:v1.56.0@sha256:66f069eca6c23ac2480e4344df62e70875834d90659d54897ab8ab46380ab673
+    command:
+      - -storageDataPath=/storage
+      - -retentionPeriod=${LOG_DAYS:?}d
+      - -retention.maxDiskSpaceUsageBytes=${LOG_GIB:?}GiB
+    ports:
+      - "127.0.0.1::9428"
+    volumes:
+      - logs:/storage
+  collector:
+    image: timberio/vector:0.64.0-debian@sha256:7082f74b3b403057f75fdde4233a61e91c665b3c94106cd1792b86c2a5042a63
+    depends_on: [store]
+    command: ["--config", "/etc/vector/vector.json"]
+    group_add: ["${LOG_GROUP:?}"]
+    volumes:
+      - ./vector.json:/etc/vector/vector.json:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+volumes:
+  logs:
