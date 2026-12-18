@@ -109,6 +109,8 @@ type OverlayItem = {
   annotations: Annotations;
 };
 type ServiceItem = { stackId: string; name: string };
+// What an overlay.source placement picks: repos and branches, and a name to suggest.
+type OverlaySource = { name?: string; repos: { repo: string; branch: string }[] };
 type StackItem = { id: string; name: string; active: boolean };
 type SavedServer = {
   id: string; // "" for a server not yet saved
@@ -120,12 +122,15 @@ type SavedServer = {
 
 | Slot | Kind | Props | Notes |
 | --- | --- | --- | --- |
+| `repos.actions` | Additive | `{}` | Actions for all repos, in the Repos panel's header |
 | `repo.actions` | Additive, per item | `{ repo: RepoItem }` | |
 | `worktree.actions` | Additive, per item | `{ worktree: WorktreeItem }` | |
 | `overlay.actions` | Additive, per item | `{ overlay: OverlayItem }` | |
 | `service.actions` | Additive, per item | `{ service: ServiceItem }` | |
 | `stack.actions` | Additive, per item | `{ stack: StackItem }` | |
+| `repo.badges` | Additive, per item | `{ repo: RepoItem }` | Drawn in the repo's row, which is a button, so not interactive |
 | `overlay.badges` | Additive, per item | `{ overlay: OverlayItem }` | |
+| `overlay.source` | Additive | `{ onPick: (source: OverlaySource) => void }` | Another way to start a new overlay (see below) |
 | `settings.category` | Additive | — | No component: adds a category, named by `label`, that `settings.section` placements can use. Its optional `icon` and `accent` (`manifest.md`) style its tab and its sections |
 | `settings.section` | Additive, inside a category | `{}` | Drawn as a section titled by `label`, with `description` under it; with `"category": "plugin"`, drawn in the plugin's card on the Plugins page instead of its generic settings form |
 | `setup.step` | Additive | `{}` | Drawn as a numbered step titled by `label`, with `description`. The app's steps have orders 100 (workspace) and 300 (stack); the `agents` plugin's is 200 |
@@ -159,7 +164,21 @@ for the `stats.sample`, `job:update`, `deploy.phase` and `activity.item`
 events, but not read job output or any log, call other plugins' methods or the
 server's other services. Hide an action behind `can("<id>.<Method>")`, which is false
 there. Only a plugin with a `dashboard.card` placement gets its `readOnly`
-methods allowed.
+methods allowed. A card that shows what may be confidential is listed in
+`internal/webaccess/dashboard.go` as private: dashboard-only mode leaves it
+out until an admin allows it in the web plugin's settings, and then allows
+only the methods listed there.
+
+`overlay.source` adds a way to choose a new overlay's repos and branches, such
+as creating a branch in several repos. The New overlay and New temporary
+overlay dialogs show a "Start from" button for each placement, named by its
+`label`, which draws its component in the dialog, with a Back button. The
+component calls `onPick` with what it chose, and the dialog fills in its repos
+and branches with it (and the overlay's name, when `name` is given and none is
+typed yet) for the user to check, then save or start. A component that creates
+branches does so before calling `onPick`. A source whose placement names a
+`method` is offered only to users who may call it, so those who cannot create
+the branches never see the button.
 
 `connection.targetForm` is how a transport plugin (`desktop-api.md`,
 "Transports") lets the user add and edit the saved servers that use it. The
@@ -177,7 +196,8 @@ with, if it did, so the form can offer a fix, such as installing the server on
 a host that has none.
 
 The `*.actions` slots draw an `inline` placement as a button in the item's row
-and a `menu` placement as an item in its ⋯ menu; the component renders the
+(the panel's header for `repos.actions`) and a `menu` placement as an item in
+its ⋯ menu; the component renders the
 button or menu item itself. Item slots re-render when the item or its
 annotations change.
 
@@ -191,7 +211,9 @@ reconnecting.
 A plugin-defined slot is named `<owner>.<name>`, and its props are specified by
 its owner, whose UI draws it with `PluginSlot`. A placement lists the owner in
 `dependencies`. The `handoff` plugin's form draws `handoff.providerOptions`,
-whose props `plugins/handoff/docs/handoff-provider.md` specifies.
+whose props `plugins/handoff/docs/handoff-provider.md` specifies, and the
+`deploy` plugin draws `deploy.rolloutPreview` in its deploy dialog and on the
+Deployments page (`plugins/deploy/docs/deploy-preview.md`).
 
 ## The SDK
 

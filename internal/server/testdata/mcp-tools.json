@@ -125,7 +125,7 @@
   },
   {
     "name": "repo_branches",
-    "description": "Local and remote branches of a repo.",
+    "description": "Local and remote branches of a repo, with each local branch's upstream, ahead and behind, whether it is merged into the default branch, and the worktrees it is checked out in.",
     "tier": "read",
     "asksFirst": false,
     "inputSchema": {
@@ -136,6 +136,102 @@
       },
       "required": [
         "repo"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "repo_overview",
+    "description": "Every repo and worktree in the workspace: branch, uncommitted changes, ahead and behind, stash count, last commit, and whether the upstream is gone.",
+    "tier": "read",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    }
+  },
+  {
+    "name": "repo_compare",
+    "description": "The commits on head that are not on base, and the files head changes since they diverged, with line counts. Base defaults to the repo's default branch.",
+    "tier": "read",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "base": {
+          "type": "string"
+        },
+        "head": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "head"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "repo_check_merge",
+    "description": "Whether head would merge into base without conflicts, and the conflicting files if not. Changes nothing. Base defaults to the repo's default branch.",
+    "tier": "read",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "base": {
+          "type": "string"
+        },
+        "head": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "head"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "repo_stashes",
+    "description": "A repo's stashes with their age, newest first.",
+    "tier": "read",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "repo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "repo_commit_pushed",
+    "description": "Whether a branch on origin has a commit, as of the last fetch or push.",
+    "tier": "read",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "commit": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "commit"
       ],
       "type": "object"
     }
@@ -153,6 +249,23 @@
   {
     "name": "overlay_preview",
     "description": "What activating an overlay would rebuild, add or recreate. Changes nothing.",
+    "tier": "read",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "overlay_unpushed",
+    "description": "How many commits in each of an overlay's worktrees are on no branch of origin.",
     "tier": "read",
     "asksFirst": false,
     "inputSchema": {
@@ -287,6 +400,37 @@
     }
   },
   {
+    "name": "repo_fetch_all",
+    "description": "Fetch origin for every repo in the workspace. Does not change any checkout.",
+    "tier": "reversible",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    }
+  },
+  {
+    "name": "repo_fetch_pull_request",
+    "description": "Fetch a GitHub pull request, including from a fork, by creating or fast-forwarding the local branch pr/<number>.",
+    "tier": "reversible",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "number": {
+          "type": "number"
+        },
+        "repo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "number"
+      ],
+      "type": "object"
+    }
+  },
+  {
     "name": "repo_checkpoint",
     "description": "Save a restore point of a repo's uncommitted changes in its main checkout. The changes stay where they are.",
     "tier": "reversible",
@@ -341,24 +485,48 @@
   },
   {
     "name": "repo_create_branch",
-    "description": "Create a branch in a repo at a base, without checking it out.",
+    "description": "Create one branch in several repos, without checking it out, from each repo's default branch or from base. Creates it in all of them or in none.",
     "tier": "reversible",
     "asksFirst": false,
     "inputSchema": {
       "properties": {
         "base": {
+          "description": "Optional. The commit to start from in every repo. Defaults to each repo's default branch.",
           "type": "string"
         },
         "branch": {
           "type": "string"
         },
-        "repo": {
-          "type": "string"
+        "repos": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         }
       },
       "required": [
-        "repo",
-        "branch"
+        "branch",
+        "repos"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "repo_prune_worktrees",
+    "description": "Remove git's records of worktrees whose folders are gone, in several repos, so their branches are free again. Worktrees that still exist are not touched.",
+    "tier": "reversible",
+    "asksFirst": false,
+    "inputSchema": {
+      "properties": {
+        "repos": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "repos"
       ],
       "type": "object"
     }
@@ -949,6 +1117,137 @@
       },
       "required": [
         "repo"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "repo_update_all",
+    "description": "Fast-forward the main checkout of every repo that is behind upstream and has no uncommitted changes.",
+    "tier": "interrupting",
+    "asksFirst": true,
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    }
+  },
+  {
+    "name": "repo_push",
+    "description": "Push a local branch to origin and track it. Pass the reviewed local commit as expectedTip. Only after a rebase, set forceWithLease to replace what origin has, which is refused if someone else pushed.",
+    "tier": "interrupting",
+    "asksFirst": true,
+    "inputSchema": {
+      "properties": {
+        "branch": {
+          "type": "string"
+        },
+        "expectedTip": {
+          "type": "string"
+        },
+        "forceWithLease": {
+          "type": "boolean"
+        },
+        "repo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "branch"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "overlay_sync",
+    "description": "Rebase or merge each of an overlay's branches onto its repo's default branch, in the overlay's worktrees. Rebase, the default, rewrites history. Changes nothing if any repo would conflict. Does not push.",
+    "tier": "interrupting",
+    "asksFirst": true,
+    "inputSchema": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "strategy": {
+          "enum": [
+            "rebase",
+            "merge"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "repo_delete_branches",
+    "description": "Delete local branches. Pass each reviewed tip from repo_branches as expectedTip. Refuses the batch for a changed tip, a checked-out branch or unpushed commits without discardUnpushed.",
+    "tier": "interrupting",
+    "asksFirst": true,
+    "inputSchema": {
+      "properties": {
+        "branches": {
+          "items": {
+            "properties": {
+              "branch": {
+                "type": "string"
+              },
+              "discardUnpushed": {
+                "type": "boolean"
+              },
+              "expectedTip": {
+                "type": "string"
+              },
+              "repo": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "repo",
+              "branch"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "branches"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "repo_drop_stashes",
+    "description": "Delete stashes, named by hash as repo_stashes lists them.",
+    "tier": "interrupting",
+    "asksFirst": true,
+    "inputSchema": {
+      "properties": {
+        "stashes": {
+          "items": {
+            "properties": {
+              "hash": {
+                "type": "string"
+              },
+              "repo": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "repo",
+              "hash"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "stashes"
       ],
       "type": "object"
     }

@@ -18,6 +18,7 @@ import (
 	"github.com/literallyJoel/stack-orchestrator/internal/server"
 	"github.com/literallyJoel/stack-orchestrator/internal/stats"
 	"github.com/literallyJoel/stack-orchestrator/internal/strategy"
+	"github.com/literallyJoel/stack-orchestrator/internal/workspace"
 	"github.com/onsi/ginkgo/v2"
 )
 
@@ -56,6 +57,10 @@ func describeCoreAPI(t testing.TB) string {
 	t.Helper()
 	var b strings.Builder
 	b.WriteString(server.New(t.TempDir(), nil).CoreAPI().Describe())
+	// Tool handlers return any, hiding their result fields from Describe.
+	b.WriteString("result repos.branches " + rpc.DescribeType(reflect.TypeFor[[]workspace.Branch]()) + "\n")
+	b.WriteString("result repos.overview " + rpc.DescribeType(reflect.TypeFor[[]workspace.RepoOverview]()) + "\n")
+	b.WriteString("result repos.status " + rpc.DescribeType(reflect.TypeFor[workspace.RepoStatus]()) + "\n")
 	for _, name := range slices.Sorted(maps.Keys(calls)) {
 		arg, result := calls[name][0], calls[name][1]
 		b.WriteString("call " + name + "(" + rpc.DescribeType(reflect.TypeOf(arg)) + ")")

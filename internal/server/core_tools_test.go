@@ -63,7 +63,7 @@ var _ = ginkgo.Describe("Core tools", func() {
 			Expect(json.Unmarshal(tool.Input, &schema)).To(Succeed())
 			got = append(got, toolRow{tool.Name, tool.Description, tool.Badge, tool.AsksByDefault(), schema})
 		}
-		if want := capturedTools(t); len(got) != 42 || !reflect.DeepEqual(got, want) {
+		if want := capturedTools(t); len(got) != 56 || !reflect.DeepEqual(got, want) {
 			ginkgo.Fail(fmt.Sprintf("the core's tools differ from testdata/mcp-tools.json:\n got %+v\nwant %+v", got, want))
 		}
 	})
@@ -92,7 +92,7 @@ var _ = ginkgo.Describe("Core tools", func() {
 			return tools, err
 		}
 
-		if tools, err := list("deploy"); err != nil || len(tools) != 42 || tools[0].Method == "" || tools[0].Input == nil {
+		if tools, err := list("deploy"); err != nil || len(tools) != 56 || tools[0].Method == "" || tools[0].Input == nil {
 			ginkgo.Fail(fmt.Sprintf("a plugin with the capability got %d tools, %v", len(tools), err))
 		}
 		var refused *rpc.Error

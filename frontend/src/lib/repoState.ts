@@ -2,36 +2,45 @@ import type { RepoStatus } from "@/lib/api";
 
 export type RepoTone = "ok" | "info" | "warn" | "danger";
 
-export function isDiverged(repo: RepoStatus) {
-  return repo.ahead > 0 && repo.behind > 0;
+type State = { label: string; tone: RepoTone };
+
+function repoProblem(r: RepoStatus): State | undefined {
+  if (r.error) return { label: "Unreadable", tone: "danger" };
+  if (r.conflicted > 0) return { label: r.conflicted === 1 ? "1 conflict" : `${r.conflicted} conflicts`, tone: "danger" };
+  if (r.branch === "") return { label: "Detached", tone: "warn" };
+  if (r.ahead > 0 && r.behind > 0) return { label: "Diverged", tone: "danger" };
+  if (r.upstreamGone) return { label: "Upstream gone", tone: "warn" };
 }
 
-export function repoState(r: RepoStatus): { label: string; tone: RepoTone } {
-  if (r.error) return { label: "Unreadable", tone: "danger" };
-  if (r.branch === "") return { label: "Detached", tone: "warn" };
-  if (isDiverged(r)) return { label: "Diverged", tone: "danger" };
+export function canFastForward(repo: RepoStatus) {
+  return repo.behind > 0 && !repoProblem(repo);
+}
+
+export function repoState(r: RepoStatus): State {
+  const problem = repoProblem(r);
+  if (problem) return problem;
   if (r.changed > 0 && r.behind > 0) return { label: `${r.changed} changed · ${r.behind} behind`, tone: "warn" };
   if (r.changed > 0) return { label: `${r.changed} changed`, tone: "warn" };
-  if (!r.hasRemote) return { label: "No remote", tone: "ok" };
   if (r.behind > 0) return { label: `${r.behind} behind`, tone: "info" };
   if (r.ahead > 0) return { label: `${r.ahead} ahead`, tone: "info" };
+  if (!r.hasRemote) return { label: "No remote", tone: "ok" };
+  if (!r.upstream) return { label: "No upstream", tone: "ok" };
   return { label: "Up to date", tone: "ok" };
 }
 
 export function attentionRank(r: RepoStatus): number {
-  if (r.error || isDiverged(r)) return 0;
+  if (repoProblem(r)) return 0;
   if (r.changed > 0) return 1;
   if (r.behind > 0) return 2;
-  if (r.branch === "") return 3;
-  if (r.ahead > 0) return 4;
-  return 5;
+  if (r.ahead > 0) return 3;
+  return 4;
 }
 
 export const repoFilterMatches = {
   all: (_repo: RepoStatus) => true,
   behind: (repo: RepoStatus) => repo.behind > 0,
   changes: (repo: RepoStatus) => repo.changed > 0,
-  problems: (repo: RepoStatus) => Boolean(repo.error) || isDiverged(repo) || repo.branch === "",
+  problems: (repo: RepoStatus) => Boolean(repoProblem(repo)),
 };
 
 export type RepoFilter = keyof typeof repoFilterMatches;

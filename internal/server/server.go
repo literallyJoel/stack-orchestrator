@@ -154,9 +154,9 @@ func connContext(ctx context.Context, caller string) context.Context {
 func (s *Server) forwardCall(ctx context.Context, plugin, method string, args []json.RawMessage) (json.RawMessage, error) {
 	var result json.RawMessage
 	reads := s.reads()
-	allow, err := s.authorize(plugin, identity.CallerFrom(ctx).WebUser(), method, args, reads)
+	callCtx, err := s.authorize(ctx, plugin, method, args, reads)
 	if err == nil {
-		result, err = s.RPC.Call(context.WithValue(ctx, allowedKey{}, allow), method, args)
+		result, err = s.RPC.Call(callCtx, method, args)
 	}
 	if !reads.allows(method) {
 		entry := approvals.AuditEntry{Time: time.Now(), Client: "web", Caller: string(identity.CallerFrom(ctx)), Tool: method, Tier: "web", Result: approvals.ResultOK, Outcome: "ok"}

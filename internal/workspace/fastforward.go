@@ -13,6 +13,8 @@ func FastForwardBlocker(st RepoStatus, stash bool) string {
 		return "the repo could not be read: " + st.Error
 	case st.Branch == "":
 		return "the checkout is detached, so there is no branch to update"
+	case st.Conflicted > 0:
+		return "resolve the merge conflicts before updating"
 	case st.Changed > 0 && !stash:
 		return fmt.Sprintf("it has %d uncommitted change(s); commit or stash them first", st.Changed)
 	case st.Ahead > 0 && st.Behind > 0:

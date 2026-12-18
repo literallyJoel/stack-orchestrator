@@ -79,6 +79,69 @@ var _ = ginkgo.Describe("Dashboard-only access", func() {
 		}
 	})
 
+	// This spec installs the git plugin, whose pull requests card is private
+	// (webaccess.PrivateCards).
+	ginkgo.It("hides private cards until allowed by an administrator", func(ctx ginkgo.SpecContext) {
+		t := ginkgo.GinkgoTB()
+		srv := dashboardOnlyServer(t, true)
+		manifest, err := os.ReadFile("../../plugins/git/plugin.json")
+		Expect(err).NotTo(HaveOccurred())
+		if _, _, err := srv.installedPlugins.InstallFile(writePluginArchive(t, string(manifest), nil), nil); err != nil {
+			ginkgo.Fail(fmt.Sprint(err))
+		}
+		Expect(srv.installedPlugins.SetEnabled("git", true)).To(Succeed())
+		cards := func() []string {
+			t.Helper()
+			out, err := forwardAs(t, srv, "vic", "PluginService.List")
+			Expect(err).NotTo(HaveOccurred())
+			var list []PluginInfo
+			Expect(json.Unmarshal(out, &list)).To(Succeed())
+			var ids []string
+			for _, p := range list {
+				for _, pl := range p.Placements {
+					if pl.Slot == "dashboard.card" {
+						ids = append(ids, p.ID)
+					}
+				}
+			}
+			return ids
+		}
+		bundle := func() error {
+			_, err := srv.forwardCall(identity.WithCaller(ctx, identity.Web("vic")), "web", "PluginService.Bundle", []json.RawMessage{json.RawMessage(`"git"`)})
+			return err
+		}
+
+		if got := cards(); !slices.Equal(got, []string{"deploy"}) {
+			ginkgo.Fail(fmt.Sprintf("cards by default = %v, want only deploy's", got))
+		}
+		if err := bundle(); !isRefused(err) {
+			ginkgo.Fail(fmt.Sprintf("the git UI loaded by default: %v", err))
+		}
+		if _, err := forwardAs(t, srv, "cy", "git.PullRequests"); !isRefused(err) {
+			ginkgo.Fail(fmt.Sprintf("git.PullRequests was not refused by default: %v", err))
+		}
+
+		raw, _ := json.Marshal([]any{"web", map[string]any{"viewers": []any{"vic"}, "admins": []any{"cy"}, "dashboardOnly": true, "dashboardPullRequests": true}})
+		var args []json.RawMessage
+		_ = json.Unmarshal(raw, &args)
+		Expect(srv.RPC.Call(ctx, "PluginService.SetSettings", args)).Error().NotTo(HaveOccurred())
+		if got := cards(); !slices.Equal(got, []string{"deploy", "git"}) {
+			ginkgo.Fail(fmt.Sprintf("cards once allowed = %v, want deploy's and git's", got))
+		}
+		if err := bundle(); isRefused(err) {
+			ginkgo.Fail(fmt.Sprintf("the git UI was refused once allowed: %v", err))
+		}
+		if _, err := forwardAs(t, srv, "vic", "git.PullRequests"); isRefused(err) {
+			ginkgo.Fail(fmt.Sprintf("git.PullRequests was refused once allowed: %v", err))
+		}
+		// Only the card's method: the plugin's other reads show paths, commits and files.
+		for _, method := range []string{"git.Overview", "git.Changes", "git.FetchAll"} {
+			if _, err := forwardAs(t, srv, "cy", method); !isRefused(err) {
+				ginkgo.Fail(fmt.Sprintf("%s was not refused: %v", method, err))
+			}
+		}
+	})
+
 	ginkgo.It("gives all roles the same permissions", func() {
 		t := ginkgo.GinkgoTB()
 		srv := dashboardOnlyServer(t, true)

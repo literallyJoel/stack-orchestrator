@@ -56,4 +56,10 @@ export interface Placement {
      * Feature is the plugin's feature the placement belongs to, if any.
      */
     "feature"?: string;
+
+    /**
+     * Method is the method an overlay.source placement calls: the app offers
+     * the source only to roles that may call it.
+     */
+    "method"?: string;
 }

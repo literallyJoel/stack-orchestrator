@@ -14,6 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ArrowDown, ArrowUp, ChevronRight, Plus, Trash2, X } from "lucide-react";
 import { BranchPicker } from "./BranchPicker";
+import { OverlaySources } from "./OverlaySources";
 
 /** What a new overlay's editor starts with, such as the branch picked in the compact temporary dialog. */
 export type OverlayPrefill = { name?: string; repos: OverlayRepo[]; temporary?: boolean };
@@ -123,6 +124,12 @@ export function OverlayDialog({ trigger, title, overlay, onSaved, open: controll
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         <div className="flex flex-col gap-4">
+          {!overlay && (
+            <OverlaySources onPick={(source) => {
+              if (source.name && !name.trim()) setName(source.name);
+              setRepos(new Map(source.repos.map((r) => [r.repo, r])));
+            }} />
+          )}
           {!overlay && (
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="overlay-name">Name</Label>

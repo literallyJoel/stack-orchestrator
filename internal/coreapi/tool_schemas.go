@@ -114,3 +114,47 @@ func checkConfigSchema() map[string]any {
 }
 
 var stringArraySchema = map[string]any{"type": "array", "items": map[string]any{"type": "string"}}
+
+var branchSetSchema = map[string]any{
+	"type": "object",
+	"properties": map[string]any{
+		"branch": map[string]any{"type": "string"},
+		"repos":  stringArraySchema,
+		"base":   map[string]any{"type": "string", "description": "Optional. The commit to start from in every repo. Defaults to each repo's default branch."},
+	},
+	"required": []string{"branch", "repos"},
+}
+
+var syncSchema = map[string]any{
+	"type": "object",
+	"properties": map[string]any{
+		"id":       map[string]any{"type": "string"},
+		"strategy": map[string]any{"type": "string", "enum": []string{"rebase", "merge"}},
+	},
+	"required": []string{"id"},
+}
+
+var deleteBranchesSchema = map[string]any{
+	"type": "object",
+	"properties": map[string]any{
+		"branches": map[string]any{
+			"type":  "array",
+			"items": schema(field{"repo", "string", true}, field{"branch", "string", true}, field{"expectedTip", "string", false}, field{"discardUnpushed", "boolean", false}),
+		},
+	},
+	"required": []string{"branches"},
+}
+
+var dropStashesSchema = map[string]any{
+	"type": "object",
+	"properties": map[string]any{
+		"stashes": map[string]any{"type": "array", "items": schema(field{"repo", "string", true}, field{"hash", "string", true})},
+	},
+	"required": []string{"stashes"},
+}
+
+var pruneWorktreesSchema = map[string]any{
+	"type":       "object",
+	"properties": map[string]any{"repos": stringArraySchema},
+	"required":   []string{"repos"},
+}

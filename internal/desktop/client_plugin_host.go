@@ -161,7 +161,9 @@ type ClientPluginService struct {
 	c *Conn
 }
 
-func (s *ClientPluginService) List() ([]server.PluginInfo, error) { return s.p.service.List() }
+func (s *ClientPluginService) List(ctx context.Context) ([]server.PluginInfo, error) {
+	return s.p.service.List(ctx)
+}
 
 // Enable turns the plugin on and starts its desktop part. A connection that
 // was waiting for it, such as to a server its transport reaches, tries again

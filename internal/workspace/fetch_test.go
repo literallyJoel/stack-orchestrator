@@ -35,6 +35,22 @@ var _ = ginkgo.Describe("Fetching repositories", func() {
 		}
 	})
 
+	ginkgo.It("distinguishes a configured origin from a tracked branch", func(ctx ginkgo.SpecContext) {
+		t := ginkgo.GinkgoTB()
+		gittest.Identity(t)
+		root := t.TempDir()
+		origin := gittest.NewRepo(t, root, "origin")
+		gittest.Run(t, root, "clone", "-q", origin, "clone")
+		repo := Repo{Name: "clone", Path: filepath.Join(root, "clone")}
+		if st := Inspect(ctx, repo); st.Upstream != "origin/main" || st.UpstreamGone {
+			ginkgo.Fail(fmt.Sprintf("tracking main: %+v", st))
+		}
+		gittest.Run(t, repo.Path, "switch", "--no-track", "-c", "local")
+		if st := Inspect(ctx, repo); st.Error != "" || !st.HasRemote || st.Upstream != "" || st.UpstreamGone {
+			ginkgo.Fail(fmt.Sprintf("local branch: %+v", st))
+		}
+	})
+
 	ginkgo.It("skips repositories without an origin", func() {
 		t := ginkgo.GinkgoTB()
 		root := t.TempDir()
@@ -81,5 +97,24 @@ var _ = ginkgo.Describe("Fetching repositories", func() {
 		gittest.Run(t, repo, "worktree", "add", "-b", "peer", linked)
 		gittest.Run(t, linked, "fetch", repo, "main")
 		Expect(Inspect(context.Background(), Repo{Path: linked}).FetchedAt).NotTo(BeNumerically("==", 0), "fetch in linked checkout did not set its fetch time")
+	})
+
+	ginkgo.It("omits credentials from the origin URL", func() {
+		t := ginkgo.GinkgoTB()
+		repo := filepath.Join(t.TempDir(), "repo")
+		gittest.Run(t, filepath.Dir(repo), "init", "-q", "-b", "main", repo)
+		ctx := context.Background()
+		Expect(OriginURL(ctx, repo)).To(Equal(""))
+		gittest.Run(t, repo, "remote", "add", "origin", "placeholder")
+		for set, want := range map[string]string{
+			"https://x-access-token:ghp_secret@github.com/acme/web.git": "https://github.com/acme/web.git",
+			"https://example.org/web.git?token=secret#secret":           "https://example.org/web.git",
+			"https://token:secret@example.org/web%gg":                   "",
+			"ssh://git:secret@example.org:2222/acme/web.git":            "ssh://git@example.org:2222/acme/web.git",
+			"git@github.com:acme/web.git":                               "git@github.com:acme/web.git",
+		} {
+			gittest.Run(t, repo, "remote", "set-url", "origin", set)
+			Expect(OriginURL(ctx, repo)).To(Equal(want))
+		}
 	})
 })

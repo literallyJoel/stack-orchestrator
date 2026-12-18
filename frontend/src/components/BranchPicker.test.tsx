@@ -40,6 +40,14 @@ describe("BranchPicker stale worktrees", () => {
     expect(await screen.findByRole("button", { name: "Pruning…" })).toBeTruthy();
   });
 
+  it("explains why a locked, offline worktree holds the branch without offering to prune it", async () => {
+    vi.mocked(api.repoBranches).mockResolvedValue([{ ...deleted, checkedOutIn: [{ ...deleted.checkedOutIn[0], locked: true }] }]);
+    render(<BranchPicker repo="accounts" value="" onChange={vi.fn()} />);
+    await userEvent.click(screen.getByRole("combobox", { name: "Branch for accounts" }));
+    await screen.findByRole("option", { name: /folder missing, locked/i });
+    expect(screen.queryByRole("button", { name: "Prune stale worktrees" })).toBeNull();
+  });
+
   it("shows no warning when nothing is stale", async () => {
     vi.mocked(api.repoBranches).mockResolvedValue([{ ...deleted, checkedOutIn: [{ ...deleted.checkedOutIn[0], missing: false }] }]);
     render(

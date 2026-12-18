@@ -5,7 +5,7 @@ import { api, type RepoStatus } from "@/lib/api";
 import { basename, overlayElementId } from "@/lib/format";
 import { useAsync } from "@/lib/useAsync";
 import { useActions } from "@/lib/actions";
-import { Slot } from "@/plugins/Slot";
+import { Slot, SlotPlacements } from "@/plugins/Slot";
 import type { RepoItem } from "@/sdk";
 import { useMediaQuery, widePanelQuery } from "@/lib/useMediaQuery";
 import { EditorButton, useEditor } from "@/lib/editor";
@@ -17,6 +17,7 @@ import { useInlineJob } from "@/lib/inlineJob";
 import {
   ageText,
   attentionRank,
+  canFastForward,
   fetchedState,
   repoFilterMatches,
   repoState,
@@ -64,14 +65,15 @@ export default function ReposPanel(tagProps: TagPanelProps) {
 
   const workspace = useServerKey(tagProps.workspaceRoot ?? "");
   const runFetch = fetchAll.run;
+  const canFetch = can("WorkspaceService.FetchAll") && inventory.data?.some((repo) => repo.hasRemote);
   useEffect(() => {
-    if (!can("WorkspaceService.FetchAll")) return;
+    if (!canFetch) return;
     const now = Date.now();
     const previous = lastAutoFetch.get(workspace);
     if (previous !== undefined && now - previous < AUTO_FETCH_WINDOW_MS) return;
     lastAutoFetch.set(workspace, now);
     void runFetch(() => api.fetchAllRepos(true));
-  }, [workspace, runFetch]);
+  }, [workspace, runFetch, canFetch]);
   useEffect(() => {
     if (!focusDetails || view !== "browse") return;
     document.getElementById(detailsId)?.focus();
@@ -109,7 +111,10 @@ export default function ReposPanel(tagProps: TagPanelProps) {
       onClick={() => { select(repo.name, path); }}>
       <span className="grid min-w-0 flex-1 gap-0.5">
         <span className="font-semibold [overflow-wrap:anywhere]">{repo.name}</span>
-        <span className="truncate font-mono text-xs text-muted-foreground">{branchLabel(repo)}</span>
+        <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <span className="truncate font-mono text-xs text-muted-foreground">{branchLabel(repo)}</span>
+          <Slot name="repo.badges" item={repoItem(repo)} />
+        </span>
         <TagBadges tags={tags.tagsFor(repo.name)} />
       </span>
       <StateBadge repo={repo} />
@@ -129,11 +134,12 @@ export default function ReposPanel(tagProps: TagPanelProps) {
             <Button variant="outline" onClick={inventory.reload} disabled={inventory.loading}>
               <RotateCw aria-hidden="true" />Refresh
             </Button>
-            {can("WorkspaceService.FetchAll") && (
+            {canFetch && (
               <Button onClick={() => void fetchAll.run(() => api.fetchAllRepos(false))} disabled={fetchAll.running}>
                 <ArrowDownToLine aria-hidden="true" />Fetch all
               </Button>
             )}
+            <SlotPlacements name="repos.actions" props={{}} />
           </div>
         </header>
         {repos.length > 0 && (
@@ -283,7 +289,10 @@ function RepoDetails({ id, repo, now, tagEditor }: { id: string; repo: RepoStatu
       <header className="repo-detail-header">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           <h3>{repo.name}</h3>
-          <StateBadge repo={repo} preview />
+          <span className="flex flex-wrap items-center gap-1.5">
+            <Slot name="repo.badges" item={repoItem(repo)} />
+            <StateBadge repo={repo} preview />
+          </span>
         </div>
         <p className="flex min-w-0 items-start gap-1.5 font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">
           <GitBranch size={15} className="shrink-0" aria-hidden="true" />{branchLabel(repo)}
@@ -298,18 +307,16 @@ function RepoDetails({ id, repo, now, tagEditor }: { id: string; repo: RepoStatu
         ) : (
           <>
             <dl className="repo-sync-stats">
-              <RepoStat label="Ahead" count={repo.ahead} preview={repo.preview} />
-              <RepoStat label="Behind" count={repo.behind} preview={repo.preview} />
+              {repo.upstream && !repo.upstreamGone && <>
+                <RepoStat label="Ahead" count={repo.ahead} preview={repo.preview} />
+                <RepoStat label="Behind" count={repo.behind} preview={repo.preview} />
+              </>}
               <RepoStat label="Local changes" count={repo.changed} preview={repo.preview} />
               {repo.conflicted > 0 && <div><dt>Conflicts</dt><dd>{repo.conflicted}</dd></div>}
             </dl>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <FetchedLine repo={repo} now={now} />
-              <div className="flex flex-wrap items-center gap-2">
-                {repo.changed > 0 && <CheckpointButton repo={repo} />}
-                <UpdateButton repo={repo} />
-                <Slot name="repo.actions" item={repoItem(repo)} />
-              </div>
+              <RepoActions repo={repo} />
             </div>
           </>
         )}
@@ -444,7 +451,7 @@ function OverlayRow({ repo, worktree, id }: { repo: string; worktree: WorktreeEn
       secondary={worktree.branch || "detached HEAD"}
       status={
         worktree.missing ? (
-          <span className="text-xs text-amber-700 dark:text-amber-400">Folder missing</span>
+          <span className="text-xs text-amber-700 dark:text-amber-400">{worktree.locked ? "Folder missing · Locked" : "Folder missing"}</span>
         ) : (
           <Badge variant="secondary">Overlay</Badge>
         )
@@ -473,10 +480,10 @@ function WorktreeRow({ repo, worktree }: { repo: string; worktree: WorktreeEntry
       primary={branch}
       secondary={name}
       status={
-        worktree.missing ? <span className="text-xs text-amber-700 dark:text-amber-400">Folder missing</span> : null
+        worktree.missing ? <span className="text-xs text-amber-700 dark:text-amber-400">{worktree.locked ? "Folder missing · Locked" : "Folder missing"}</span> : null
       }
       actions={
-        worktree.missing ? can("WorkspaceService.PruneWorktrees") && (
+        worktree.missing ? !worktree.locked && can("WorkspaceService.PruneWorktrees") && (
           <Button size="sm" variant="outline" onClick={() => void prune.run(() => api.pruneWorktrees(repo))} disabled={prune.running}>
             Prune
           </Button>
@@ -501,7 +508,7 @@ function WorktreeRow({ repo, worktree }: { repo: string; worktree: WorktreeEntry
   );
 }
 
-/** What the repo.actions slot passes its placements. */
+/** What the repo.actions and repo.badges slots pass their placements. */
 function repoItem({ name, path, branch, ahead, behind, changed, conflicted }: RepoStatus): RepoItem {
   return { name, path, branch, ahead, behind, changed, conflicted };
 }
@@ -542,20 +549,17 @@ function RepoTable({ rows, groupControls, now, onInspect }: {
               </TagTableCell>
               <TagTableCell className="font-mono text-xs">{branchLabel(r)}</TagTableCell>
               <TagTableCell>
-                <StateBadge repo={r} preview />
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <StateBadge repo={r} preview />
+                  <Slot name="repo.badges" item={repoItem(r)} />
+                </div>
               </TagTableCell>
               <TagTableCell>
                 <FetchedLine repo={r} now={now} />
               </TagTableCell>
               <TagTableCell>{worktreeSummary(r.worktrees)}</TagTableCell>
               <TagTableCell className="text-right">
-                {!r.error && (
-                  <div className="flex items-center justify-end gap-2">
-                    {r.changed > 0 && <CheckpointButton repo={r} compact />}
-                    <UpdateButton repo={r} compact />
-                    <Slot name="repo.actions" item={repoItem(r)} />
-                  </div>
-                )}
+                {!r.error && <RepoActions repo={r} compact />}
               </TagTableCell>
             </TableRow>
           );
@@ -565,69 +569,71 @@ function RepoTable({ rows, groupControls, now, onInspect }: {
   );
 }
 
-function CheckpointButton({ repo, compact = false }: { repo: RepoStatus; compact?: boolean }) {
-  const checkpoint = useInlineJob();
-  if (!can("WorkspaceService.Checkpoint")) return null;
-  if (checkpoint.running) return <InlineStatus text="Checkpointing…" busy />;
-  if (checkpoint.error) {
-    return <p className="max-w-xs text-right text-xs text-destructive">{checkpoint.error}</p>;
-  }
+function RepoActions({ repo, compact = false }: { repo: RepoStatus; compact?: boolean }) {
   return (
-    <Button
-      size={compact ? "icon-sm" : "sm"}
-      variant="outline"
-      aria-label={`Checkpoint ${repo.name}`}
-      title="Checkpoint: save a restore point of the uncommitted changes"
-      onClick={() => void checkpoint.run(() => api.checkpointRepo(repo.name))}
-    >
-      <Bookmark aria-hidden="true" />
-      {!compact && "Checkpoint"}
-    </Button>
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      <CheckoutActions repo={repo} compact={compact} />
+      <Slot name="repo.actions" item={repoItem(repo)} />
+    </div>
   );
 }
 
-function UpdateButton({ repo, compact = false }: { repo: RepoStatus; compact?: boolean }) {
-  const update = useInlineJob();
-  if (!can("WorkspaceService.Update")) return null;
+function CheckoutActions({ repo, compact }: { repo: RepoStatus; compact: boolean }) {
+  const { watchJob } = useActions();
+  const job = useInlineJob();
+  const [pending, setPending] = useState("");
   const dirty = repo.changed > 0;
-  if (update.running) {
-    return <InlineStatus text="Updating…" busy />;
+
+  async function checkpoint() {
+    setPending("Checkpointing…");
+    const info = await job.run(() => api.checkpointRepo(repo.name));
+    if (info) watchJob(info.id, { title: "Checkpoint", description: repo.name });
   }
-  if (update.error) {
+
+  async function update() {
+    setPending("Updating…");
+    const info = await job.run(() => api.updateRepo(repo.name, dirty));
+    if (info) watchJob(info.id, { title: "Update", description: `${repo.name} · ${repo.branch}` });
+  }
+
+  if (job.running) return <InlineStatus text={pending} busy />;
+  if (job.error) {
     return (
       <div className="flex flex-col items-end gap-1">
-        <p className="max-w-xs text-right text-xs text-destructive">{update.error}</p>
-        <Button size="sm" variant="outline" onClick={() => void update.run(() => api.updateRepo(repo.name, dirty))}>
-          Retry
-        </Button>
+        <p role="alert" className="max-w-xs text-right text-xs text-destructive">{job.error}</p>
+        <Button size="sm" variant="outline" onClick={job.reset}>Dismiss</Button>
       </div>
     );
   }
-  if (update.succeeded && repo.behind === 0) {
-    return <InlineStatus text="Up to date" />;
-  }
-  if (repo.behind === 0) return null;
+
   const commits = `${repo.behind} commit${repo.behind === 1 ? "" : "s"}`;
-  if (dirty) {
-    return (
-      <ConfirmButton
-        icon={compact ? <ArrowDownToLine aria-hidden="true" /> : undefined}
-        label={`Stash & update ${repo.name}`}
-        title={`Stash changes and update ${repo.name}?`}
-        description={`Stashes the ${repo.changed} uncommitted change${repo.changed === 1 ? "" : "s"} in your main checkout, including untracked files, fast-forwards ${repo.branch} by ${commits}, then reapplies them. If they conflict, they stay in the stash (git stash list).`}
-        confirmLabel="Stash & update"
-        onConfirm={() => void update.run(() => api.updateRepo(repo.name, true))}
-      />
-    );
-  }
+  const action = dirty ? "Stash & update" : "Update";
   return (
-    <ConfirmButton
-      icon={compact ? <ArrowDownToLine aria-hidden="true" /> : undefined}
-      label={`Update ${repo.name}`}
-      title={`Update ${repo.name}?`}
-      description={`Fast-forwards ${repo.branch} in your main checkout by ${commits} from upstream. A checkout that has diverged is refused and left alone.`}
-      confirmLabel="Update"
-      onConfirm={() => void update.run(() => api.updateRepo(repo.name, false))}
-    />
+    <>
+      {can("WorkspaceService.Checkpoint") && dirty && !repo.conflicted && (
+        <Button
+          size={compact ? "icon-sm" : "sm"}
+          variant="outline"
+          aria-label={`Checkpoint ${repo.name}`}
+          title="Save a restore point of the uncommitted changes"
+          onClick={() => void checkpoint()}
+        >
+          <Bookmark aria-hidden="true" />
+          {!compact && "Checkpoint"}
+        </Button>
+      )}
+      {can("WorkspaceService.Update") && canFastForward(repo) && (
+        <ConfirmButton
+          icon={compact ? <ArrowDownToLine aria-hidden="true" /> : undefined}
+          label={`${action} ${repo.name}`}
+          title={dirty ? `Stash changes and update ${repo.name}?` : `Update ${repo.name}?`}
+          description={dirty
+            ? `Stashes your changes, including untracked files, fast-forwards ${repo.branch} by ${commits}, then reapplies your changes. Git keeps the stash if there are conflicts or other stashes.`
+            : `Fast-forwards ${repo.branch} in your main checkout by ${commits} from upstream.`}
+          confirmLabel={action}
+          onConfirm={() => void update()}
+        />
+      )}
+    </>
   );
 }

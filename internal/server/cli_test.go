@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/literallyJoel/stack-orchestrator/internal/gittest"
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/plugintest"
 	pluginstore "github.com/literallyJoel/stack-orchestrator/internal/plugin/store"
@@ -140,6 +141,36 @@ var _ = ginkgo.Describe("Command line", func() {
 		cancel()
 		if code := c.follow(ctx, client, jobs.Info{ID: "job-1"}); code != 130 || !strings.Contains(stderr.String(), "job-1, which keeps running") {
 			ginkgo.Fail(fmt.Sprintf("interrupted poll: exit %d, %q", code, stderr))
+		}
+	})
+
+	ginkgo.It("follows only plugin jobs", func() {
+		t := ginkgo.GinkgoTB()
+		root, srv := gitPluginServer(t)
+		serveCLISocket(t, srv)
+		gittest.Run(t, workspace.RepoPath(root, "a"), "remote", "set-url", "origin", t.TempDir())
+		c, stdout, stderr := testCLI(srv.Deps.AppDir, nil, "")
+		if code := c.call([]string{"git.PullRequests"}); code != 0 || strings.TrimSpace(stdout.String()) != "[]" {
+			ginkgo.Fail(fmt.Sprintf("expected an empty list with no GitHub repos: exit %d, stdout %q, stderr %q", code, stdout, stderr))
+		}
+		for _, test := range []struct {
+			args []string
+			want jobs.Status
+			exit int
+		}{
+			{[]string{"git.SyncOverlay", "ov", "merge"}, jobs.Succeeded, 0},
+			{[]string{"git.FetchAll"}, jobs.Failed, 1},
+			{[]string{"--no-wait", "git.FetchAll"}, jobs.Running, 0},
+		} {
+			c, stdout, stderr := testCLI(srv.Deps.AppDir, nil, "")
+			code := c.call(test.args)
+			var job jobs.Info
+			if err := json.Unmarshal(stdout.Bytes(), &job); err != nil || code != test.exit || job.Status != test.want {
+				ginkgo.Fail(fmt.Sprintf("%v: exit %d, stdout %q, stderr %q", test.args, code, stdout, stderr))
+			}
+			if job.Status == jobs.Running {
+				waitJob(t, srv.Deps, job, nil)
+			}
 		}
 	})
 

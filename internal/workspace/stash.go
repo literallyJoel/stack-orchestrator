@@ -3,6 +3,9 @@ package workspace
 import (
 	"context"
 	"crypto/rand"
+	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
@@ -39,4 +42,47 @@ func (s savedStash) release(ctx context.Context, path string, log func(string)) 
 		}
 	}
 	log("local changes restored; keeping the update stash " + string(s) + " to preserve the shared stash history")
+}
+
+// Stash is one entry of a repo's stash list, which its worktrees share.
+type Stash struct {
+	// Hash names the stash for DropStash; positions shift as stashes come and go.
+	Hash    string `json:"hash"`
+	Ref     string `json:"ref"`
+	Message string `json:"message"`
+	// Time is when the stash was made, in Unix seconds.
+	Time int64 `json:"time"`
+}
+
+// Stashes lists a repo's stashes, newest first.
+func Stashes(ctx context.Context, repoPath string) ([]Stash, error) {
+	out, err := Git(ctx, repoPath, "stash", "list", "--format=%H%x1f%gd%x1f%gs%x1f%ct")
+	if err != nil {
+		return nil, err
+	}
+	list := []Stash{}
+	for line := range strings.Lines(out) {
+		fields := strings.SplitN(strings.TrimSuffix(line, "\n"), "\x1f", 4)
+		if len(fields) < 4 {
+			continue
+		}
+		t, _ := strconv.ParseInt(fields[3], 10, 64)
+		list = append(list, Stash{Hash: fields[0], Ref: fields[1], Message: fields[2], Time: t})
+	}
+	return list, nil
+}
+
+// DropStash deletes the stash with the hash. Git drops a stash by position, so
+// the position is looked up just before.
+func DropStash(ctx context.Context, repoPath, hash string) error {
+	list, err := Stashes(ctx, repoPath)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(list, func(s Stash) bool { return s.Hash == hash })
+	if i < 0 {
+		return fmt.Errorf("there is no stash %s", hash)
+	}
+	_, err = Git(ctx, repoPath, "stash", "drop", "--quiet", list[i].Ref)
+	return err
 }

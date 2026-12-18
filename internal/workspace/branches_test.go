@@ -88,4 +88,42 @@ var _ = ginkgo.Describe("Branch inventory", func() {
 		main := findBranch(t, bs, "main")
 		Expect(main.CheckedOutIn).To(HaveLen(1))
 	})
+
+	ginkgo.It("identifies tracking and merged branches", func() {
+		t := ginkgo.GinkgoTB()
+		ctx := context.Background()
+		root := t.TempDir()
+		origin := gittest.NewRepo(t, root, "origin")
+		gittest.Run(t, root, "clone", "-q", origin, "clone")
+		repo := filepath.Join(root, "clone")
+		push := func(branch string) {
+			t.Helper()
+			gittest.Run(t, repo, "switch", "-q", "-c", branch, "main")
+			gittest.Commit(t, repo, branch, branch)
+			gittest.Run(t, repo, "push", "-q", "-u", "origin", branch)
+		}
+		push("ahead")
+		gittest.Commit(t, repo, "more", "x")
+		push("merged")
+		push("gone")
+		gittest.Run(t, repo, "switch", "-q", "main")
+		gittest.Run(t, origin, "merge", "-q", "merged")
+		gittest.Run(t, origin, "branch", "-q", "-D", "gone")
+		gittest.Run(t, repo, "fetch", "-q", "--prune", "origin")
+
+		bs, err := Branches(ctx, repo)
+		Expect(err).NotTo(HaveOccurred())
+		if b := findBranch(t, bs, "ahead"); b.Upstream != "refs/remotes/origin/ahead" || b.Ahead != 1 || b.Behind != 0 || b.Merged {
+			ginkgo.Fail(fmt.Sprintf("ahead: %+v", b))
+		}
+		if b := findBranch(t, bs, "merged"); !b.Merged || b.UpstreamGone {
+			ginkgo.Fail(fmt.Sprintf("a branch merged on origin should be merged: %+v", b))
+		}
+		if b := findBranch(t, bs, "gone"); !b.UpstreamGone || b.Merged {
+			ginkgo.Fail(fmt.Sprintf("gone: %+v", b))
+		}
+		if b := findBranch(t, bs, "main"); b.Merged || b.Behind != 1 {
+			ginkgo.Fail(fmt.Sprintf("the default branch is never merged into itself, and is behind origin: %+v", b))
+		}
+	})
 })

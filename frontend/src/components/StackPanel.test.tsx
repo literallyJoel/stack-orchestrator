@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api, type Stack } from "@/lib/api";
 import { StackPanel } from "./StackPanel";
 import { asAdmin } from "@/test/permissions";
+import { deferred } from "@/test/events";
 import { can } from "@/lib/host";
 
 asAdmin();
@@ -17,24 +18,64 @@ vi.mock("@/lib/api", () => ({
   },
 }));
 
-afterEach(() => vi.unstubAllGlobals());
+const stack: Stack = { id: "dev", name: "Dev", projectName: "dev", composeFiles: [], profiles: [], serviceRepos: {} };
 
-it("shows viewers logs without restart or build controls", async () => {
-  vi.mocked(can).mockImplementation((method) => method === "StackService.Logs");
+beforeEach(() => {
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   vi.mocked(api.stackServices).mockResolvedValue([{ name: "web", repos: [], image: "nginx" }]);
   vi.mocked(api.stackStatus).mockResolvedValue([]);
   vi.mocked(api.serviceUpdates).mockResolvedValue({});
-  const stack: Stack = {
-    id: "dev", name: "Dev", projectName: "dev", composeFiles: [], profiles: [], serviceRepos: {}, serviceTags: {},
-  };
+  vi.mocked(api.composeProfiles).mockResolvedValue([]);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+it("only reports a missing container after Docker confirms it", async () => {
+  const checking = deferred<void>();
+  vi.mocked(api.stackStatus).mockImplementationOnce(async () => {
+    await checking.promise;
+    throw new Error("Docker offline");
+  }).mockResolvedValueOnce([]);
+  const user = userEvent.setup();
+  render(<StackPanel workspaceRoot="/work" stack={stack} onTagsChanged={() => undefined} />);
+
+  const details = await screen.findByRole("region", { name: "web details" });
+  expect(within(details).getByText("Checking…")).toBeTruthy();
+  expect(screen.queryAllByText("Not created")).toHaveLength(0);
+
+  await act(async () => checking.resolve());
+  expect(screen.getByRole("alert").textContent).toContain("Couldn’t read container status from Docker");
+  await user.click(screen.getByText("Technical details"));
+  expect(screen.getByText("Docker offline")).toBeTruthy();
+  expect(screen.getByRole("button", { name: /web Unavailable/ })).toBeTruthy();
+  expect(within(details).getByText("Unavailable")).toBeTruthy();
+  expect(screen.queryAllByText("Not created")).toHaveLength(0);
+
+  await user.click(screen.getByRole("button", { name: "Table view" }));
+  expect(within(screen.getByRole("table")).getByText("Unavailable")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Refresh" }));
+  expect(await within(screen.getByRole("table")).findByText("Not created")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("distinguishes a failed Compose service lookup from an empty stack", async () => {
+  vi.mocked(api.stackServices).mockRejectedValueOnce(new Error("Invalid compose.yaml")).mockResolvedValueOnce([]);
+  render(<StackPanel workspaceRoot="/work" stack={stack} onTagsChanged={() => undefined} />);
+
+  expect((await screen.findByRole("alert")).textContent).toContain("Couldn’t load services");
+  expect(screen.queryByText("This stack defines no services.")).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  expect(await screen.findByText("This stack defines no services.")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("shows viewers logs without restart or build controls", async () => {
+  vi.mocked(can).mockImplementation((method) => method === "StackService.Logs");
   render(<StackPanel workspaceRoot="/work" stack={stack} onTagsChanged={() => undefined} />);
   expect(await screen.findByRole("button", { name: "View logs" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Restart|Build|Start|Stop/ })).toBeNull();
 });
 
 it("preserves the selected service when pinning and restores the pinned order on reopening", async () => {
-  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   const storage = new Map<string, string>();
   vi.stubGlobal("localStorage", {
     getItem: (key: string) => storage.get(key) ?? null,
@@ -45,14 +86,11 @@ it("preserves the selected service when pinning and restores the pinned order on
     { name: "cache", repos: [], image: "redis" },
     { name: "constructor", repos: [], image: "" },
   ]);
-  vi.mocked(api.stackStatus).mockResolvedValue([]);
-  vi.mocked(api.serviceUpdates).mockResolvedValue({});
-  vi.mocked(api.composeProfiles).mockResolvedValue([]);
-  const stack: Stack = {
-    id: "dev", name: "Dev", projectName: "dev", composeFiles: [], profiles: [], serviceRepos: {},
+  const taggedStack = {
+    ...stack,
     serviceTags: { web: ["Frontend"], cache: ["Backend"] },
   };
-  const panel = <StackPanel workspaceRoot="/work" stack={stack} onTagsChanged={() => undefined} />;
+  const panel = <StackPanel workspaceRoot="/work" stack={taggedStack} onTagsChanged={() => undefined} />;
   const first = render(panel);
   expect(await screen.findByRole("region", { name: "cache details" })).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "Pin Frontend" }));
@@ -63,21 +101,30 @@ it("preserves the selected service when pinning and restores the pinned order on
   expect(screen.getByRole("button", { name: "Pin Frontend" }).getAttribute("aria-pressed")).toBe("true");
 });
 
+it("selects a visible copy when a group closes and clears hidden details when all groups close", async () => {
+  const user = userEvent.setup();
+  const taggedStack = { ...stack, serviceTags: { web: ["Client", "Team/Web"] } };
+  render(<StackPanel workspaceRoot="/work" stack={taggedStack} onTagsChanged={() => undefined} />);
+  await user.click(await screen.findByRole("button", { name: "Client" }));
+  expect(screen.getByRole("button", { name: /\bweb\b/, pressed: true }).closest("[inert]")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Team" }));
+  expect(screen.queryByRole("region", { name: "web details" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Client" }));
+  expect(screen.getByRole("region", { name: "web details" })).toBeTruthy();
+});
+
 it("uses Update for hot reload and keeps Update and restart in the split menu", async () => {
-  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   vi.mocked(api.stackServices).mockResolvedValue([{ name: "web", repos: ["repo"], image: "nginx" }]);
   vi.mocked(api.stackStatus).mockResolvedValue([{ name: "web", service: "web", state: "running", status: "Up" }]);
   vi.mocked(api.serviceUpdates).mockResolvedValue({ web: [{ repo: "repo", behind: 1, subjects: ["Fix CSS"] }] });
-  vi.mocked(api.composeProfiles).mockResolvedValue([]);
   const repo = {
     name: "repo", path: "/work/repo", branch: "main", ahead: 0, behind: 1, conflicted: 0, changed: 0,
-    worktrees: [], hasRemote: true, fetchedAt: 0,
+    worktrees: [], hasRemote: true, upstream: "origin/main", upstreamGone: false, fetchedAt: 0,
   };
   vi.mocked(api.serviceRepoStatus).mockResolvedValue([repo]);
   const job = { id: "j", status: "running" as const, title: "Update web", startedAt: "", endedAt: "" };
   vi.mocked(api.updateServiceRepos).mockResolvedValue(job);
   vi.mocked(api.updateAndRestart).mockResolvedValue(job);
-  const stack: Stack = { id: "dev", name: "Dev", projectName: "dev", composeFiles: [], profiles: [], serviceRepos: {} };
   const user = userEvent.setup();
   render(<StackPanel workspaceRoot="/work" stack={stack} onTagsChanged={() => undefined} />);
 
@@ -94,15 +141,11 @@ it("uses Update for hot reload and keeps Update and restart in the split menu", 
 });
 
 it("tags services in the list with the overlay they run from", async () => {
-  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   vi.mocked(api.stackServices).mockResolvedValue([{ name: "web", repos: ["web"], image: "" }, { name: "db", repos: [], image: "postgres" }]);
   vi.mocked(api.stackStatus).mockResolvedValue([
     { name: "dev-web-1", service: "web", state: "running", status: "Up", overlay: "feature" },
     { name: "dev-db-1", service: "db", state: "running", status: "Up 5 seconds (health: starting)" },
   ]);
-  vi.mocked(api.serviceUpdates).mockResolvedValue({});
-  vi.mocked(api.composeProfiles).mockResolvedValue([]);
-  const stack: Stack = { id: "dev", name: "Dev", projectName: "dev", composeFiles: [], profiles: [], serviceRepos: {} };
   render(<StackPanel workspaceRoot="/work" stack={stack} activeOverlayId="feature" onTagsChanged={() => undefined} />);
 
   const badges = await screen.findAllByTitle("Running from overlay feature");

@@ -92,11 +92,7 @@ func (t *coreTools) repoDependencies(ctx context.Context, args map[string]any) (
 }
 
 func (t *coreTools) repoStatus(ctx context.Context, args map[string]any) (any, error) {
-	repo, err := requireArg(args, "repo")
-	if err != nil {
-		return nil, err
-	}
-	root, target, err := t.d.findRepo(repo)
+	root, target, err := t.repoArg(args)
 	if err != nil {
 		return nil, err
 	}
@@ -105,25 +101,6 @@ func (t *coreTools) repoStatus(ctx context.Context, args map[string]any) (any, e
 	status := workspace.Inspect(ctx, target)
 	completeRepoStatus(ctx, root, target, &status)
 	return status, nil
-}
-
-func (t *coreTools) repoCreateBranch(ctx context.Context, args map[string]any) (any, error) {
-	repo, err := requireArg(args, "repo")
-	if err != nil {
-		return nil, err
-	}
-	branch, err := requireArg(args, "branch")
-	if err != nil {
-		return nil, err
-	}
-	_, target, err := t.d.findRepo(repo)
-	if err != nil {
-		return nil, err
-	}
-	if err := workspace.CreateBranch(ctx, target.Path, branch, argString(args, "base")); err != nil {
-		return nil, err
-	}
-	return map[string]any{"repo": repo, "branch": branch, "created": true}, nil
 }
 
 func (t *coreTools) repoUpdate(_ context.Context, args map[string]any) (any, error) {

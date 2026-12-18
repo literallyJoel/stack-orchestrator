@@ -9,6 +9,7 @@ import (
 
 	"github.com/literallyJoel/stack-orchestrator/internal/config"
 	"github.com/literallyJoel/stack-orchestrator/internal/fspath"
+	"github.com/literallyJoel/stack-orchestrator/internal/gates"
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
 	"github.com/literallyJoel/stack-orchestrator/internal/workspace"
 )
@@ -171,7 +172,7 @@ func BringIntoMain(root string, stack config.Stack, o config.Overlay, running bo
 		}
 		if running && len(moved) > 0 {
 			log("== run the stack from the main checkouts")
-			if err := Deactivate(root, stack, o)(ctx, log); err != nil {
+			if err := Deactivate(root, stack, o, gates.None)(ctx, log); err != nil {
 				failures = append(failures, "switching to the main checkouts: "+err.Error())
 			}
 		}
