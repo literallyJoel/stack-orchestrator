@@ -70,7 +70,7 @@ explains the fields and the rules the schema cannot check.
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `id` | Yes | Lowercase letters, digits and single hyphens, up to 32 characters. Every name the plugin defines starts with it. It may not be a core API namespace (`annotations`, `clients`, `compose`, `forward`, `jobs`, `points`, `secrets`, `settings`, `stacks`, `stats`, `swap`), a desktop API namespace (`keychain`, `menu`, `notifications`, `open`, `prompt`, `server`), or `core` or `plugin`. |
+| `id` | Yes | Lowercase letters, digits and single hyphens, up to 32 characters. Every name the plugin defines starts with it. It may not be a core API namespace (`annotations`, `approvals`, `checks`, `clients`, `compose`, `env`, `events`, `forward`, `jobs`, `messages`, `overlays`, `points`, `repos`, `secrets`, `settings`, `stacks`, `stats`, `swap`, `tags`, `tools`, `workspace`), a desktop API namespace (`keychain`, `menu`, `notifications`, `open`, `prompt`, `server`), or `core` or `plugin`. |
 | `name` | Yes | Shown in Settings |
 | `version` | Yes | The plugin's semver version, without a leading `v` |
 | `description` | No | One sentence, shown in Settings |
