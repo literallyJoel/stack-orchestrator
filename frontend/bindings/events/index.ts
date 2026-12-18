@@ -74,6 +74,11 @@ export const McpReview = "mcp:review";
 export const PluginState = "plugin.state";
 
 /**
+ * Name of the custom event "prompts:changed".
+ */
+export const PromptsChanged = "prompts:changed";
+
+/**
  * Name of the custom event "stats.sample".
  */
 export const StatsSample = "stats.sample";

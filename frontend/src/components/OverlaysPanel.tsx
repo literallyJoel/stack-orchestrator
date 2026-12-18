@@ -479,7 +479,7 @@ function RepoTile({
             variant="ghost"
             aria-label={`Open ${repo} in VS Code`}
             title="Open in VS Code"
-            onClick={() => perform(api.openInVSCode(status.path))}
+            onClick={() => perform(api.openInEditor(status.path))}
           >
             <Code aria-hidden="true" />
             VS Code

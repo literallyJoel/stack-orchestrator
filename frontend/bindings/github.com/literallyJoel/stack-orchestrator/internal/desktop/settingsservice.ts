@@ -28,6 +28,14 @@ export function EditTags(kind: string, stackID: string, id: string, edit: config
     return $Call.ByID(182059962, kind, stackID, id, edit);
 }
 
+/**
+ * Export saves a shareable settings file on this computer. Cancelling leaves
+ * the filesystem untouched.
+ */
+export function Export(includeAutomation: boolean): $CancellablePromise<boolean> {
+    return $Call.ByID(296375441, includeAutomation);
+}
+
 export function ExportData(includeAutomation: boolean): $CancellablePromise<string> {
     return $Call.ByID(4166176065, includeAutomation);
 }
@@ -45,7 +53,8 @@ export function PickComposeFiles(): $CancellablePromise<string[] | null> {
 }
 
 /**
- * PickFolder shows a folder picker.
+ * PickFolder shows a folder picker. It is for a server on this computer; for a
+ * remote server, the UI browses the server's files with FilesService.
  */
 export function PickFolder(): $CancellablePromise<string> {
     return $Call.ByID(661762974);

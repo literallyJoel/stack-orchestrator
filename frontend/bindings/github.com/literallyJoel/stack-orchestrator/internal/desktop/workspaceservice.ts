@@ -33,10 +33,11 @@ export function Inventory(): $CancellablePromise<workspace$0.RepoStatus[] | null
 }
 
 /**
- * OpenInVSCode opens a workspace folder in VS Code.
+ * OpenInEditor opens a workspace folder in the chosen editor, on this computer
+ * or, for a remote server, at the address its transport gives.
  */
-export function OpenInVSCode(path: string): $CancellablePromise<void> {
-    return $Call.ByID(1015039084, path);
+export function OpenInEditor(path: string): $CancellablePromise<void> {
+    return $Call.ByID(1831617731, path);
 }
 
 export function PreviewWorktreeRemoval(repo: string, path: string): $CancellablePromise<workspace$0.Removal> {
