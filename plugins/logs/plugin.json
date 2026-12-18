@@ -1,7 +1,7 @@
 {
   "id": "logs",
   "name": "Logs",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Search Compose logs, follow services and investigate changes with VictoriaLogs and Vector.",
   "contracts": {
     "protocol": "^0.1.0",
