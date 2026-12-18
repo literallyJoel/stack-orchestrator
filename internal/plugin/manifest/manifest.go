@@ -125,6 +125,8 @@ type Method struct {
 	// ReadOnly marks a method that changes nothing and is safe for any
 	// signed-in user to see.
 	ReadOnly bool `json:"readOnly"`
+	// A card may share a plugin with a page that reads private data.
+	ExcludeFromDashboard bool `json:"excludeFromDashboard,omitempty"`
 }
 
 type Param struct {

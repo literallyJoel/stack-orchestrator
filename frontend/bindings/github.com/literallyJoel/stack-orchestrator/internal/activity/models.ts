@@ -28,6 +28,7 @@ export interface Item {
     "stack"?: string;
     "service"?: string;
     "overlay"?: string;
+    "branches"?: { [_ in string]?: string } | null;
     "job"?: string;
 
     /**

@@ -1,7 +1,7 @@
 // Package activity keeps a bounded log of what happened lately, for the
 // dashboard's timeline: jobs, deploys, container restarts and overlay
 // switches. An item holds only a short message of the server's own wording and
-// the IDs it concerns: never a job's output or its arguments.
+// the IDs and branches it concerns, never job output, commands or environment.
 package activity
 
 import (
@@ -67,10 +67,11 @@ type Item struct {
 	// Message is one line, such as "web restarted" or "Job up Dev failed".
 	Message string `json:"message"`
 	// Stack, Service, Overlay and Job say what it concerns, when they do.
-	Stack   string `json:"stack,omitempty"`
-	Service string `json:"service,omitempty"`
-	Overlay string `json:"overlay,omitempty"`
-	Job     string `json:"job,omitempty"`
+	Stack    string            `json:"stack,omitempty"`
+	Service  string            `json:"service,omitempty"`
+	Overlay  string            `json:"overlay,omitempty"`
+	Branches map[string]string `json:"branches,omitempty"`
+	Job      string            `json:"job,omitempty"`
 	// Status is a finished job's: succeeded, failed or cancelled.
 	Status string `json:"status,omitempty"`
 	// Count and Since are set on an item that stands for several of one thing,

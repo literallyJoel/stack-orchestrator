@@ -34,6 +34,7 @@ import (
 	pluginstore "github.com/literallyJoel/stack-orchestrator/internal/plugin/store"
 	"github.com/literallyJoel/stack-orchestrator/internal/release"
 	"github.com/literallyJoel/stack-orchestrator/internal/rpc"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/logging"
 )
 
 type Server struct {
@@ -118,6 +119,13 @@ func New(appDir string, stop func()) *Server {
 	api := coreapi.New(d.Jobs, pluginSettings, d.root, d.OpenURL, d.Emit)
 	d.annotations = api
 	api.Register(s.plugins.API())
+	api.RegisterLogging(s.plugins.API(), s.plugins, func(id string) (logging.Scope, error) {
+		_, _, st, err := d.stackOrActive(id)
+		if err != nil || st.ProjectName == "" {
+			return logging.Scope{}, errors.New("select a stack in this workspace")
+		}
+		return logging.Scope{Stack: st.ID, Project: st.ProjectName}, nil
+	})
 	coreapi.RegisterApprovals(s.plugins.API(), approvalService.request)
 	coreapi.NewAgentTools(api, s.tools.declared, approvalService.forAgent, s.tools.run, s.tools.recentAudit).Register(s.plugins.API())
 	forward = coreapi.NewForward(api, s.forwardCall)

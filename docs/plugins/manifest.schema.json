@@ -26,7 +26,7 @@
     "capabilities": {
       "type": "array",
       "uniqueItems": true,
-      "items": { "enum": ["annotations", "secrets", "stats", "forwardCalls", "events", "tools", "compose", "stacks", "agentCalls"] }
+      "items": { "enum": ["annotations", "secrets", "stats", "forwardCalls", "events", "tools", "compose", "stacks", "agentCalls", "logReader"] }
     },
     "dependencies": {
       "type": "object",
@@ -199,7 +199,7 @@
       "type": "string",
       "maxLength": 32,
       "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
-      "not": { "enum": ["annotations", "approvals", "checks", "clients", "compose", "env", "events", "forward", "jobs", "messages", "overlays", "points", "repos", "secrets", "settings", "stacks", "stats", "swap", "tags", "tools", "workspace", "keychain", "menu", "notifications", "open", "prompt", "server", "core", "plugin", "plugins"] }
+      "not": { "enum": ["annotations", "approvals", "checks", "clients", "compose", "env", "events", "forward", "jobs", "logging", "messages", "overlays", "points", "repos", "secrets", "settings", "stacks", "stats", "swap", "tags", "tools", "workspace", "keychain", "menu", "notifications", "open", "prompt", "server", "core", "plugin", "plugins"] }
     },
     "pluginIds": {
       "type": "array",
@@ -242,6 +242,7 @@
         "name": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*\\.[A-Z][A-Za-z0-9]*$" },
         "description": { "type": "string" },
         "readOnly": { "type": "boolean" },
+        "excludeFromDashboard": { "type": "boolean" },
         "params": {
           "type": "array",
           "items": {
@@ -312,7 +313,7 @@
           "anyOf": [
             {
               "enum": [
-                "repos.actions", "repo.actions", "worktree.actions", "overlay.actions", "service.actions", "stack.actions",
+                "repos.actions", "repo.actions", "worktree.actions", "overlay.actions", "service.actions", "service.logs", "stack.actions",
                 "repo.badges", "overlay.badges", "overlay.source", "settings.category", "settings.section", "setup.step",
                 "nav.item", "nav.header", "page", "background", "dashboard.card", "connection.targetForm"
               ]
@@ -361,7 +362,7 @@
           "else": { "not": { "anyOf": [{ "required": ["icon"] }, { "required": ["accent"] }] } }
         },
         {
-          "if": { "properties": { "slot": { "enum": ["settings.category", "nav.item"] } } },
+          "if": { "properties": { "slot": { "enum": ["settings.category", "nav.item", "service.logs"] } } },
           "then": { "not": { "required": ["component"] } },
           "else": { "required": ["component"] }
         },
@@ -370,7 +371,7 @@
           "then": { "required": ["category"] }
         },
         {
-          "if": { "properties": { "slot": { "const": "nav.item" } } },
+          "if": { "properties": { "slot": { "enum": ["nav.item", "service.logs"] } } },
           "then": { "required": ["page"] }
         },
         {

@@ -1,10 +1,10 @@
-// version 0.1.0
+// version 0.1.1
 export { openDialog } from "@/plugins/dialogs";
 export { navigate, useCanNavigate } from "@/plugins/navigation";
 export { DashboardCards } from "@/plugins/DashboardCards";
 export { PluginSlot } from "@/plugins/Slot";
 export { ConfirmButton, InlineStatus, Select } from "@/plugins/parts";
-export declare const version = "0.1.0";
+export declare const version = "0.1.1";
 export type Annotations = Record<string, unknown>;
 export type RepoItem = {
     name: string;
@@ -225,6 +225,7 @@ export type ActivityItem = {
     stack?: string;
     service?: string;
     overlay?: string;
+    branches?: Record<string, string>;
     job?: string;
     status?: "succeeded" | "failed" | "cancelled";
     count?: number;

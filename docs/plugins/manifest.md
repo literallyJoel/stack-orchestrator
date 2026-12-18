@@ -78,7 +78,7 @@ explains the fields and the rules the schema cannot check.
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `id` | Yes | Lowercase letters, digits and single hyphens, up to 32 characters. Every name the plugin defines starts with it. It may not be a core API namespace (`annotations`, `approvals`, `checks`, `clients`, `compose`, `env`, `events`, `forward`, `jobs`, `messages`, `overlays`, `plugins`, `points`, `repos`, `secrets`, `settings`, `stacks`, `stats`, `swap`, `tags`, `tools`, `workspace`), a desktop API namespace (`keychain`, `menu`, `notifications`, `open`, `prompt`, `server`), or `core` or `plugin`. |
+| `id` | Yes | Lowercase letters, digits and single hyphens, up to 32 characters. Every name the plugin defines starts with it. It may not be a core API namespace (`annotations`, `approvals`, `checks`, `clients`, `compose`, `env`, `events`, `forward`, `jobs`, `logging`, `messages`, `overlays`, `plugins`, `points`, `repos`, `secrets`, `settings`, `stacks`, `stats`, `swap`, `tags`, `tools`, `workspace`), a desktop API namespace (`keychain`, `menu`, `notifications`, `open`, `prompt`, `server`), or `core` or `plugin`. |
 | `name` | Yes | Shown in Settings |
 | `version` | Yes | The plugin's semver version, without a leading `v` |
 | `description` | No | One sentence, shown in Settings |
@@ -125,6 +125,7 @@ declare fails with error 3.
 | `forwardCalls` | `forward.*`: calls and events for users who reach the server through the plugin, as the web plugin's. The user grants it by enabling the plugin. |
 | `events` | `events.watch`: the core broadcasts the plugin names, such as `overlay.created` |
 | `tools` | The methods behind the core's MCP tools ([Tools](core-api.md#tools)): whatever an agent can do |
+| `logReader` | Resolve a stack’s Compose project and read timestamped records from [log sources](core-api.md#log-sources). Producers do not need it. |
 | `agentCalls` | `tools.call` and the rest of "Serving agents": calls made as the agents the plugin serves. The user grants it by enabling the plugin. |
 
 ### Dependencies
@@ -201,6 +202,11 @@ such as a credential, a sign-in code or configuration: a method without it may
 be called only by operators (for `deploy.*`) and admins, and every call is
 audited.
 
+Set `excludeFromDashboard: true` on a read method that returns information
+a dashboard-only visitor must never receive. For instance, a card can expose
+aggregate counts while a separate method reads individual log records. The
+server enforces this distinction for every role in dashboard-only mode.
+
 ### Settings
 
 `settings` is a JSON Schema with `"type": "object"`. The core validates the
@@ -263,7 +269,7 @@ written by its owner, that defines its calls.
 point's contract. The point's owner must be in `dependencies`, unless it is
 the core (`core.*`). A contributor serves the point's calls as methods named
 `<point>.<Call>`, which it does not list in `methods`. The server's core owns
-`core.gate` and `core.swapStrategy`, filled by server parts; the desktop app
+`core.gate`, `core.swapStrategy` and [`core.logSource`](core-api.md#log-sources), filled by server parts; the desktop app
 owns `core.transport`, filled by desktop parts.
 
 ### Gates
@@ -315,7 +321,7 @@ The [UI SDK](ui-sdk.md#slots) lists the slots and the props each passes.
 | --- | --- |
 | `id` | Unique within the plugin |
 | `slot` | A slot from the [UI SDK](ui-sdk.md#slots), or a plugin-defined slot `<owner>.<name>`, whose owner must be in `dependencies` |
-| `component` | The name of the bundle entry that default-exports the component, served at `/plugins/<id>/<version>/<component>.js`. Not used by `settings.category` and `nav.item`, which have no component. |
+| `component` | The name of the bundle entry that default-exports the component, served at `/plugins/<id>/<version>/<component>.js`. Not used by `settings.category`, `service.logs` or `nav.item`, which have no component. |
 | `label` | Shown on buttons, menu items, placeholders and inline errors |
 | `description` | Shown under the label where the slot has room, such as a setup step |
 | `order` | Lower comes first; default 100 (see the [UI SDK](ui-sdk.md#slots) for where the app's own items fall) |
@@ -327,7 +333,7 @@ The [UI SDK](ui-sdk.md#slots) lists the slots and the props each passes.
 | `feature` | The plugin's feature the placement belongs to: drawn only while the feature is available, and redrawn as it turns on or off |
 | `method` | `overlay.source` only: a method of the plugin (`<id>.<Method>`) the source calls. The dialogs offer the source only to users whose role may call it, as `can` reports |
 | `category` | `settings.section` only: an app category (`appearance`, `workspace`, `editor`, `handoffs`, `agents`), `plugin` for the plugin's own card on the Plugins page, where it replaces the generic settings form, or the `id` of one of the plugin's own `settings.category` placements |
-| `page` | `nav.item` only: the `id` of the plugin's `page` placement it opens |
+| `page` | `nav.item` and `service.logs` only: the `id` of the plugin's `page` placement it opens |
 | `icon` | `nav.item` and `settings.category` only: the icon drawn beside the label, one of the [Lucide](https://lucide.dev/icons/) icon names listed under `icon` in `manifest.schema.json` (such as `rocket`, `layout-dashboard` or `git-branch`). Default and fallback: `puzzle`. The list is fixed, so the app ships only those icons; a name outside it fails the schema. |
 | `accent` | `nav.item` and `settings.category` only: the app palette colour of the tab, one of `sun` (default for a `nav.item`), `teal`, `pink`, `purple` (default for a `settings.category`) or `orange`. The app's own tabs use them: Checks teal, Overlays pink, Repos and Settings purple, Jobs orange, Stack sun. |
 
@@ -343,7 +349,7 @@ The manifest package checks these after the schema:
   methods, as are placement `id`s.
 - The owner of each `contributes` point and plugin-defined slot is in
   `dependencies`, except for the core's own points (`core.*`).
-- A `nav.item`'s `page` names a `page` placement, and a `settings.section`
+- A `nav.item` or `service.logs` placement’s `page` names a `page` placement, and a `settings.section`
   category that is not an app category or `plugin` names a `settings.category`
   placement. A `settings.category` placement's `id` is neither an app category
   nor `plugin`.

@@ -19,6 +19,7 @@ import (
 	"github.com/literallyJoel/stack-orchestrator/internal/stats"
 	"github.com/literallyJoel/stack-orchestrator/internal/strategy"
 	"github.com/literallyJoel/stack-orchestrator/internal/workspace"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/logging"
 	"github.com/onsi/ginkgo/v2"
 )
 
@@ -47,6 +48,7 @@ var events = map[string]any{
 // calls are the calls the core makes to plugins that contribute its own
 // points, with the argument and result of each, nil for null.
 var calls = map[string][2]any{
+	logging.EntriesMethod:    {logging.Request{}, []logging.Entry{}},
 	gates.Point + ".Run":     {gates.Request{}, gates.Result{}},
 	strategy.Point + ".Swap": {strategy.Request{}, nil},
 }

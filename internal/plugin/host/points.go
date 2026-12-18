@@ -13,6 +13,7 @@ import (
 	"github.com/literallyJoel/stack-orchestrator/internal/identity"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
 	"github.com/literallyJoel/stack-orchestrator/internal/rpc"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/logging"
 )
 
 // Picks returns the plugin the user picked for an exclusive extension point,
@@ -31,6 +32,7 @@ func (p Part) corePoints() []manifest.ExtensionPoint {
 		return []manifest.ExtensionPoint{{Name: TransportPoint, Kind: "exclusive", Version: "0.1.0"}}
 	}
 	return []manifest.ExtensionPoint{
+		{Name: logging.Point, Kind: "additive", Version: "0.1.0"},
 		// Gates (docs/plugins/core-api.md, "Gates"; internal/gates).
 		{Name: "core.gate", Kind: "additive", Version: "0.1.0"},
 		// Swap strategies (core-api.md, "Swap strategies"; internal/strategy).

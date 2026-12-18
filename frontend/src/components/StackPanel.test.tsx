@@ -2,7 +2,9 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { api, type Stack } from "@/lib/api";
+import { PluginsContext, PlacementsContext, type Placed } from "@/plugins/placements";
+import { handleNavigation } from "@/plugins/navigation";
+import { api, type PluginInfo, type Stack } from "@/lib/api";
 import { StackPanel } from "./StackPanel";
 import { asAdmin } from "@/test/permissions";
 import { deferred } from "@/test/events";
@@ -12,7 +14,7 @@ asAdmin();
 
 vi.mock("@/lib/api", () => ({
   api: {
-    stackServices: vi.fn(), stackStatus: vi.fn(), serviceUpdates: vi.fn(), composeProfiles: vi.fn(),
+    stackServices: vi.fn(), stackLogs: vi.fn(), stackStatus: vi.fn(), serviceUpdates: vi.fn(), composeProfiles: vi.fn(),
     stackCheckouts: vi.fn(() => Promise.resolve([])),
     serviceRepoStatus: vi.fn(), updateServiceRepos: vi.fn(), updateAndRestart: vi.fn(),
   },
@@ -156,4 +158,40 @@ it("tags services in the list with the overlay they run from", async () => {
   const details = await screen.findByRole("region", { name: "db details" });
   expect(within(details).getByText("Up 5 seconds")).toBeTruthy();
   expect(within(details).getByText("Health check starting")).toBeTruthy();
+});
+
+it("routes both log buttons to a ready viewer and falls back to Compose when it becomes unavailable", async () => {
+  const user = userEvent.setup();
+  const open = vi.fn();
+  const stop = handleNavigation(open);
+  vi.mocked(api.stackStatus).mockResolvedValue([{ name: "web", service: "web", state: "running", status: "Up" }]);
+  vi.mocked(api.stackLogs).mockResolvedValue({ id: "job", status: "running", title: "Logs", startedAt: "", endedAt: "" });
+  const plugins = (message: string) => [{ id: "reader", enabled: true, state: "running", message }] as PluginInfo[];
+  const placements = [
+    { plugin: "reader", id: "show", slot: "service.logs", page: "list" },
+    { plugin: "reader", id: "list", slot: "page" },
+  ] as Placed[];
+  const panel = (warning: string) => (
+    <PluginsContext.Provider value={plugins(warning)}>
+      <PlacementsContext.Provider value={placements}>
+        <StackPanel workspaceRoot="/work" stack={stack} onTagsChanged={() => undefined} />
+      </PlacementsContext.Provider>
+    </PluginsContext.Provider>
+  );
+  try {
+    const result = render(panel(""));
+    await user.click(await screen.findByRole("button", { name: "View logs" }));
+    expect(open).toHaveBeenCalledWith({ page: "reader.list", params: { stack: "dev", service: "web" } });
+    expect(api.stackLogs).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Compose logs" }));
+    expect(api.stackLogs).toHaveBeenCalledWith("dev", "web");
+    await user.click(screen.getByRole("button", { name: "Table view" }));
+    await user.click(screen.getByRole("button", { name: "Logs for web" }));
+    expect(open).toHaveBeenCalledTimes(2);
+    result.rerender(panel("Waiting for setup"));
+    await user.click(screen.getByRole("button", { name: "Logs for web" }));
+    expect(api.stackLogs).toHaveBeenCalledTimes(2);
+  } finally {
+    stop();
+  }
 });

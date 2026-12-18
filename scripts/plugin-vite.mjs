@@ -2,6 +2,7 @@
 // Keep names flat and stable for plugin-chunks.mjs to hash after the build.
 const shared = {
   react: "/sdk/react.js",
+  "react-dom": "/sdk/react-dom.js",
   "react/jsx-runtime": "/sdk/react-jsx-runtime.js",
   "@stack-orchestrator/ui-sdk": "/sdk/ui-sdk.js",
 };

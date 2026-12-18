@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/literallyJoel/stack-orchestrator/internal/activity"
 	"github.com/literallyJoel/stack-orchestrator/internal/config"
 	"github.com/literallyJoel/stack-orchestrator/internal/gittest"
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
@@ -48,6 +49,20 @@ func waitJob(t testing.TB, d *Deps, info jobs.Info, err error) jobs.Info {
 }
 
 var _ = ginkgo.Describe("Switching checkouts", func() {
+	ginkgo.It("keeps branch names at activation without recording overlay secrets or steps", func() {
+		d := &Deps{activity: activity.New()}
+		overlays := &OverlayService{d: d}
+		target := config.Overlay{ID: "review", Env: map[string]string{"PASSWORD": "private"},
+			Repos: []config.OverlayRepo{{Repo: "api", Branch: "fix"}}}
+		overlays.noteSwitch("shop", nil, target, target.ID)
+		target.Repos[0].Branch = "newer"
+		overlays.noteSwitch("shop", &target, config.Overlay{}, "")
+		items := d.activity.Recent(2)
+		Expect(items[0].Branches).To(BeEmpty())
+		Expect(items[1].Branches).To(Equal(map[string]string{"api": "fix"}))
+		Expect(items[1].Message).NotTo(ContainSubstring("private"))
+	})
+
 	ginkgo.It("offers the previous selection after a switch", func() {
 		t := ginkgo.GinkgoTB()
 		d, _ := fakeWorkspace(t, config.Overlay{ID: "billing"}, config.Overlay{ID: "login"})

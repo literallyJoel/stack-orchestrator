@@ -10,6 +10,7 @@ import { offeredProfiles, summariseStack } from "@/lib/stackSummary";
 import { groupedTagRows, matchesTags, tagOptions, tagLabel, tagSuggestionsFor, tagsForItem, type TagGroupRow, type TagRow } from "@/lib/tags";
 import { useActions } from "@/lib/actions";
 import { can } from "@/lib/host";
+import { useServiceLogViewer } from "@/plugins/serviceLogs";
 import { Slot } from "@/plugins/Slot";
 import { useInlineJob } from "@/lib/inlineJob";
 import { canFastForward, repoState } from "@/lib/repoState";
@@ -95,11 +96,18 @@ export function StackPanel({ stack, workspaceRoot, activeOverlayId, onTagsChange
   const humaniseName = stack.name === stack.id && stack.name.includes("-");
   const busy = services.loading || containers.loading;
 
-  const actions: Actions = (svc) => ({
-    restart: () => startJob(api.stackRestart(stack.id, svc.name)),
-    logs: () => startJob(api.stackLogs(stack.id, svc.name)),
-    disabled: !svc.container || svc.overlayOnly,
-  });
+  const viewLogs = useServiceLogViewer(stack.id);
+  const actions: Actions = (svc) => {
+    const disabled = !svc.container || svc.overlayOnly;
+    const composeLogs = () => startJob(api.stackLogs(stack.id, svc.name));
+    return {
+      restart: () => startJob(api.stackRestart(stack.id, svc.name)),
+      disabled,
+      logs: viewLogs ? () => viewLogs(svc.name) : composeLogs,
+      logsDisabled: !viewLogs && disabled,
+      compose: viewLogs ? composeLogs : undefined,
+    };
+  };
 
   const saveTags = async (service: string, edit: TagEdit) => {
     if (selected?.item.name === service) groups.select(service, selected.path);
@@ -322,7 +330,13 @@ function ProfileSwitches({ stack }: Props) {
   );
 }
 
-type Actions = (svc: StackService) => { restart: () => void; logs: () => void; disabled: boolean };
+type Actions = (svc: StackService) => {
+  restart: () => void;
+  logs: () => void;
+  logsDisabled: boolean;
+  compose?: () => void;
+  disabled: boolean;
+};
 
 function ServiceDetails({ stackId, service, actions, tagEditor }: {
   stackId: string;
@@ -334,6 +348,7 @@ function ServiceDetails({ stackId, service, actions, tagEditor }: {
   const { container, updates, overlayOnly } = service;
   const act = actions(service);
   const overlayId = container?.overlay;
+  const viewLogs = <Button size="sm" disabled={act.logsDisabled} onClick={act.logs}><ScrollText aria-hidden="true" />View logs</Button>;
 
   return (
     <section className="service-details" aria-label={`${service.name} details`}>
@@ -361,10 +376,14 @@ function ServiceDetails({ stackId, service, actions, tagEditor }: {
       </dl>
       {tagEditor}
       {overlayOnly ? (
-        <p className="text-sm text-muted-foreground">Defined by an overlay branch. Switch back to the main checkouts to remove this service.</p>
+        <>
+          <p className="text-sm text-muted-foreground">Defined by an overlay branch. Switch back to the main checkouts to remove this service.</p>
+          {!act.logsDisabled && viewLogs}
+        </>
       ) : (
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" disabled={act.disabled} onClick={act.logs}><ScrollText aria-hidden="true" />View logs</Button>
+          {viewLogs}
+          {act.compose && <Button size="sm" variant="outline" disabled={act.disabled} onClick={act.compose}>Compose logs</Button>}
           {can("StackService.Restart") && <Button size="sm" variant="outline" disabled={act.disabled} onClick={act.restart}><RotateCw aria-hidden="true" />Restart</Button>}
           {can("StackService.UpdateServiceRepos") && !act.disabled && service.repos.length > 0 && (
             <ServiceRepoUpdate stackId={stackId} service={service.name} summaries={updates} />
@@ -528,7 +547,7 @@ function ServiceTable({
                   <Button
                     size="icon-sm"
                     variant="ghost"
-                    disabled={act.disabled}
+                    disabled={act.logsDisabled}
                     aria-label={`Logs for ${svc.name}`}
                     title="Logs"
                     onClick={act.logs}
