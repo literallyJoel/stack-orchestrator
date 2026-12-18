@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/literallyJoel/stack-orchestrator/internal/activity"
 	"github.com/literallyJoel/stack-orchestrator/internal/approvals"
 	"github.com/literallyJoel/stack-orchestrator/internal/checks"
 	"github.com/literallyJoel/stack-orchestrator/internal/compose"
@@ -40,6 +41,18 @@ type Deps struct {
 	Checks *checks.Manager
 	// Emit sends an event to every connected client.
 	Emit func(name string, data any)
+	// activity is the log behind the dashboard's timeline, and monitor the
+	// background sampling that fills the dashboard's other reads.
+	activity     *activity.Log
+	monitor      *Monitor
+	runningCache runningCache
+}
+
+// note adds an item to the activity log, which some tests leave out.
+func (d *Deps) note(it activity.Item) {
+	if d.activity != nil {
+		d.activity.Add(it)
+	}
 }
 
 // OpenURL asks the connected clients to open a page in the user's browser.
@@ -91,6 +104,8 @@ func (d *Deps) settings() (string, config.Settings, error) {
 	return root, set, err
 }
 
+var errNoActiveStack = errors.New("no stack is active")
+
 // Tools and stats accept an omitted stack. Resolve it against the settings
 // that will supply the runtime, even if the active workspace changes.
 func (d *Deps) stackOrActive(id string) (string, config.Settings, config.Stack, error) {
@@ -98,7 +113,11 @@ func (d *Deps) stackOrActive(id string) (string, config.Settings, config.Stack, 
 	if err != nil {
 		return "", set, config.Stack{}, err
 	}
-	stack, err := set.FindStack(cmp.Or(id, set.ActiveStackID))
+	id = cmp.Or(id, set.ActiveStackID)
+	if id == "" {
+		return root, set, config.Stack{}, errNoActiveStack
+	}
+	stack, err := set.FindStack(id)
 	return root, set, stack, err
 }
 

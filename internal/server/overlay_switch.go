@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 
+	"github.com/literallyJoel/stack-orchestrator/internal/activity"
 	"github.com/literallyJoel/stack-orchestrator/internal/config"
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
 	"github.com/literallyJoel/stack-orchestrator/internal/overlay"
@@ -125,6 +126,7 @@ func (s *OverlayService) planSwitch(change overlaySwitch) (overlayJob, error) {
 		if err := run(ctx, log); err != nil {
 			return err
 		}
+		s.noteSwitch(scope.stack, previous, target, change.to)
 		// Moving off a temporary overlay ends it, unless that would lose work.
 		if previous != nil && previous.Temporary != nil && previous.ID != change.to {
 			s.retireAfterSwitch(ctx, root, *previous, log)
@@ -155,4 +157,22 @@ func (s *OverlayService) switchFunc(root string, stack config.Stack, previous *c
 		s.d.emit(ConfigChangedEvent, true)
 		return err
 	}
+}
+
+// noteSwitch adds the switch to the dashboard's timeline: onto an overlay, onto
+// a temporary one, or back to the main checkouts.
+func (s *OverlayService) noteSwitch(stackID string, from *config.Overlay, to config.Overlay, toID string) {
+	it := activity.Item{Stack: stackID, Kind: activity.OverlaySwitched, Overlay: toID}
+	switch {
+	case toID == "":
+		it.Message = "Went back to the main checkouts"
+		if from != nil {
+			it.Overlay = from.ID
+		}
+	case to.Temporary != nil:
+		it.Kind, it.Message = activity.TemporaryStarted, "Started temporary overlay "+toID
+	default:
+		it.Message = "Switched to overlay " + toID
+	}
+	s.d.note(it)
 }

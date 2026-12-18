@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/compose"
@@ -40,6 +41,10 @@ func (s *StatsService) Snapshot(ctx context.Context, stackID string) (stats.Snap
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
 	root, set, stack, err := s.d.stackOrActive(stackID)
+	if errors.Is(err, errNoActiveStack) {
+		host, err := stats.HostUsage(ctx, root)
+		return stats.Snapshot{Time: time.Now(), Containers: []stats.Container{}, Host: host}, err
+	}
 	if err != nil {
 		return stats.Snapshot{}, err
 	}

@@ -3,7 +3,9 @@
 package desktop
 
 import (
+	"github.com/literallyJoel/stack-orchestrator/internal/activity"
 	"github.com/literallyJoel/stack-orchestrator/internal/approvals"
+	"github.com/literallyJoel/stack-orchestrator/internal/attention"
 	"github.com/literallyJoel/stack-orchestrator/internal/checks"
 	"github.com/literallyJoel/stack-orchestrator/internal/compose"
 	"github.com/literallyJoel/stack-orchestrator/internal/config"
@@ -20,11 +22,12 @@ import (
 )
 
 // serverContract is the contract of the server these proxies were made for.
-const serverContract = "00283b0304ae02f6"
+const serverContract = "2555b871737d4497"
 
 // serviceProxies are the Wails services that call the server's services.
 func serviceProxies(c *Conn) []application.Service {
 	return []application.Service{
+		application.NewService(&ActivityService{c: c}),
 		application.NewService(&ApprovalService{c: c}),
 		application.NewService(&FilesService{c: c}),
 		application.NewService(&JobService{c: c}),
@@ -36,6 +39,14 @@ func serviceProxies(c *Conn) []application.Service {
 		application.NewService(&StatsService{c: c}),
 		application.NewService(&WorkspaceService{c: c}),
 	}
+}
+
+type ActivityService struct{ c endpoint }
+
+func (p *ActivityService) Recent(limit int) ([]activity.Item, error) {
+	var out []activity.Item
+	err := callServer(p.c, "ActivityService.Recent", &out, limit)
+	return out, err
 }
 
 type ApprovalService struct{ c endpoint }
@@ -502,9 +513,51 @@ func (p *StackService) UpdateServiceRepos(id string, service string, reviewed []
 
 type StatsService struct{ c endpoint }
 
+func (p *StatsService) Attention() ([]attention.Item, error) {
+	var out []attention.Item
+	err := callServer(p.c, "StatsService.Attention", &out)
+	return out, err
+}
+
+func (p *StatsService) DiskUsage() (*stats.DiskUsage, error) {
+	var out *stats.DiskUsage
+	err := callServer(p.c, "StatsService.DiskUsage", &out)
+	return out, err
+}
+
+func (p *StatsService) Endpoints(stackID string) (server.Endpoints, error) {
+	var out server.Endpoints
+	err := callServer(p.c, "StatsService.Endpoints", &out, stackID)
+	return out, err
+}
+
+func (p *StatsService) Health(stackID string) ([]stats.ContainerState, error) {
+	var out []stats.ContainerState
+	err := callServer(p.c, "StatsService.Health", &out, stackID)
+	return out, err
+}
+
+func (p *StatsService) History(stackID string, windowSeconds int) (stats.Series, error) {
+	var out stats.Series
+	err := callServer(p.c, "StatsService.History", &out, stackID, windowSeconds)
+	return out, err
+}
+
+func (p *StatsService) Running(stackID string) (server.Running, error) {
+	var out server.Running
+	err := callServer(p.c, "StatsService.Running", &out, stackID)
+	return out, err
+}
+
 func (p *StatsService) Snapshot(stackID string) (stats.Snapshot, error) {
 	var out stats.Snapshot
 	err := callServer(p.c, "StatsService.Snapshot", &out, stackID)
+	return out, err
+}
+
+func (p *StatsService) StacksOverview() ([]server.StackOverview, error) {
+	var out []server.StackOverview
+	err := callServer(p.c, "StatsService.StacksOverview", &out)
 	return out, err
 }
 
@@ -587,6 +640,7 @@ func (p *WorkspaceService) Update(repo string, stash bool) (jobs.Info, error) {
 }
 
 func init() {
+	application.RegisterEvent[activity.Item]("activity.item")
 	application.RegisterEvent[coreapi.AnnotationChange]("annotations.changed")
 	application.RegisterEvent[approvals.Closed]("approval.closed")
 	application.RegisterEvent[approvals.Request]("approval.requested")

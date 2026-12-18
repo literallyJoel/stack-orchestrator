@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/literallyJoel/stack-orchestrator/internal/activity"
 	"github.com/literallyJoel/stack-orchestrator/internal/config"
 	"github.com/literallyJoel/stack-orchestrator/internal/coreapi"
 	"github.com/literallyJoel/stack-orchestrator/internal/gittest"
@@ -50,6 +51,17 @@ func exists(path string) bool {
 	return err == nil
 }
 
+// endedItems are the activity items that say a temporary overlay ended.
+func endedItems(d *Deps) []activity.Item {
+	var out []activity.Item
+	for _, it := range d.activity.Recent(activity.MaxLimit) {
+		if it.Kind == activity.TemporaryEnded {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
 var _ = ginkgo.Describe("Temporary overlays", func() {
 	ginkgo.It("run from isolated worktrees and return to the previous selection", func() {
 		t := ginkgo.GinkgoTB()
@@ -71,8 +83,12 @@ var _ = ginkgo.Describe("Temporary overlays", func() {
 			}
 		}
 
+		d.activity = activity.New()
 		info, err := overlays.EndTemporary(id, workspace.RemoveClean, nil)
 		Expect(waitJob(t, d, info, err).Status).To(Equal(jobs.Succeeded))
+		if ended := endedItems(d); len(ended) != 1 || ended[0].Message != "Ended temporary overlay "+id+" and switched back to overlay kept" || ended[0].Stack == "" {
+			ginkgo.Fail(fmt.Sprintf("activity = %+v", ended))
+		}
 		set, _ = config.LoadSettings(root)
 		Expect(set.ActiveOverlayID).To(Equal("kept"))
 		if _, ok := set.LookupOverlay(id); ok {
@@ -164,8 +180,12 @@ var _ = ginkgo.Describe("Temporary overlays", func() {
 		gittest.Run(t, alpha, "branch", "feature/a")
 		overlays := &OverlayService{d: d}
 		id := startTemporary(t, d, overlays, config.OverlayRepo{Repo: "alpha", Branch: "feature/a"})
+		d.activity = activity.New()
 		info, err := overlays.EndTemporary(id, workspace.RemoveClean, nil)
 		Expect(waitJob(t, d, info, err).Status).To(Equal(jobs.Succeeded))
+		if ended := endedItems(d); len(ended) != 1 || ended[0].Message != "Ended temporary overlay "+id+" and went back to the main checkouts" {
+			ginkgo.Fail(fmt.Sprintf("activity = %+v", ended))
+		}
 		set, _ := config.LoadSettings(root)
 		Expect(set.ActiveOverlayID).To(Equal(""))
 		Expect(set.Overlays).To(BeEmpty())

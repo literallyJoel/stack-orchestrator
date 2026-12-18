@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { ComposeFilePicker } from "./ServerPathPicker";
 import { Label } from "@/components/ui/label";
 import { ServiceTagEditor } from "./ServiceTagEditor";
+import { EndpointsEditor, endpointsOf, rowsAreValid, rowsOf } from "./EndpointsEditor";
 
 type Props = {
   initial?: Stack;
@@ -39,6 +40,10 @@ export function StackForm({ initial, onSaved, onClose }: Props) {
     new Map(Object.entries(initial?.serviceTags ?? {}).map(([service, tags]) => [service, tagPaths(tags ?? [])])),
   );
   const [tagDrafts, setTagDrafts] = useState(() => new Map<string, string>());
+  const [endpointRows, setEndpointRows] = useState(() => rowsOf(initial?.endpoints));
+  const [endpointsOnly, setEndpointsOnly] = useState(initial?.endpointsOnly ?? false);
+  // The server keeps a stack's endpoints when none are sent, so they are sent only once edited.
+  const [endpointsEdited, setEndpointsEdited] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const repoNames = useAsync(api.repoNames).data ?? [];
@@ -98,6 +103,7 @@ export function StackForm({ initial, onSaved, onClose }: Props) {
             .map((service) => [service, tagPaths([...(serviceTags.get(service) ?? []), tagDrafts.get(service) ?? ""])] as const)
             .filter(([, tags]) => tags.length > 0),
         ),
+        ...(endpointsEdited ? { endpoints: endpointsOf(endpointRows), endpointsOnly } : {}),
       });
       if (form.isConnected) onClose?.();
       onSaved();
@@ -109,11 +115,12 @@ export function StackForm({ initial, onSaved, onClose }: Props) {
   };
 
   const offered = offeredProfiles(available, profiles);
-  const canSave = name.trim() !== "" && files.length > 0 && !saving;
+  const canSave = name.trim() !== "" && files.length > 0 && !saving && rowsAreValid(endpointRows);
 
   return (
     <form
       className="flex flex-col gap-4"
+      onChange={() => setError(null)}
       onSubmit={(e) => {
         e.preventDefault();
         if (canSave) void save(e.currentTarget);
@@ -265,21 +272,29 @@ export function StackForm({ initial, onSaved, onClose }: Props) {
         </fieldset>
       )}
 
-      {(error ?? discovery.error) && (
-        <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          {error ?? discovery.error}
-        </p>
-      )}
+      <EndpointsEditor
+        rows={endpointRows}
+        only={endpointsOnly}
+        onChange={(rows) => { setEndpointRows(rows); setEndpointsEdited(true); }}
+        onOnlyChange={(only) => { setEndpointsOnly(only); setEndpointsEdited(true); }}
+      />
 
-      <div className="sticky bottom-0 -mx-1 flex items-center justify-end gap-2 bg-popover px-1 pt-3 pb-1">
-        {onClose && (
-          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
+      <div className="sticky bottom-0 -mx-1 grid gap-2 border-t border-border bg-popover px-1 pt-3 pb-4">
+        {(error ?? discovery.error) && (
+          <p role="alert" className="max-h-[22dvh] overflow-y-auto rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm wrap-anywhere text-destructive">
+            {error ?? discovery.error}
+          </p>
         )}
-        <Button type="submit" disabled={!canSave}>
-          {saving ? "Checking compose files…" : "Save stack"}
-        </Button>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {onClose && (
+            <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
+              Cancel
+            </Button>
+          )}
+          <Button type="submit" disabled={!canSave}>
+            {saving ? "Checking compose files…" : "Save stack"}
+          </Button>
+        </div>
       </div>
     </form>
   );
@@ -335,13 +350,13 @@ function ServiceSettingsRow({ service: svc, chosen, repos, onAdd, onRemove, chil
   const hint =
     chosen.length === 0 && svc.suggested.length === 0
       ? svc.built
-        ? "Built from outside the workspace. Probably no repo needed."
-        : "Image only. Probably no repo needed."
+        ? "No matching repo found for this build."
+        : "Add a repo if this service mounts local code."
       : null;
   return (
     <div className="grid items-start gap-3 border-b py-2.5 last:border-b-0 sm:grid-cols-[minmax(0,12rem)_1fr]">
       <div className="min-w-0 pt-1">
-        <span className="block break-all font-mono text-xs font-medium">{service}</span>
+        <span className="block wrap-anywhere font-mono text-xs font-medium">{service}</span>
         {svc.overlay && <span className="mt-0.5 block text-xs text-muted-foreground">Only in overlay {svc.overlay}</span>}
         {hint && <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span>}
       </div>
@@ -349,13 +364,13 @@ function ServiceSettingsRow({ service: svc, chosen, repos, onAdd, onRemove, chil
         {chosen.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {chosen.map((repo) => (
-              <Badge key={repo} variant="secondary" className="gap-1 pr-1 font-mono text-xs">
-                {repo}
+              <Badge key={repo} variant="secondary" className="max-w-full gap-1 pr-1 font-mono text-xs">
+                <span className="truncate" title={repo}>{repo}</span>
                 <button
                   type="button"
                   aria-label={`Remove ${repo} from ${service}`}
                   onClick={() => onRemove(repo)}
-                  className="rounded-sm p-0.5 hover:bg-foreground/10"
+                  className="shrink-0 rounded-sm p-0.5 hover:bg-foreground/10"
                 >
                   <X aria-hidden="true" className="size-3" />
                 </button>

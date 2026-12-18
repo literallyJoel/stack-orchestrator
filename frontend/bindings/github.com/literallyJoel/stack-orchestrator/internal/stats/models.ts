@@ -16,6 +16,109 @@ export interface Container {
     "restarts": number;
 }
 
+export interface ContainerSeries {
+    "service": string;
+    "container": string;
+
+    /**
+     * CPUPercent is of one CPU.
+     */
+    "cpuPercent": (number | null)[] | null;
+    "memoryBytes": (number | null)[] | null;
+    "networkInBytes": (number | null)[] | null;
+    "networkOutBytes": (number | null)[] | null;
+    "restarts": (number | null)[] | null;
+}
+
+/**
+ * ContainerState is how one container of the stack is doing, from docker
+ * inspect. Only the fields below are read: a container's environment and
+ * command are never asked for.
+ */
+export interface ContainerState {
+    "service": string;
+    "container": string;
+
+    /**
+     * State is running, exited, restarting, paused, created, dead or removing.
+     */
+    "state": string;
+
+    /**
+     * Health is none unless a running container has a health check.
+     */
+    "health": string;
+
+    /**
+     * StartedAt is when the container last started, so its uptime is the time
+     * since, while it runs. It is left out for a container that never started.
+     */
+    "startedAt"?: string | null;
+
+    /**
+     * FinishedAt is when it last stopped, and is left out while it runs.
+     */
+    "finishedAt"?: string | null;
+
+    /**
+     * ExitCode is the last exit's, or 0 for a container that has not exited.
+     */
+    "exitCode": number;
+
+    /**
+     * OOMKilled is whether the kernel killed the container's last run for using
+     * too much memory.
+     */
+    "oomKilled": boolean;
+
+    /**
+     * Restarts is how often docker restarted it by its restart policy.
+     */
+    "restarts": number;
+
+    /**
+     * LastRestartAt is when the latest of those restarts happened, which is
+     * StartedAt. It is left out when there has been none.
+     */
+    "lastRestartAt"?: string | null;
+}
+
+export interface DiskKind {
+    /**
+     * Count is how many there are, and Active how many are in use.
+     */
+    "count": number;
+    "active": number;
+
+    /**
+     * SizeBytes is what they use, and ReclaimableBytes what removing the ones
+     * that are not in use would free.
+     */
+    "sizeBytes": number;
+    "reclaimableBytes": number;
+}
+
+/**
+ * DiskUsage is what Docker uses on disk, as docker system df reports it. It
+ * is expensive to measure, so the monitor refreshes it slowly.
+ */
+export interface DiskUsage {
+    /**
+     * Time is when it was measured.
+     */
+    "time": string;
+    "images": DiskKind;
+    "containers": DiskKind;
+    "volumes": DiskKind;
+    "buildCache": DiskKind;
+
+    /**
+     * TotalBytes and ReclaimableBytes are the sums of the four kinds.
+     */
+    "totalBytes": number;
+    "reclaimableBytes": number;
+}
+
 export interface Host {
     /**
      * CPUPercent is of all CPUs.
@@ -25,6 +128,43 @@ export interface Host {
     "memoryTotalBytes": number;
     "diskUsedBytes": number;
     "diskTotalBytes": number;
+}
+
+export interface HostSeries {
+    /**
+     * CPUPercent is of all CPUs.
+     */
+    "cpuPercent": (number | null)[] | null;
+    "memoryUsedBytes": (number | null)[] | null;
+    "diskUsedBytes": (number | null)[] | null;
+}
+
+/**
+ * Series is the history of the host and of one stack's containers as columns,
+ * so a graph can use it as it is. Every list in it, except Times' own, has one
+ * element per time; null is a time the thing was not measured.
+ */
+export interface Series {
+    "stackId": string;
+
+    /**
+     * IntervalSeconds is the spacing of the points.
+     */
+    "intervalSeconds": number;
+
+    /**
+     * Times are the points' times, as Unix seconds, oldest first.
+     */
+    "times": number[] | null;
+    "host": HostSeries;
+
+    /**
+     * HostMemoryTotalBytes and HostDiskTotalBytes are the latest totals, to
+     * turn the used bytes into percentages.
+     */
+    "hostMemoryTotalBytes": number;
+    "hostDiskTotalBytes": number;
+    "containers": ContainerSeries[] | null;
 }
 
 export interface Snapshot {

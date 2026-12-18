@@ -9,6 +9,9 @@ import * as json$0 from "../../../../../encoding/json/models.js";
 import * as config$0 from "../config/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as endpoints$0 from "../endpoints/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as gates$0 from "../gates/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -29,6 +32,20 @@ import * as strategy$0 from "../strategy/models.js";
 export interface DirEntry {
     "name": string;
     "dir": boolean;
+}
+
+/**
+ * Endpoints is a stack's endpoints and how they are doing.
+ */
+export interface Endpoints {
+    "stackId": string;
+
+    /**
+     * Probing is whether they are being probed now: they are while the stack,
+     * which has to be the active one, has a container running.
+     */
+    "probing": boolean;
+    "endpoints": endpoints$0.Status[] | null;
 }
 
 /**
@@ -190,6 +207,86 @@ export interface ReviewRequest {
     "summary": string;
 }
 
+/**
+ * Run says what the stack runs from.
+ */
+export interface Run {
+    /**
+     * Kind is "main" for the repos' main checkouts, "overlay" or "temporary".
+     */
+    "kind": string;
+
+    /**
+     * Overlay is the overlay's ID, which is also its name, or "" for main.
+     */
+    "overlay": string;
+
+    /**
+     * ReturnTo is, for a temporary overlay, the overlay the stack goes back to
+     * when it ends, "" for the main checkouts.
+     */
+    "returnTo": string;
+}
+
+/**
+ * Running is what a stack runs.
+ */
+export interface Running {
+    "stackId": string;
+    "time": string;
+    "run": Run;
+    "services": RunningService[] | null;
+}
+
+/**
+ * RunningRepo is a repo a service's code comes from, and the checkout it runs.
+ */
+export interface RunningRepo {
+    "repo": string;
+
+    /**
+     * Overlay is the overlay whose worktree is run, or "" for the main checkout.
+     */
+    "overlay": string;
+
+    /**
+     * Branch is the branch checked out, or "" when HEAD is detached.
+     */
+    "branch": string;
+
+    /**
+     * Commit is HEAD's short hash and Subject its first line.
+     */
+    "commit": string;
+    "subject": string;
+
+    /**
+     * Ahead and Behind are the commits ahead of and behind the branch's
+     * upstream, as of the last fetch; 0 when it has none.
+     */
+    "ahead": number;
+    "behind": number;
+
+    /**
+     * Changed is how many files have local changes.
+     */
+    "changed": number;
+    "error"?: string;
+}
+
+/**
+ * RunningService is a service of the stack and the repos it is built from.
+ */
+export interface RunningService {
+    "service": string;
+
+    /**
+     * Image is the service's image, or "" when it is built without one named.
+     */
+    "image": string;
+    "repos": RunningRepo[] | null;
+}
+
 export interface ServerInfo {
     "version": string;
     "host": string;
@@ -280,6 +377,33 @@ export interface StackFiles {
      * worktree that no longer exists.
      */
     "skipped": string[] | null;
+}
+
+/**
+ * StackOverview is one stack of the workspace and how it is running.
+ */
+export interface StackOverview {
+    "id": string;
+    "name": string;
+    "active": boolean;
+
+    /**
+     * Containers is how many it has, whatever their state.
+     */
+    "containers": number;
+
+    /**
+     * Running is how many services have a container running, and Total how many
+     * services it has: for the active stack those it defines, for another those
+     * that have a container.
+     */
+    "running": number;
+    "total": number;
+
+    /**
+     * Unhealthy is how many containers are unhealthy, restarting or dead.
+     */
+    "unhealthy": number;
 }
 
 /**

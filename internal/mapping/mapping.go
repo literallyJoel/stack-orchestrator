@@ -8,10 +8,9 @@ import (
 	"github.com/literallyJoel/stack-orchestrator/internal/workspace"
 )
 
-// Candidate suggests the repo a service runs its code from. The code is the
-// bind mount at the service's working directory, so that mount's repo wins.
-// Without one, the repo holding the build context is used. An empty result means
-// no repo was found.
+// Candidate prefers the working directory's mount, then the build context.
+// Images often set WORKDIR themselves, which Compose cannot see. In that
+// case a single mounted repository is a useful default.
 func Candidate(svc compose.Service, repos []workspace.Repo) []string {
 	if svc.WorkingDir != "" {
 		best := -1
@@ -32,6 +31,20 @@ func Candidate(svc compose.Service, repos []workspace.Repo) []string {
 		if name, ok := repoHolding(svc.Context, repos); ok {
 			return []string{name}
 		}
+	}
+	var mounted string
+	for _, m := range svc.Mounts {
+		name, ok := repoHolding(m.Source, repos)
+		if !ok {
+			continue
+		}
+		if mounted != "" && name != mounted {
+			return []string{}
+		}
+		mounted = name
+	}
+	if mounted != "" {
+		return []string{mounted}
 	}
 	return []string{}
 }

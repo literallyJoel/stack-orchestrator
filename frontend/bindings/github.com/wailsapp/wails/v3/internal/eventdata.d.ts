@@ -7,6 +7,9 @@ import type { Events } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import type * as activity$0 from "../../../../literallyJoel/stack-orchestrator/internal/activity/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import type * as approvals$0 from "../../../../literallyJoel/stack-orchestrator/internal/approvals/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -33,6 +36,7 @@ import type * as stats$0 from "../../../../literallyJoel/stack-orchestrator/inte
 declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
+            "activity.item": activity$0.Item;
             "annotations.changed": coreapi$0.AnnotationChange;
             "approval.closed": approvals$0.Closed;
             "approval.requested": approvals$0.Request;

@@ -1,0 +1,38 @@
+/* The dashboard's layout editor, display mode and browser shell. */
+
+/* The dashboard-only browser keeps 16px at the sides on a phone, as the app's pages do. */
+.app-shell[data-mode="dashboard"] {
+  width: min(100% - 2rem, 160rem);
+  padding-top: 1rem;
+}
+
+.dashboard-frame { transition: opacity 120ms; }
+.dashboard-frame[data-dragging] { opacity: 0.75; }
+.dashboard-grid[data-reordering] { cursor: grabbing; user-select: none; }
+.dashboard-grid[data-reordering] .dashboard-frame { cursor: grabbing; }
+.dashboard-frame-grip {
+  width: 0.5rem;
+  height: 1rem;
+  flex: none;
+  opacity: 0.6;
+  background: radial-gradient(circle, currentColor 0.9px, transparent 1.3px) 0 0 / 0.25rem 0.33rem;
+  cursor: grab;
+}
+
+/*
+ * Display mode: the whole window, with larger type (the overlay sets the
+ * root's font size, which rem units follow) and cards that stand out. It is
+ * for a screen across a room, in the user's theme.
+ */
+.dashboard-display { background: var(--background); }
+.dashboard-display [data-slot="card"] {
+  border-color: var(--foreground);
+  box-shadow: none;
+}
+.dashboard-display [data-slot="card-title"] { font-size: 1.1rem; }
+.dashboard-display [data-slot="card"] { font-size: 1rem; }
+.dashboard-display [data-slot="table"] { font-size: 0.95rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-frame { transition: none; }
+}

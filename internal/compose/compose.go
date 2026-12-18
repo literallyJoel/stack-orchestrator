@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
@@ -138,6 +139,18 @@ type Service struct {
 	// Healthcheck is whether the service defines a health check that is on.
 	Healthcheck bool              `json:"healthcheck,omitempty"`
 	Labels      map[string]string `json:"labels,omitempty"`
+	// Ports are the container ports the service publishes on the host.
+	Ports []Port `json:"ports,omitempty"`
+}
+
+// Port is a container port a service publishes on the host.
+type Port struct {
+	// HostIP is the address it is bound to on the host, or "" for all.
+	HostIP    string `json:"hostIp,omitempty"`
+	Published int    `json:"published"`
+	Target    int    `json:"target"`
+	// Protocol is tcp or udp.
+	Protocol string `json:"protocol"`
 }
 
 type Mount struct {
@@ -169,7 +182,13 @@ func ParseServices(out []byte) ([]Service, error) {
 				Test    []string `json:"test"`
 				Disable bool     `json:"disable"`
 			} `json:"healthcheck"`
-			Labels  map[string]string `json:"labels"`
+			Labels map[string]string `json:"labels"`
+			Ports  []struct {
+				HostIP    string `json:"host_ip"`
+				Target    int    `json:"target"`
+				Published string `json:"published"`
+				Protocol  string `json:"protocol"`
+			} `json:"ports"`
 			Volumes []struct {
 				Type   string `json:"type"`
 				Source string `json:"source"`
@@ -189,6 +208,12 @@ func ParseServices(out []byte) ([]Service, error) {
 		}
 		if svc.Build != nil {
 			sv.Context = svc.Build.Context
+		}
+		for _, p := range svc.Ports {
+			// A port with no number, or a range, is chosen by docker, so it is not known here.
+			if published, err := strconv.Atoi(p.Published); err == nil && published > 0 {
+				sv.Ports = append(sv.Ports, Port{HostIP: p.HostIP, Published: published, Target: p.Target, Protocol: p.Protocol})
+			}
 		}
 		for _, v := range svc.Volumes {
 			if v.Type == "bind" {

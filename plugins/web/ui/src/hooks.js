@@ -1,0 +1,61 @@
+import { useEffect, useState } from "react";
+import { call, can } from "@stack-orchestrator/ui-sdk";
+
+/** The current time, renewed every `everyMs`, so "5 min ago" keeps counting. */
+export function useNow(everyMs = 30_000) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), everyMs);
+    return () => clearInterval(timer);
+  }, [everyMs]);
+  return now;
+}
+
+/**
+ * Whether `value` is still missing after `afterMs`. The SDK's hooks keep their
+ * last value and say nothing of a failure, so a value that never comes is how
+ * a card knows the server is not answering.
+ */
+export function useUnanswered(value, afterMs = 15_000) {
+  const [late, setLate] = useState(false);
+  const missing = value === undefined;
+  useEffect(() => {
+    if (!missing) {
+      setLate(false);
+      return undefined;
+    }
+    const timer = setTimeout(() => setLate(true), afterMs);
+    return () => clearTimeout(timer);
+  }, [missing, afterMs]);
+  return missing && late;
+}
+
+/**
+ * What the deploy plugin says the stack runs now: `{ commits, ref }` of its
+ * current rollout, `null` when it has rolled nothing out, and `undefined` while
+ * unknown or when the plugin is off or not allowed here (no deploy plugin means
+ * no comparison, not an error). Read every 30 seconds while the page is shown.
+ */
+export function useDeployed(stackId) {
+  const [deployed, setDeployed] = useState();
+  useEffect(() => {
+    if (!stackId || !can("deploy.Status")) return undefined;
+    let live = true;
+    const load = () => {
+      if (document.visibilityState === "hidden") return;
+      call("deploy.Status", stackId).then(
+        (status) => live && setDeployed(status?.current ? { commits: status.current.commits ?? {}, ref: status.current.ref ?? "" } : null),
+        () => live && setDeployed(undefined),
+      );
+    };
+    load();
+    const timer = setInterval(load, 30_000);
+    document.addEventListener("visibilitychange", load);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", load);
+    };
+  }, [stackId]);
+  return deployed;
+}

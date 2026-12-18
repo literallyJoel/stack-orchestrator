@@ -1,0 +1,98 @@
+{
+  "id": "web",
+  "name": "Web access",
+  "version": "0.1.0",
+  "description": "Serves the app in a browser on this machine or through a reverse proxy.",
+  "contracts": { "protocol": "^0.1.0", "coreApi": "^0.1.0", "uiSdk": "^0.1.0" },
+  "dependencies": { "optional": ["deploy"] },
+  "capabilities": ["forwardCalls", "stats"],
+  "server": { "command": ["bin/web"] },
+  "settings": {
+    "type": "object",
+    "properties": {
+      "port": {
+        "type": "integer",
+        "title": "Port",
+        "description": "The port on 127.0.0.1 the app is served on.",
+        "default": 7480,
+        "minimum": 1,
+        "maximum": 65535,
+        "group": "Serving",
+        "restart": "plugin"
+      },
+      "showOnDesktop": {
+        "type": "boolean",
+        "title": "Show the dashboard on the desktop",
+        "description": "Adds the dashboard to this app's navigation. A browser always has it.",
+        "default": false,
+        "group": "Serving",
+        "restart": "app"
+      },
+      "dashboardOnly": {
+        "type": "boolean",
+        "title": "Dashboard only",
+        "description": "Browsers get only the dashboard, whatever their role. The desktop app is unaffected.",
+        "default": false,
+        "group": "Serving"
+      },
+      "dashboardPullRequests": {
+        "type": "boolean",
+        "title": "Show pull requests on the dashboard",
+        "description": "Gives dashboard-only browsers the Git plugin's card of open pull requests. Their titles, branches and CI status may be private.",
+        "default": false,
+        "group": "Serving",
+        "when": "dashboardOnly"
+      },
+      "trustedProxies": {
+        "type": "array",
+        "items": { "type": "string" },
+        "uniqueItems": true,
+        "title": "Trusted proxies",
+        "description": "Addresses of reverse proxies whose user header is believed. A proxy on this machine is 127.0.0.1.",
+        "default": [],
+        "group": "Reverse proxy"
+      },
+      "userHeader": {
+        "type": "string",
+        "title": "User header",
+        "description": "The header a trusted proxy puts the signed-in user's name in.",
+        "default": "X-Forwarded-User",
+        "group": "Reverse proxy"
+      },
+      "admins": {
+        "type": "array",
+        "items": { "type": "string" },
+        "uniqueItems": true,
+        "title": "Admins",
+        "description": "Can do anything. The owner is whoever connects from this machine without a proxy.",
+        "default": ["owner"],
+        "group": "Access"
+      },
+      "operators": {
+        "type": "array",
+        "items": { "type": "string" },
+        "uniqueItems": true,
+        "title": "Operators",
+        "description": "Can also change stacks, overlays and jobs, and deploy.",
+        "default": [],
+        "group": "Access"
+      },
+      "viewers": {
+        "type": "array",
+        "items": { "type": "string" },
+        "uniqueItems": true,
+        "title": "Viewers",
+        "description": "Can only look. Anyone in no list has no access.",
+        "default": [],
+        "group": "Access"
+      }
+    }
+  },
+  "ui": {
+    "placements": [
+      { "id": "dashboard", "slot": "page", "label": "Dashboard", "component": "Dashboard" },
+      { "id": "dashboardWeb", "slot": "nav.item", "label": "Dashboard", "page": "dashboard", "icon": "layout-dashboard", "accent": "pink", "hosts": ["web"] },
+      { "id": "dashboardDesktop", "slot": "nav.item", "label": "Dashboard", "page": "dashboard", "icon": "layout-dashboard", "accent": "pink", "hosts": ["desktop"], "when": "showOnDesktop" }
+    ]
+  }
+}

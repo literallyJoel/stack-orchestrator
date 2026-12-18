@@ -285,6 +285,11 @@ func (d *Deps) saveStack(ctx context.Context, root string, st config.Stack, chec
 			if st.Strategies == nil {
 				st.Strategies, st.StrategyFallback = current.Strategies, current.StrategyFallback
 			}
+			// The stack form sends the endpoints the dashboard probes only once
+			// they are edited: none keeps them, and an empty list clears them.
+			if st.Endpoints == nil {
+				st.Endpoints, st.EndpointsOnly = current.Endpoints, current.EndpointsOnly
+			}
 		}
 		set.PutStack(st)
 		if set.ActiveStackID == "" {

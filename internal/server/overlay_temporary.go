@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/literallyJoel/stack-orchestrator/internal/activity"
 	"github.com/literallyJoel/stack-orchestrator/internal/config"
 	"github.com/literallyJoel/stack-orchestrator/internal/identity"
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
@@ -109,16 +110,9 @@ func cloneEnv(env map[string]string) map[string]string {
 	return maps.Clone(env)
 }
 
-// checkTemporaryBranches requires every repo to be listed once, on a branch
-// that exists. A temporary overlay never makes a branch, since there would be
-// nothing to show.
+// A temporary overlay never makes a branch, since there would be nothing to show.
 func checkTemporaryBranches(ctx context.Context, root string, repos []config.OverlayRepo) error {
-	seen := map[string]bool{}
 	for _, r := range repos {
-		if seen[r.Repo] {
-			return fmt.Errorf("%s is listed twice", r.Repo)
-		}
-		seen[r.Repo] = true
 		branches, err := workspace.Branches(ctx, workspace.RepoPath(root, r.Repo))
 		if err != nil {
 			return fmt.Errorf("%s: %w", r.Repo, err)
@@ -283,6 +277,8 @@ func (s *OverlayService) retireAfterSwitch(ctx context.Context, root string, o c
 	log("== ending temporary overlay " + o.ID)
 	if err := s.retire(ctx, root, o, workspace.RemoveClean, nil, log); err != nil {
 		log(fmt.Sprintf("the temporary overlay %s was kept: %v. End it from the Overlays tab to stash or discard its changes", o.ID, err))
+	} else {
+		s.d.note(activity.Item{Kind: activity.TemporaryEnded, Overlay: o.ID, Message: "Ended temporary overlay " + o.ID})
 	}
 	s.d.emit(ConfigChangedEvent, true)
 }
@@ -340,6 +336,8 @@ func (s *OverlayService) EndTemporary(id string, mode workspace.RemovalMode, rev
 			}
 		}
 		var back jobs.Func
+		ended := "Ended temporary overlay " + o.ID
+		stackID := ""
 		if set.ActiveOverlayID == o.ID {
 			stack, err := set.FindStack(set.ActiveStackID)
 			if err != nil {
@@ -357,6 +355,12 @@ func (s *OverlayService) EndTemporary(id string, mode workspace.RemovalMode, rev
 				return overlayJob{}, err
 			}
 			back = s.switchFunc(root, stack, active, target)
+			stackID = stack.ID
+			if target.ID == "" {
+				ended += " and went back to the main checkouts"
+			} else {
+				ended += " and switched back to overlay " + target.ID
+			}
 		}
 		return overlayJob{"end temporary overlay " + o.ID, "Temporary overlay ended", func(ctx context.Context, log func(string)) error {
 			if back != nil {
@@ -369,6 +373,7 @@ func (s *OverlayService) EndTemporary(id string, mode workspace.RemovalMode, rev
 			if err != nil {
 				return fmt.Errorf("the temporary overlay is no longer running, but it was not fully removed and stays in the Overlays tab: %w", err)
 			}
+			s.d.note(activity.Item{Kind: activity.TemporaryEnded, Overlay: o.ID, Stack: stackID, Message: ended})
 			return nil
 		}}, nil
 	})
