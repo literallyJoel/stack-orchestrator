@@ -3,14 +3,41 @@
   "name": "Web access",
   "version": "0.1.0",
   "description": "Serves the app in a browser on this machine, through a reverse proxy or through the optional Tailscale plugin.",
-  "contracts": { "protocol": "^0.1.0", "coreApi": "^0.1.0", "uiSdk": "^0.1.0" },
-  "dependencies": { "optional": ["deploy", "tailscale"] },
-  "contributes": [{ "point": "tailscale.https", "version": "^0.1.0" }],
-  "features": [
-    { "id": "tailnet", "label": "Tailnet access", "plugins": ["tailscale"] }
+  "contracts": {
+    "protocol": "^0.1.0",
+    "coreApi": "^0.1.0",
+    "uiSdk": "^0.1.0"
+  },
+  "dependencies": {
+    "optional": [
+      "deploy",
+      "tailscale"
+    ]
+  },
+  "contributes": [
+    {
+      "point": "tailscale.https",
+      "version": "^0.1.0"
+    }
   ],
-  "capabilities": ["forwardCalls", "stats"],
-  "server": { "command": ["bin/web"] },
+  "features": [
+    {
+      "id": "tailnet",
+      "label": "Tailnet access",
+      "plugins": [
+        "tailscale"
+      ]
+    }
+  ],
+  "capabilities": [
+    "forwardCalls",
+    "stats"
+  ],
+  "server": {
+    "command": [
+      "bin/web"
+    ]
+  },
   "settings": {
     "type": "object",
     "properties": {
@@ -49,7 +76,9 @@
       },
       "trustedProxies": {
         "type": "array",
-        "items": { "type": "string" },
+        "items": {
+          "type": "string"
+        },
         "uniqueItems": true,
         "title": "Trusted proxies",
         "description": "Addresses of reverse proxies whose user header is believed. A proxy on this machine is 127.0.0.1.",
@@ -65,16 +94,22 @@
       },
       "admins": {
         "type": "array",
-        "items": { "type": "string" },
+        "items": {
+          "type": "string"
+        },
         "uniqueItems": true,
         "title": "Admins",
         "description": "Can do anything. The owner is whoever connects from this machine without a proxy.",
-        "default": ["owner"],
+        "default": [
+          "owner"
+        ],
         "group": "Access"
       },
       "operators": {
         "type": "array",
-        "items": { "type": "string" },
+        "items": {
+          "type": "string"
+        },
         "uniqueItems": true,
         "title": "Operators",
         "description": "Can also change stacks, overlays and jobs, and deploy.",
@@ -83,7 +118,9 @@
       },
       "viewers": {
         "type": "array",
-        "items": { "type": "string" },
+        "items": {
+          "type": "string"
+        },
         "uniqueItems": true,
         "title": "Viewers",
         "description": "Can only look. Anyone in no list has no access.",
@@ -94,9 +131,35 @@
   },
   "ui": {
     "placements": [
-      { "id": "dashboard", "slot": "page", "label": "Dashboard", "component": "Dashboard" },
-      { "id": "dashboardWeb", "slot": "nav.item", "label": "Dashboard", "page": "dashboard", "icon": "layout-dashboard", "accent": "pink", "hosts": ["web"] },
-      { "id": "dashboardDesktop", "slot": "nav.item", "label": "Dashboard", "page": "dashboard", "icon": "layout-dashboard", "accent": "pink", "hosts": ["desktop"], "when": "showOnDesktop" }
+      {
+        "id": "dashboard",
+        "slot": "page",
+        "label": "Dashboard",
+        "component": "Dashboard"
+      },
+      {
+        "id": "dashboardWeb",
+        "slot": "nav.item",
+        "label": "Dashboard",
+        "page": "dashboard",
+        "icon": "layout-dashboard",
+        "accent": "pink",
+        "hosts": [
+          "web"
+        ]
+      },
+      {
+        "id": "dashboardDesktop",
+        "slot": "nav.item",
+        "label": "Dashboard",
+        "page": "dashboard",
+        "icon": "layout-dashboard",
+        "accent": "pink",
+        "hosts": [
+          "desktop"
+        ],
+        "when": "showOnDesktop"
+      }
     ]
   }
 }

@@ -3,14 +3,39 @@
   "name": "Deploy migrations",
   "version": "0.1.0",
   "description": "Run a service's database migrations with its new image before a rollout sends it traffic, and stop the rollout if they fail.",
-  "contracts": {"protocol": "^0.1.0", "coreApi": "^0.1.0", "uiSdk": "^0.1.0"},
-  "capabilities": ["compose", "tools"],
-  "dependencies": {"required": ["deploy"]},
-  "server": {"command": ["bin/deploy-migrations"]},
-  "contributes": [{"point": "core.gate", "version": "^0.1.0"}],
+  "contracts": {
+    "protocol": "^0.1.0",
+    "coreApi": "^0.1.0",
+    "uiSdk": "^0.1.0"
+  },
+  "capabilities": [
+    "compose",
+    "tools"
+  ],
+  "dependencies": {
+    "required": [
+      "deploy"
+    ]
+  },
+  "server": {
+    "command": [
+      "bin/deploy-migrations"
+    ]
+  },
+  "contributes": [
+    {
+      "point": "core.gate",
+      "version": "^0.1.0"
+    }
+  ],
   "ui": {
     "placements": [
-      {"id": "migrations", "slot": "stack.actions", "component": "MigrationsAction", "label": "Migrations"}
+      {
+        "id": "migrations",
+        "slot": "stack.actions",
+        "component": "MigrationsAction",
+        "label": "Migrations"
+      }
     ]
   },
   "methods": [
@@ -18,24 +43,64 @@
       "name": "deploy-migrations.Get",
       "description": "The stack's services and its migration, if it has one.",
       "readOnly": true,
-      "params": [{"name": "stack", "schema": {"type": "string"}}]
+      "params": [
+        {
+          "name": "stack",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
     },
     {
       "name": "deploy-migrations.Set",
       "description": "Makes command, the program and its arguments, the stack's migration, run with the image of one of the stack's services.",
       "params": [
-        {"name": "stack", "schema": {"type": "string"}},
-        {"name": "service", "schema": {"type": "string"}},
-        {"name": "command", "schema": {"type": "array", "items": {"type": "string"}, "minItems": 1}}
+        {
+          "name": "stack",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "service",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "command",
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          }
+        }
       ]
     },
     {
       "name": "deploy-migrations.Clear",
       "description": "Gives the stack no migration.",
-      "params": [{"name": "stack", "schema": {"type": "string"}}]
+      "params": [
+        {
+          "name": "stack",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
     }
   ],
-  "gates": [{"point": "swap.beforeSwitch", "before": ["deploy-checks"]}],
+  "gates": [
+    {
+      "point": "swap.beforeSwitch",
+      "before": [
+        "deploy-checks"
+      ]
+    }
+  ],
   "settings": {
     "type": "object",
     "properties": {
@@ -46,10 +111,21 @@
         "additionalProperties": {
           "type": "object",
           "properties": {
-            "service": {"type": "string"},
-            "command": {"type": "array", "items": {"type": "string"}, "minItems": 1}
+            "service": {
+              "type": "string"
+            },
+            "command": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            }
           },
-          "required": ["service", "command"],
+          "required": [
+            "service",
+            "command"
+          ],
           "additionalProperties": false
         }
       }
