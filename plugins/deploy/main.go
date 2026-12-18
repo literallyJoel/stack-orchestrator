@@ -18,6 +18,7 @@ func main() {
 	svc := &Service{p: p, history: &history{path: filepath.Join(p.DataDir(), "history.json")}, running: map[string]Rollout{}}
 	p.OnConnect(func(context.Context) error { return svc.history.upgrade(p.AppDir()) })
 	p.Register(svc)
+	p.ProvideLogs(svc.logEntries)
 	p.Handle("deploy.rollout", svc.rolloutTool)
 	p.Handle("core.swapStrategy.Swap", svc.swap)
 	if err := p.Run(context.Background()); err != nil {

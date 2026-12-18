@@ -14,7 +14,10 @@
       "description": "Runs a plugin's own steps at the stages of a rollout. Its contract is docs/deploy-step.md in the plugin's folder."
     }
   ],
-  "contributes": [{"point": "core.swapStrategy", "version": "^0.1.0"}],
+  "contributes": [
+    {"point": "core.swapStrategy", "version": "^0.1.0"},
+    {"point": "core.logSource", "version": "^0.1.0"}
+  ],
   "strategy": {"name": "Blue-green", "requires": {"healthcheck": true, "label": "traefik.enable"}},
   "ui": {
     "placements": [

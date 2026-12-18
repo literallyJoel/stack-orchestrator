@@ -171,17 +171,24 @@ func (s *Service) wasCancelled(ctx context.Context, id string) bool {
 }
 
 func (s *Service) Status(stack string) (Status, error) {
+	status, _, err := s.snapshot(stack)
+	return status, err
+}
+
+// Read both under the same lock. A rollout can move from running to history
+// between separate reads, leaving a gap or a duplicate on the timeline.
+func (s *Service) snapshot(stack string) (Status, attempts, error) {
 	key, err := stackstate.Current(s.p.AppDir(), stack)
 	if err != nil {
-		return Status{}, err
+		return Status{}, nil, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	all, err := s.history.read()
 	if err != nil {
-		return Status{}, err
+		return Status{}, nil, err
 	}
-	return s.status(key, all[key]), nil
+	return s.status(key, all[key]), all[key], nil
 }
 
 // status is called with mu held so the running job and history agree.
@@ -232,14 +239,8 @@ func (s *Service) Overview(ctx context.Context) ([]StackDeployments, error) {
 
 // History lists the stack's finished rollouts and rollbacks, newest first.
 func (s *Service) History(stack string) ([]Rollout, error) {
-	key, err := stackstate.Current(s.p.AppDir(), stack)
-	if err != nil {
-		return nil, err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	all, err := s.history.read()
-	return all[key].list(), err
+	_, past, err := s.snapshot(stack)
+	return past.list(), err
 }
 
 type rolloutInput struct {
