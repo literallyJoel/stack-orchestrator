@@ -1,0 +1,154 @@
+{
+  "id": "handoff",
+  "name": "Handoffs",
+  "version": "0.1.0",
+  "description": "Hand repo work to a command-line agent, or to a plugin that takes handoffs, with backups when a run fails.",
+  "contracts": {"protocol": "^0.1.0", "coreApi": "^0.1.0", "uiSdk": "^0.1.0"},
+  "dependencies": {"required": ["agents"]},
+  "server": {"command": ["bin/handoff"]},
+  "extensionPoints": [
+    {
+      "name": "handoff.provider",
+      "kind": "additive",
+      "version": "0.1.0",
+      "description": "Takes handoffs beside the command-line agents. Its contract is docs/handoff-provider.md in the plugin's folder."
+    }
+  ],
+  "methods": [
+    {
+      "name": "handoff.Overview",
+      "description": "Where handoffs go: the saved choices, every provider and whether it is ready, and the default the buttons use.",
+      "readOnly": true,
+      "result": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "type": "object",
+            "properties": {
+              "defaultProvider": {"type": "string"},
+              "backupProviders": {"type": "array", "items": {"type": "string"}},
+              "runtimeMode": {"type": "string"},
+              "cliModels": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {"model": {"type": "string"}, "backups": {"type": "array", "items": {"type": "string"}}}
+                }
+              }
+            }
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {"type": "string"},
+                "name": {"type": "string"},
+                "plugin": {"type": "boolean"},
+                "ready": {"type": "boolean"},
+                "note": {"type": "string"}
+              }
+            }
+          },
+          "default": {"type": "string"},
+          "maxBackups": {"type": "integer"},
+          "modes": {
+            "type": "array",
+            "items": {"type": "object", "properties": {"value": {"type": "string"}, "label": {"type": "string"}}}
+          }
+        }
+      }
+    },
+    {
+      "name": "handoff.SetSettings",
+      "description": "Saves the default provider, the backup providers, the run mode and each command-line agent's models.",
+      "params": [
+        {
+          "name": "settings",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "defaultProvider": {"type": "string"},
+              "backupProviders": {"type": "array", "items": {"type": "string"}},
+              "runtimeMode": {"type": "string"},
+              "cliModels": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {"model": {"type": "string"}, "backups": {"type": "array", "items": {"type": "string"}}}
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "handoff.Options",
+      "description": "What a handoff of the repo to a provider plugin can choose from, as the provider gives it.",
+      "readOnly": true,
+      "params": [
+        {"name": "provider", "schema": {"type": "string"}},
+        {"name": "repoPath", "schema": {"type": "string"}}
+      ],
+      "result": {
+        "type": "object",
+        "properties": {
+          "modes": {
+            "type": "array",
+            "items": {"type": "object", "properties": {"value": {"type": "string"}, "label": {"type": "string"}}}
+          },
+          "choice": {}
+        }
+      }
+    },
+    {
+      "name": "handoff.Start",
+      "description": "Starts a handoff as a job. Fields left out take the saved defaults.",
+      "params": [
+        {
+          "name": "request",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "title": {"type": "string"},
+              "prompt": {"type": "string"},
+              "repoPath": {"type": "string"},
+              "provider": {"type": "string"},
+              "runtimeMode": {"type": "string"},
+              "choice": {},
+              "cliModel": {"type": "string"}
+            },
+            "required": ["title", "prompt", "repoPath"]
+          }
+        }
+      ],
+      "result": {
+        "type": "object",
+        "format": "job",
+        "properties": {
+          "id": {"type": "string"},
+          "title": {"type": "string"},
+          "status": {"enum": ["running", "succeeded", "failed", "cancelled"]},
+          "startedAt": {"type": "string"},
+          "endedAt": {"type": "string"},
+          "error": {"type": "string"}
+        }
+      }
+    }
+  ],
+  "ui": {
+    "placements": [
+      {"id": "repo", "slot": "repo.actions", "component": "HandoffButton", "label": "Hand off"},
+      {"id": "worktree", "slot": "worktree.actions", "component": "WorktreeHandoff", "label": "Hand off"},
+      {
+        "id": "providers",
+        "slot": "settings.section",
+        "category": "handoffs",
+        "component": "ProvidersCard",
+        "label": "Providers",
+        "description": "Set the default and backup providers for Commit and Merge handoffs."
+      }
+    ]
+  }
+}

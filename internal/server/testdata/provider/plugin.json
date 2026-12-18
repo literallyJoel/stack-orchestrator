@@ -1,0 +1,9 @@
+{
+  "id": "provider",
+  "name": "Fake provider",
+  "version": "0.1.0",
+  "contracts": {"protocol": "^0.1.0", "coreApi": "^0.1.0"},
+  "dependencies": {"optional": ["handoff"]},
+  "contributes": [{"point": "handoff.provider", "version": "^0.1.0"}],
+  "server": {"command": ["bin/provider"]}
+}
