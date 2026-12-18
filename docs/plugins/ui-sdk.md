@@ -1,0 +1,309 @@
+# UI SDK
+
+Version: 0.1.0
+
+Deprecation: a deprecated method, argument, event, field or prop keeps working
+for at least one minor release after the one that deprecates it, and logs a
+warning each time it is used.
+
+What a plugin's UI bundle gets from the app: the slots it can fill and the props
+each passes, the method client, events, dialogs, toasts, navigation and the
+host's capabilities. Versions follow `protocol.md`, "Versions";
+`frontend/src/sdk/ui-sdk.golden.d.ts` holds the types of this version.
+
+## Loading
+
+The app fetches a plugin's bundle from the server it is connected to and serves
+each chunk at a stable URL, `/plugins/<id>/<version>/<name>.js`. A placement's
+`component` names a chunk whose default export is a React component. The app
+preloads the module when the slot is first drawn. Once `style.css` has loaded,
+it calls `import()` and passes the component the slot's props.
+
+A bundle is the `ui/` folder of the plugin's archive: each file named by its
+SHA-256, and `chunks.json`, which maps each stable name (`Badge.js`,
+`style.css`) to the hash of its file. The app fetches only the files it does
+not already have, checks each one's hash, and keeps them for 30 days after
+their last use, or until it holds more than 200 MB.
+
+Bundles import shared modules from fixed URLs instead of bundling their own, so
+there is one React and one SDK:
+
+| Import | URL |
+| --- | --- |
+| `react` | `/sdk/react.js` |
+| `react/jsx-runtime` | `/sdk/react-jsx-runtime.js` |
+| `@stack-orchestrator/ui-sdk` | `/sdk/ui-sdk.js` |
+| Bandstand components | `/sdk/bandstand/<name>.js` |
+
+Plugins import UI components only from `/sdk/bandstand/`, never from the app.
+`<name>` is the component's file name in Bandstand's registry, such as
+`/sdk/bandstand/button.js`. Plugins do not import `react-dom`: dialogs open
+with `openDialog`.
+
+### Building a bundle
+
+Build with Vite, with one entry per placement component, and then run
+`scripts/plugin-chunks.mjs <plugin id> dist` from the plugin's UI project,
+which turns the build into a bundle. The build must:
+
+- Leave the shared modules out (`build.rolldownOptions.external`, with any
+  `/sdk/` URL the plugin imports) and map their package names to their URLs
+  (`output.paths`).
+- Keep stable, flat names: `entryFileNames`, `chunkFileNames` and
+  `assetFileNames` without a hash or folder (`[name].js`, `[name][extname]`),
+  so chunks import each other by stable URL. Set `build.modulePreload: false`.
+- Keep the entries' exports (`preserveEntrySignatures: "strict"`).
+
+## Styles
+
+Each placement renders inside a container with `data-plugin="<id>"`, and so do
+the plugin's dialogs; the bundle's CSS applies only inside its own containers.
+`plugin-chunks.mjs` joins the build's CSS into `style.css` and prefixes every
+selector with `:where([data-plugin="<id>"])`, which adds no specificity, so the
+plugin's utilities rank with the app's own. Content a plugin passes to other
+popups, such as a Bandstand combobox's list, renders outside its containers and
+gets only Bandstand's own styles.
+
+Bundles ship Tailwind utilities only, with no preflight and no theme: colours,
+radii and fonts come from the CSS variables of Bandstand's theme, and those
+variable names are part of this contract. A bundle's Tailwind entry:
+
+```css
+@import "tailwindcss/theme.css" theme(reference inline);
+@import "tailwindcss/utilities.css" layer(utilities) source("./src");
+@custom-variant dark (&:where(.dark, .dark *));
+@theme inline reference {
+  --color-primary: var(--primary);
+  /* …each Bandstand token the plugin uses */
+}
+```
+
+`theme(reference inline)` writes Tailwind's own values into the utilities, since
+the app defines only the theme variables it uses itself.
+
+## Slots
+
+A slot draws every placement for it, sorted by `order` and then by plugin ID,
+after the app's own content. Each placement has its own error boundary, which
+shows an inline error with the placement's `label` instead of breaking the
+screen. Placements whose `hosts` leave out the current host, or that `require` a
+capability the host lacks, are not drawn.
+
+```ts
+type Annotations = Record<string, unknown>; // keyed "<plugin id>.<name>"
+
+type RepoItem = {
+  name: string;
+  path: string;
+  branch: string; // "" when detached
+  ahead: number;
+  behind: number;
+  changed: number; // files with local changes
+  conflicted: number;
+};
+type WorktreeItem = { repo: string; branch: string; path: string };
+type OverlayItem = {
+  id: string;
+  active: boolean;
+  repos: { repo: string; branch: string }[];
+  annotations: Annotations;
+};
+type ServiceItem = { stackId: string; name: string };
+type StackItem = { id: string; name: string; active: boolean };
+type SavedServer = {
+  id: string; // "" for a server not yet saved
+  transport: string; // the plugin ID of the transport that reaches it
+  label?: string; // shown in the server picker
+  settings?: unknown; // the transport's own
+};
+```
+
+| Slot | Kind | Props | Notes |
+| --- | --- | --- | --- |
+| `repo.actions` | Additive, per item | `{ repo: RepoItem }` | |
+| `worktree.actions` | Additive, per item | `{ worktree: WorktreeItem }` | |
+| `overlay.actions` | Additive, per item | `{ overlay: OverlayItem }` | |
+| `service.actions` | Additive, per item | `{ service: ServiceItem }` | |
+| `stack.actions` | Additive, per item | `{ stack: StackItem }` | |
+| `overlay.badges` | Additive, per item | `{ overlay: OverlayItem }` | |
+| `settings.category` | Additive | — | No component: adds a category, named by `label`, that `settings.section` placements can use. Its optional `icon` and `accent` (`manifest.md`) style its tab and its sections |
+| `settings.section` | Additive, inside a category | `{}` | Drawn as a section titled by `label`, with `description` under it; with `"category": "plugin"`, drawn in the plugin's card on the Plugins page instead of its generic settings form |
+| `setup.step` | Additive | `{}` | Drawn as a numbered step titled by `label`, with `description`. The app's steps have orders 100 (workspace) and 300 (stack); the `agents` plugin's is 200 |
+| `nav.item` | Additive | — | No component: a navigation entry that opens the plugin's `page` placement. Its optional `icon` and `accent` (`manifest.md`) set the tab's icon and colour. The user can move any tab, so `order` only sets where a new one starts: after the app's own tabs, and always before Settings |
+| `nav.header` | Exclusive, the user picks | `{ server: { label: string } }` | With none picked, the app draws its own header |
+| `page` | Additive, routed | `{ params: Record<string, string> }` | Opened by `navigate` or a `nav.item` |
+| `dashboard.card` | Additive | `{ stack: StackItem }` | A card on the dashboard (see below) |
+| `background` | Additive, no visible UI | `{}` | Mounted once while the app runs, for work such as toasts on events |
+| `connection.targetForm` | Additive, one per transport | `{ server: SavedServer; onChange: (server: SavedServer) => void; error?: string }` | The fields of a transport's saved server (see below) |
+
+`dashboard.card` is a core slot, not the dashboard plugin's own, so a plugin
+that adds a card names no owner in `dependencies`. The `web` plugin's
+`Dashboard` page draws the cards with the SDK's `DashboardCards`, after its own,
+in a grid of two columns on wide screens. A placement's `columns` is 1 (the
+default) or 2; a card of 2 spans the grid. `stack` is the active stack.
+
+`connection.targetForm` is how a transport plugin (`desktop-api.md`,
+"Transports") lets the user add and edit the saved servers that use it. The
+placement's plugin is the transport, and its `label` names the kind of server,
+such as "SSH server": the server dialog offers "Add <label>", and draws the
+placement of the transport a saved server uses when the user edits it. The
+component draws the server's fields, its name and its transport's settings, in
+the dialog's form, and passes `onChange` the server it now describes. The
+dialog keeps the Save, Back and Remove buttons, saves what `onChange` last
+gave, and shows the error the transport's `IsLocal` answers with for settings
+it can't use (`desktop-api.md`, "Transports"). Only the desktop app draws it,
+in its server dialog, which works with no server connected.
+`error` is the message the app's last attempt to connect to this server failed
+with, if it did, so the form can offer a fix, such as installing the server on
+a host that has none.
+
+The `*.actions` slots draw an `inline` placement as a button in the item's row
+and a `menu` placement as an item in its ⋯ menu; the component renders the
+button or menu item itself. Item slots re-render when the item or its
+annotations change.
+
+A plugin-defined slot is named `<owner>.<name>`, and its props are specified by
+its owner, whose UI draws it with `PluginSlot`. A placement lists the owner in
+`dependencies`. The `handoff` plugin's form draws `handoff.providerOptions`,
+whose props `plugins/handoff/docs/handoff-provider.md` specifies.
+
+## The SDK
+
+```ts
+import type { ReactNode } from "react";
+
+export const version: string; // "0.1.0"
+
+// Calls a plugin method, <id>.<Method>, with positional arguments: on this
+// computer when it is one of the desktop part's methods, on the server otherwise.
+export function call<T = unknown>(method: string, ...args: unknown[]): Promise<T>;
+
+// The error call rejects with; code and data as in protocol.md "Errors".
+export class CallError extends Error {
+  code: number;
+  data?: unknown;
+}
+
+// Listens for a plugin event, <id>.<name>. Returns a function that stops listening.
+export function onEvent<T = unknown>(name: string, fn: (data: T) => void): () => void;
+
+export type Job = {
+  id: string;
+  title: string;
+  status: "running" | "succeeded" | "failed" | "cancelled";
+  startedAt: string;
+  endedAt: string;
+  error?: string;
+};
+
+// Follows a job, such as one a plugin method returned: its latest state and output lines.
+export function useJob(id: string | null): { job?: Job; lines: string[] };
+export function cancelJob(id: string): Promise<void>;
+
+// Every job the app knows of.
+export function useJobs(): Job[];
+
+// Returns watchJob, which shows a toast when the job ends, as the app does for
+// its own jobs.
+export function useWatchJob(): (id: string, notice: { title: string; description: string }) => void;
+
+type ContainerStats = {
+  service: string;
+  container: string;
+  cpuPercent: number; // of one CPU
+  memoryBytes: number;
+  memoryLimitBytes: number;
+  networkInBytes: number;
+  networkOutBytes: number;
+  restarts: number;
+};
+type HostStats = {
+  cpuPercent: number; // of all CPUs
+  memoryUsedBytes: number;
+  memoryTotalBytes: number;
+  diskUsedBytes: number;
+  diskTotalBytes: number;
+};
+export type StatsSnapshot = {
+  time: string;
+  stackId: string;
+  containers: ContainerStats[]; // empty when the stack is not running
+  host: HostStats;
+};
+
+// The active stack's latest stats, or undefined until the first arrives. While
+// the component is mounted the app asks the server for a sample every 5 seconds.
+export function useStats(): StatsSnapshot | undefined;
+
+// Draws the dashboard.card placements as cells of the page's grid.
+export function DashboardCards(props: { stack: StackItem }): ReactNode;
+
+// Draws the placements of a plugin-defined slot, <owner>.<name>, for the
+// owner's UI: every plugin's, or only plugin's when it is given.
+export function PluginSlot(props: { name: string; plugin?: string; props: object }): ReactNode;
+
+// Parts that several plugins' UIs draw the same way, so a bundle needs no copy
+// of its own.
+// A line of status text, with a spinner while busy.
+export function InlineStatus(props: { text: string; busy?: boolean }): ReactNode;
+// A button that opens a confirmation dialog, and runs onConfirm if it is accepted.
+export function ConfirmButton(props: {
+  label: string;
+  title: string;
+  description?: string;
+  confirmLabel: string;
+  confirmVariant?: "default" | "destructive"; // default "default"
+  disabled?: boolean;
+  onConfirm: () => void;
+}): ReactNode;
+// A native select; its options are its children.
+export function Select(props: { value: string; onChange: (value: string) => void; children: ReactNode }): ReactNode;
+
+// Opens a dialog through the app's portal. render receives close, which ends
+// the dialog with an optional result; dismissing it gives undefined.
+export function openDialog<R>(
+  render: (close: (result?: R) => void) => ReactNode,
+  options: { title: string; description?: string },
+): Promise<R | undefined>;
+
+export function toast(message: string, options?: { tone?: "info" | "success" | "error" }): void;
+
+// Opens a page placement, "<plugin id>.<placement id>".
+export function navigate(to: { page: string; params?: Record<string, string> }): void;
+
+export type HostCapabilities = {
+  editor: boolean;
+  terminal: boolean;
+  keychain: boolean;
+  transports: boolean;
+  nativeMenus: boolean;
+};
+
+// Whether the signed-in user's role allows a method, a plugin's
+// "<id>.<Method>". Hide the actions it does not.
+export function can(method: string): boolean;
+
+export const host: {
+  kind: "desktop" | "web";
+  capabilities: HostCapabilities;
+  openURL(url: string): Promise<void>;
+  copyText(text: string): Promise<void>;
+  openTerminal(command: string): Promise<void>;
+};
+```
+
+- `call` reaches plugin methods only. The app's services are not part of the
+  SDK; core data a plugin's UI needs comes through slot props. A method the
+  manifest lists under `desktop.methods` goes to the plugin's desktop part on
+  this computer, when the plugin is installed here; any other goes through the
+  server, like the app's own calls. So a desktop plugin's UI, such as a
+  transport's form, reaches its desktop part with no server connected.
+- `onEvent` receives plugin events only. Jobs are followed with `useJob`.
+- `host.openTerminal` opens a terminal window on this computer that runs a
+  shell command line on the server the app is connected to, over SSH when the
+  server is remote. Check `host.capabilities.terminal` first: a browser has no
+  terminal to open.
+- On the desktop every host capability is `true`, and `can` is always `true`.
+  In a browser the server's roles decide (viewer, operator, admin; see
+  `core-api.md`, "Forward"), and the server refuses a call the role does not
+  allow whether or not the UI hid it.

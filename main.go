@@ -3,6 +3,7 @@
 package main
 
 //go:generate go run ./internal/genproxy
+//go:generate go run ./internal/genweb
 
 import (
 	"embed"

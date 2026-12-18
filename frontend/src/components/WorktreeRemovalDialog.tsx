@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { api, RemovalMode, type JobInfo, type WorktreeRemoval } from "@/lib/api";
+import { RemovalMode, type JobInfo, type WorktreeRemoval } from "@/lib/api";
 import { useActions } from "@/lib/actions";
 import { useAsync } from "@/lib/useAsync";
 import { useInlineJob } from "@/lib/inlineJob";
-import { errorMessage } from "@/lib/format";
+import { EditorButton, useEditor } from "@/lib/editor";
+import { capabilities } from "@/lib/host";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { InlineStatus } from "./InlineStatus";
@@ -13,44 +14,59 @@ type Props = {
   title: string;
   icon?: ReactNode;
   disabled?: boolean;
+  /** Replaces the text under the title. */
+  description?: string;
+  /** The button that removes worktrees with no local changes. */
+  confirmLabel?: string;
+  /** The button that closes the dialog and changes nothing. */
+  cancelLabel?: string;
+  /** Ending an overlay still has work to do if its worktrees are already gone. */
+  allowEmpty?: boolean;
   load: () => Promise<WorktreeRemoval[]>;
   remove: (mode: RemovalMode, reviews: Record<string, string>) => Promise<JobInfo>;
 };
 
-export function WorktreeRemovalDialog({ label, title, icon, disabled, load, remove }: Props) {
+export function WorktreeRemovalDialog({
+  label, title, icon, disabled, description, confirmLabel = "Remove", cancelLabel = "Keep worktrees", allowEmpty = false, load, remove,
+}: Props) {
   const [open, setOpen] = useState(false);
-  const [discard, setDiscard] = useState(false);
+  const [discardReview, setDiscardReview] = useState<WorktreeRemoval[] | null>(null);
   const [editorError, setEditorError] = useState<string | null>(null);
+  const editor = useEditor();
   const { refreshKey } = useActions();
   const removal = useInlineJob();
   const status = useAsync(() => open ? load() : Promise.resolve([]), `${open}/${removal.finished}/${refreshKey}`);
   const worktrees = status.data ?? [];
+  // Background jobs can replace the preview while the confirmation is open.
+  const discard = discardReview === worktrees;
   const changed = worktrees.some((item) => item.modified.length > 0 || item.untracked.length > 0);
   const blocked = worktrees.some((item) => item.blocked);
   const canStash = worktrees.every((item) => item.canStash);
   const busy = removal.running;
-  const ready = !status.loading && !status.error && !busy && !blocked && worktrees.length > 0;
+  const ready = !status.loading && !status.error && !busy && !blocked && (allowEmpty || worktrees.length > 0);
 
   useEffect(() => {
     if (removal.succeeded) setOpen(false);
-    if (removal.finished) setDiscard(false);
-  }, [removal.finished, removal.succeeded]);
+  }, [removal.succeeded]);
 
-  const run = (mode: RemovalMode) => {
+  const recheck = () => {
+    setDiscardReview(null);
+    setEditorError(null);
+    removal.reset();
+    status.reload();
+  };
+
+  const run = async (mode: RemovalMode) => {
     const reviews = Object.fromEntries(worktrees.map(({ path, reviewId }) => [path, reviewId]));
-    return removal.run(() => remove(mode, reviews));
+    const job = await removal.run(() => remove(mode, reviews));
+    if (!job) status.reload();
   };
 
   return (
     <Dialog open={open} onOpenChange={(value) => {
       if (busy) return;
       setOpen(value);
-      setDiscard(false);
-      setEditorError(null);
-      if (value) {
-        removal.reset();
-        status.reload();
-      }
+      if (value) recheck();
     }}>
       <DialogTrigger render={
         <Button size={icon ? "icon-sm" : "sm"} variant={icon ? "ghost" : "outline"}
@@ -62,7 +78,7 @@ export function WorktreeRemovalDialog({ label, title, icon, disabled, load, remo
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
-            The Git branches stay in the repository. Ignored files are deleted with the worktree.
+            {description ?? "The Git branches stay in the repository. Ignored files are deleted with the worktree."}
           </DialogDescription>
         </DialogHeader>
         {status.loading && <InlineStatus text="Checking files…" busy />}
@@ -83,12 +99,11 @@ export function WorktreeRemovalDialog({ label, title, icon, disabled, load, remo
                     <p className="break-all font-mono text-xs text-muted-foreground">{item.path}</p>
                   </div>
                   <div className="flex flex-wrap gap-1">
-                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => {
-                      setEditorError(null);
-                      void api.openInEditor(item.path).catch((error: unknown) => setEditorError(errorMessage(error)));
-                    }}>
-                      Open in VS Code
-                    </Button>
+                    {capabilities.editor && (
+                      <EditorButton size="sm" variant="ghost" disabled={busy} path={item.path} onOpenError={setEditorError}>
+                        Open in {editor.name}
+                      </EditorButton>
+                    )}
                   </div>
                 </div>
                 {item.blocked && <p className="text-sm text-destructive">{item.blocked}</p>}
@@ -117,25 +132,22 @@ export function WorktreeRemovalDialog({ label, title, icon, disabled, load, remo
           </p>
         )}
         <DialogFooter className="sm:flex-wrap">
-          <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>Keep worktrees</Button>
-          <Button variant="ghost" disabled={busy || status.loading} onClick={() => {
-            setDiscard(false);
-            status.reload();
-          }}>Recheck files</Button>
+          <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>{cancelLabel}</Button>
+          <Button variant="ghost" disabled={busy || status.loading} onClick={recheck}>Recheck files</Button>
           {changed && discard ? (
             <>
-              <Button variant="outline" disabled={busy} onClick={() => setDiscard(false)}>Back</Button>
+              <Button variant="outline" disabled={busy} onClick={() => setDiscardReview(null)}>Back</Button>
               <Button variant="destructive" disabled={!ready} onClick={() => void run(RemovalMode.DiscardAndRemove)}>
                 Discard and remove
               </Button>
             </>
           ) : changed ? (
             <>
-              <Button variant="outline" disabled={!ready} onClick={() => setDiscard(true)}>Discard files…</Button>
+              <Button variant="outline" disabled={!ready} onClick={() => setDiscardReview(worktrees)}>Discard files…</Button>
               <Button disabled={!ready || !canStash} onClick={() => void run(RemovalMode.StashAndRemove)}>Stash and remove</Button>
             </>
           ) : (
-            <Button variant="destructive" disabled={!ready} onClick={() => void run(RemovalMode.RemoveClean)}>Remove</Button>
+            <Button variant="destructive" disabled={!ready} onClick={() => void run(RemovalMode.RemoveClean)}>{confirmLabel}</Button>
           )}
         </DialogFooter>
       </DialogContent>

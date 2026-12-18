@@ -1,6 +1,6 @@
 import { api } from "@/lib/api";
 import { useActions } from "@/lib/actions";
-import { WorkspaceFolderPicker } from "./PathPicker";
+import { WorkspaceFolderPicker } from "./ServerPathPicker";
 
 type Props = {
   root: string;

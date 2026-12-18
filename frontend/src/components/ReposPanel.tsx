@@ -2,10 +2,14 @@ import { useServerKey } from "@/lib/serverConnection";
 import { useEffect, useId, useState } from "react";
 import { AlertTriangle, ArrowDownToLine, ArrowUpRight, Bookmark, ChevronRight, Code, GitBranch, GitCommitHorizontal, RotateCw, Search, Trash2 } from "lucide-react";
 import { api, type RepoStatus } from "@/lib/api";
-import { basename, errorMessage, overlayElementId } from "@/lib/format";
+import { basename, overlayElementId } from "@/lib/format";
 import { useAsync } from "@/lib/useAsync";
 import { useActions } from "@/lib/actions";
+import { Slot } from "@/plugins/Slot";
+import type { RepoItem } from "@/sdk";
 import { useMediaQuery, widePanelQuery } from "@/lib/useMediaQuery";
+import { EditorButton, useEditor } from "@/lib/editor";
+import { can, capabilities } from "@/lib/host";
 import { useTagBrowser, type TaggedItem, type TagPanelProps } from "@/lib/useTagBrowser";
 import type { TagGroupRow, TagRow } from "@/lib/tags";
 import { ItemTags, TagBadges, TaggedList, TagFilters, TagGroupHeading, TagTableCell, tagIndent, tagRowKey } from "./TagBrowser";
@@ -20,6 +24,7 @@ import {
   type RepoTone,
 } from "@/lib/repoState";
 import { Badge } from "@/components/ui/badge";
+import { Surface } from "@/components/ui/surface";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -60,6 +65,7 @@ export default function ReposPanel(tagProps: TagPanelProps) {
   const workspace = useServerKey(tagProps.workspaceRoot ?? "");
   const runFetch = fetchAll.run;
   useEffect(() => {
+    if (!can("WorkspaceService.FetchAll")) return;
     const now = Date.now();
     const previous = lastAutoFetch.get(workspace);
     if (previous !== undefined && now - previous < AUTO_FETCH_WINDOW_MS) return;
@@ -89,16 +95,14 @@ export default function ReposPanel(tagProps: TagPanelProps) {
     groups[repoGroups.findIndex(({ includes }) => includes(repo))].repos.push(repo);
   }
   const { select } = tags;
-  const { rows: tagRows, selectedRow: selectedTagRow, selected } = tags.browse(
+  const { rows: tagRows, selectedRow: selectedTagRow, selected, groupControls } = tags.browse(
     repos, visible, ({ name }) => name, groups.find((group) => group.repos.length > 0)?.repos[0],
   );
   const stale = repos.filter((repo) => repo.hasRemote && fetchedState(repo.fetchedAt, now).stale).length;
   const details = selected && <RepoDetails key={selected.name} id={detailsId} repo={selected} now={now}
-    tagEditor={<ItemTags name={selected.name} label="Repository tags" tags={tags.tagsFor(selected.name)}
-      suggestions={tags.availableTags} onSave={(next) => {
-        select(selected.name, selectedTagRow?.path);
-        return tags.save(selected.name, next);
-      }} />} />;
+    tagEditor={can("SettingsService.EditTags") && (
+        <ItemTags name={selected.name} label="Repository tags" {...tags.editorProps(selected.name, selectedTagRow?.path)} />
+      )} />;
   const renderRepo = (repo: RepoStatus, isSelected: boolean, path?: string | null, depth?: number) => (
     <CheckoutPreview updates={repo.preview ? [repo.preview] : []} trigger={<button type="button" className="repo-list-item service-list-item" aria-pressed={isSelected}
       style={depth !== undefined ? tagIndent(depth) : undefined}
@@ -115,7 +119,7 @@ export default function ReposPanel(tagProps: TagPanelProps) {
 
   return (
     <div className="repos-workspace">
-      <section className="repos-overview surface" aria-labelledby="repos-heading">
+      <Surface render={<section />} className="repos-overview" aria-labelledby="repos-heading">
         <header className="repos-overview-header">
           <div className="flex min-w-0 items-center gap-3">
             <span className="repos-mark" aria-hidden="true"><GitBranch size={24} /></span>
@@ -125,9 +129,11 @@ export default function ReposPanel(tagProps: TagPanelProps) {
             <Button variant="outline" onClick={inventory.reload} disabled={inventory.loading}>
               <RotateCw aria-hidden="true" />Refresh
             </Button>
-            <Button onClick={() => void fetchAll.run(() => api.fetchAllRepos(false))} disabled={fetchAll.running}>
-              <ArrowDownToLine aria-hidden="true" />Fetch all
-            </Button>
+            {can("WorkspaceService.FetchAll") && (
+              <Button onClick={() => void fetchAll.run(() => api.fetchAllRepos(false))} disabled={fetchAll.running}>
+                <ArrowDownToLine aria-hidden="true" />Fetch all
+              </Button>
+            )}
           </div>
         </header>
         {repos.length > 0 && (
@@ -162,28 +168,28 @@ export default function ReposPanel(tagProps: TagPanelProps) {
           </div>
         )}
         {fetchAll.running && <div className="repo-fetch-status"><InlineStatus text="Fetching every repo…" busy /></div>}
-      </section>
+      </Surface>
 
       {fetchAll.error && <p role="alert" className="text-sm text-destructive">{fetchAll.error}</p>}
       {inventory.error && <p role="alert" className="text-sm text-destructive">{inventory.error}</p>}
       {!inventory.data && inventory.loading && (
-        <p className="surface px-4 py-5 text-sm text-muted-foreground">Loading repositories…</p>
+        <Surface render={<p />} className="px-4 py-5 text-sm text-muted-foreground">Loading repositories…</Surface>
       )}
       {inventory.data && repos.length === 0 && (
-        <section className="surface grid gap-1 px-4 py-5">
+        <Surface render={<section />} className="grid gap-1 px-4 py-5">
           <h2 className="font-bold">No repositories found</h2>
           <p className="text-sm text-muted-foreground">Add a Git checkout to the workspace folder and refresh.</p>
-        </section>
+        </Surface>
       )}
 
       {repos.length > 0 && (
-        <section className="repos-browser surface" aria-labelledby="repo-browser-heading">
+        <Surface render={<section />} className="repos-browser" aria-labelledby="repo-browser-heading">
           <div className="repos-toolbar">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <h2 className="section-title" id="repo-browser-heading">Browse repos</h2>
               <span className="text-sm text-muted-foreground">{visible.length} of {repos.length}</span>
             </div>
-            <div className="repo-toolbar-controls">
+            <div className="browser-toolbar-controls">
               <label className="service-search">
                 <span className="sr-only">Search repos</span>
                 <Search size={16} aria-hidden="true" />
@@ -200,7 +206,7 @@ export default function ReposPanel(tagProps: TagPanelProps) {
           ) : view === "table" ? (
             <div className="repos-table">
               <RepoTable rows={tagRows ?? visible.map((repo) => ({ kind: "item", path: null, depth: 0, hidden: false, item: {name: repo.name, tags: [], value: repo} }))}
-                groupControls={tags.groupControls} now={now} onInspect={(name, path) => {
+                groupControls={groupControls} now={now} onInspect={(name, path) => {
                 select(name, path);
                 setView("browse");
                 setFocusDetails(true);
@@ -210,7 +216,7 @@ export default function ReposPanel(tagProps: TagPanelProps) {
             <div className="repos-browser-body">
               <div className="repos-list">
                 {tagRows ? (
-                  <TaggedList rows={tagRows} selected={selectedTagRow} groupControls={tags.groupControls} inlineDetails={!sideBySide && details}
+                  <TaggedList rows={tagRows} selected={selectedTagRow} groupControls={groupControls} inlineDetails={!sideBySide && details}
                     renderItem={(row, isSelected) => renderRepo(row.item.value, isSelected, row.path, row.depth)} />
                 ) : groups.filter((group) => group.repos.length > 0).map((group) => (
                   <section key={group.label} aria-label={group.label}>
@@ -232,7 +238,7 @@ export default function ReposPanel(tagProps: TagPanelProps) {
               {sideBySide && details}
             </div>
           )}
-        </section>
+        </Surface>
       )}
     </div>
   );
@@ -302,6 +308,7 @@ function RepoDetails({ id, repo, now, tagEditor }: { id: string; repo: RepoStatu
               <div className="flex flex-wrap items-center gap-2">
                 {repo.changed > 0 && <CheckpointButton repo={repo} />}
                 <UpdateButton repo={repo} />
+                <Slot name="repo.actions" item={repoItem(repo)} />
               </div>
             </div>
           </>
@@ -352,7 +359,7 @@ function WorktreeList({ repo, worktrees }: { repo: string; worktrees: WorktreeEn
         <div className="grid gap-1.5">
           <h5 className="text-xs font-semibold text-muted-foreground">Overlay worktrees</h5>
           <ul className="repo-worktree-list divide-y rounded-md border">
-            {overlays.map(([id, worktree]) => <OverlayRow key={id} worktree={worktree} id={id} />)}
+            {overlays.map(([id, worktree]) => <OverlayRow key={id} repo={repo} worktree={worktree} id={id} />)}
           </ul>
         </div>
       )}
@@ -401,23 +408,23 @@ function WorktreeLine({
 }
 
 function OpenInEditorButton({ path, name, onError }: { path: string; name: string; onError: (message: string | null) => void }) {
+  const editor = useEditor();
+  if (!capabilities.editor) return null;
   return (
-    <Button
+    <EditorButton
       size="icon-sm"
       variant="ghost"
-      aria-label={`Open ${name} in VS Code`}
-      title="Open in VS Code"
-      onClick={() => {
-        onError(null);
-        api.openInEditor(path).catch((e: unknown) => onError(errorMessage(e)));
-      }}
+      aria-label={`Open ${name} in ${editor.name}`}
+      title={`Open in ${editor.name}`}
+      path={path}
+      onOpenError={onError}
     >
       <Code aria-hidden="true" />
-    </Button>
+    </EditorButton>
   );
 }
 
-function OverlayRow({ worktree, id }: { worktree: WorktreeEntry; id: string }) {
+function OverlayRow({ repo, worktree, id }: { repo: string; worktree: WorktreeEntry; id: string }) {
   const [error, setError] = useState<string | null>(null);
   const { openOverlay } = useActions();
   return (
@@ -444,7 +451,10 @@ function OverlayRow({ worktree, id }: { worktree: WorktreeEntry; id: string }) {
       }
       actions={
         worktree.missing ? null : (
-          <OpenInEditorButton path={worktree.path} name={id} onError={setError} />
+          <>
+            <OpenInEditorButton path={worktree.path} name={id} onError={setError} />
+            <Slot name="worktree.actions" item={{ repo, branch: worktree.branch, path: worktree.path }} />
+          </>
         )
       }
       error={error}
@@ -466,26 +476,34 @@ function WorktreeRow({ repo, worktree }: { repo: string; worktree: WorktreeEntry
         worktree.missing ? <span className="text-xs text-amber-700 dark:text-amber-400">Folder missing</span> : null
       }
       actions={
-        worktree.missing ? (
+        worktree.missing ? can("WorkspaceService.PruneWorktrees") && (
           <Button size="sm" variant="outline" onClick={() => void prune.run(() => api.pruneWorktrees(repo))} disabled={prune.running}>
             Prune
           </Button>
         ) : (
           <>
             <OpenInEditorButton path={worktree.path} name={name} onError={setError} />
-            <WorktreeRemovalDialog
-              label={`Delete worktree ${name}`}
-              icon={<Trash2 aria-hidden="true" />}
-              title={`Remove worktree ${branch}?`}
-              load={async () => [await api.previewWorktreeRemoval(repo, worktree.path)]}
-              remove={(mode, reviews) => api.removeWorktreeWithMode(repo, worktree.path, mode, reviews[worktree.path] ?? "")}
-            />
+            {can("WorkspaceService.RemoveWorktreeWithMode") && (
+              <WorktreeRemovalDialog
+                label={`Delete worktree ${name}`}
+                icon={<Trash2 aria-hidden="true" />}
+                title={`Remove worktree ${branch}?`}
+                load={async () => [await api.previewWorktreeRemoval(repo, worktree.path)]}
+                remove={(mode, reviews) => api.removeWorktreeWithMode(repo, worktree.path, mode, reviews[worktree.path] ?? "")}
+              />
+            )}
+            <Slot name="worktree.actions" item={{ repo, branch: worktree.branch, path: worktree.path }} />
           </>
         )
       }
       error={error ?? prune.error}
     />
   );
+}
+
+/** What the repo.actions slot passes its placements. */
+function repoItem({ name, path, branch, ahead, behind, changed, conflicted }: RepoStatus): RepoItem {
+  return { name, path, branch, ahead, behind, changed, conflicted };
 }
 
 function RepoTable({ rows, groupControls, now, onInspect }: {
@@ -495,7 +513,7 @@ function RepoTable({ rows, groupControls, now, onInspect }: {
   onInspect: (name: string, path: string | null) => void;
 }) {
   return (
-    <Table>
+    <Table containerClassName="shadow-none">
       <TableHeader>
         <TableRow>
           <TableHead>Repo</TableHead>
@@ -535,6 +553,7 @@ function RepoTable({ rows, groupControls, now, onInspect }: {
                   <div className="flex items-center justify-end gap-2">
                     {r.changed > 0 && <CheckpointButton repo={r} compact />}
                     <UpdateButton repo={r} compact />
+                    <Slot name="repo.actions" item={repoItem(r)} />
                   </div>
                 )}
               </TagTableCell>
@@ -548,6 +567,7 @@ function RepoTable({ rows, groupControls, now, onInspect }: {
 
 function CheckpointButton({ repo, compact = false }: { repo: RepoStatus; compact?: boolean }) {
   const checkpoint = useInlineJob();
+  if (!can("WorkspaceService.Checkpoint")) return null;
   if (checkpoint.running) return <InlineStatus text="Checkpointing…" busy />;
   if (checkpoint.error) {
     return <p className="max-w-xs text-right text-xs text-destructive">{checkpoint.error}</p>;
@@ -568,6 +588,7 @@ function CheckpointButton({ repo, compact = false }: { repo: RepoStatus; compact
 
 function UpdateButton({ repo, compact = false }: { repo: RepoStatus; compact?: boolean }) {
   const update = useInlineJob();
+  if (!can("WorkspaceService.Update")) return null;
   const dirty = repo.changed > 0;
   if (update.running) {
     return <InlineStatus text="Updating…" busy />;

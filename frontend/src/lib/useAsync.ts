@@ -6,9 +6,10 @@ type State<T> = { data?: T; error?: string; loading: boolean };
 /**
  * Loads data with `load` and reloads when `refreshKey` changes or `reload` is
  * called. `load` is read from the current render, so pass a fresh closure. The
- * last data stays while a reload runs.
+ * last data stays while a reload runs. Object keys must keep their identity
+ * between refreshes, as with a saved settings snapshot.
  */
-export function useAsync<T>(load: () => Promise<T>, refreshKey: number | string = 0) {
+export function useAsync<T>(load: () => Promise<T>, refreshKey: unknown = 0) {
   const [tick, setTick] = useState(0);
   const [state, setState] = useState<State<T>>({ loading: true });
 

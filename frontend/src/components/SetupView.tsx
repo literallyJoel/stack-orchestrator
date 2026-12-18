@@ -1,3 +1,4 @@
+import { can } from "@/lib/host";
 import { CheckIcon } from "lucide-react";
 import type { SettingsView } from "@/lib/api";
 import { useActions } from "@/lib/actions";
@@ -5,6 +6,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { WorkspaceControl } from "./WorkspaceControl";
 import { StackForm } from "./StackForm";
+import { placementKey, usePlacements } from "@/plugins/placements";
+import { Placement } from "@/plugins/Slot";
 
 type StepState = "done" | "current" | "upcoming" | "optional";
 
@@ -15,6 +18,40 @@ type Props = {
 export function SetupView({ settings }: Props) {
   const { onChanged } = useActions();
   const workspaceDone = settings.workspaceRoot !== "";
+  const optional: StepState = workspaceDone ? "optional" : "upcoming";
+  // Plugins' steps fall between the app's by order (ui-sdk.md, setup.step).
+  const steps: { order: number; draw: (number: number) => React.ReactNode }[] = [
+    {
+      order: 100,
+      draw: (number) => (
+        <Step key="workspace" number={number} title="Choose your workspace folder"
+          description="The folder that contains your git repositories. Your stack settings are saved inside it."
+          state={workspaceDone ? "done" : "current"}>
+          <WorkspaceControl root={settings.workspaceRoot} />
+        </Step>
+      ),
+    },
+    {
+      order: 300,
+      draw: (number) => (
+        <Step key="stack" number={number} title="Add your first stack"
+          description="Choose the compose files that run your stack. Compose checks them before they are saved."
+          state={workspaceDone ? "current" : "upcoming"}>
+          <StackForm key={settings.workspaceRoot} onSaved={onChanged} />
+        </Step>
+      ),
+    },
+    ...usePlacements("setup.step").map((p) => ({
+      order: p.order ?? 100,
+      draw: (number: number) => (
+        <Step key={placementKey(p)} number={number} title={p.label} description={p.description} state={optional}>
+          <Placement placement={p} props={{}} />
+        </Step>
+      ),
+    })),
+  ];
+
+  if (!can("SettingsService.SaveStack")) return <p>An administrator needs to finish setting up this workspace.</p>;
 
   return (
     <section className="mx-auto flex w-full max-w-2xl flex-col gap-4">
@@ -24,24 +61,7 @@ export function SetupView({ settings }: Props) {
           A few steps. Your repositories are not changed.
         </p>
       </div>
-
-      <Step
-        number={1}
-        title="Choose your workspace folder"
-        description="The folder that contains your git repositories. Your stack settings are saved inside it."
-        state={workspaceDone ? "done" : "current"}
-      >
-        <WorkspaceControl root={settings.workspaceRoot} />
-      </Step>
-
-      <Step
-        number={2}
-        title="Add your first stack"
-        description="Choose the compose files that run your stack. Compose checks them before they are saved."
-        state={workspaceDone ? "current" : "upcoming"}
-      >
-        <StackForm key={settings.workspaceRoot} onSaved={onChanged} />
-      </Step>
+      {steps.sort((a, b) => a.order - b.order).map((step, i) => step.draw(i + 1))}
     </section>
   );
 }
@@ -82,9 +102,9 @@ function Step({
           </CardTitle>
           {badge}
         </div>
-        <CardDescription className="pl-9">{description}</CardDescription>
+        <CardDescription className="sm:pl-9">{description}</CardDescription>
       </CardHeader>
-      {state !== "upcoming" && <CardContent className="pl-9">{children}</CardContent>}
+      {state !== "upcoming" && <CardContent className="sm:ml-9">{children}</CardContent>}
     </Card>
   );
 }

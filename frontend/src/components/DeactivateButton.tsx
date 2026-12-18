@@ -1,9 +1,11 @@
+import { can } from "@/lib/host";
 import { useActions } from "@/lib/actions";
 import { api } from "@/lib/api";
 import { ConfirmButton } from "./ConfirmButton";
 
 export function DeactivateButton() {
   const { startJob } = useActions();
+  if (!can("OverlayService.Deactivate")) return null;
   return (
     <ConfirmButton
       label="Use main checkouts"
