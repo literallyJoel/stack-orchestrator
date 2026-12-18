@@ -22,6 +22,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
 
       - &node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -31,6 +32,7 @@ jobs:
 
       - name: Check release selection and plugin publishing
         run: |
+          node build/check-release-versions.mjs
           bash build/check-release-plan.sh
           bash build/check-publish-plugins.sh
 
@@ -75,6 +77,14 @@ jobs:
           go list -e ./... |
             grep -vxF -e "$module" -e "$module/internal/desktop" |
             xargs go test -race -vet=all
+
+      - name: Exercise the upstream log pipeline when its configuration or adapters change
+        env:
+          DOCKER_CONFIG: ${{ runner.temp }}/test-docker
+        run: |
+          if ! git diff --quiet HEAD^ HEAD -- plugins/logs/managed 'plugins/logs/*.go' pkg/pluginsdk/logging; then
+            go test -tags=integration -count=1 ./plugins/logs
+          fi
 
   desktop:
     name: App builds, desktop tests and gosec

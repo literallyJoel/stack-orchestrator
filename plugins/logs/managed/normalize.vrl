@@ -1,0 +1,30 @@
+project = string!(.label."com.docker.compose.project")
+service = string!(.label."com.docker.compose.service")
+if !includes(PROJECTS, project) || includes(EXCLUDED, service) { abort }
+
+# Never forward arbitrary Docker labels, container environment or image metadata.
+line = string!(.message)
+record = parse_json(line) ?? {}
+if !is_object(record) { record = {} }
+body = string(record.message) ?? string(record.msg) ?? line
+severity = downcase(string(record.level) ?? string(record.severity) ?? "")
+if severity == "" {
+  level = parse_regex(body, r'(?i)\b(?P<level>trace|debug|info|warn(?:ing)?|error|fatal|panic)\b') ?? {}
+  severity = downcase(string(level.level) ?? "info")
+}
+if severity == "warning" { severity = "warn" }
+if severity == "panic" { severity = "fatal" }
+if !includes(["trace", "debug", "info", "warn", "error", "fatal"], severity) { severity = "info" }
+
+# Discard a sensitive line in full: retaining its original JSON would undo field redaction.
+if match(line, r'SENSITIVE') {
+  body = "[redacted]"
+  record = {}
+}
+del(record.message)
+del(record.msg)
+del(record.level)
+del(record.severity)
+. = {"timestamp": .timestamp, "project": project, "service": service,
+     "container": .container_name, "stream": .stream, "level": severity,
+     "message": body, "fields": record}
