@@ -11,6 +11,7 @@ gh() {
         'api --paginate') echo plugins ;;
         'release download') cp "$fixture/current" "$7/catalogue.json" ;;
         'release upload')
+            [[ -f $4 ]] || return 1
             [[ $3 != "${fail:-}" ]] || return 1
             echo "$3" >> "$fixture/uploads"
             if [[ $3 == plugins ]]; then cp "$4" "$fixture/published"; fi ;;
@@ -29,6 +30,17 @@ for id in git web; do
     jq -n --arg id "$id" --arg sum "$sum" \
         '{plugins:{($id):[{version:"1.0.0",archives:{"linux-amd64":{sha256:$sum}}}]}}' > "$dir/catalogue.json"
 done
+
+# A single matching artifact extracts directly into the download directory.
+PLUGINS='["plugin-web/v1.0.0"]' bash build/publish-plugins.sh "$fixture/plugin-web"
+diff -u <(printf '%s\n' plugin-web/v1.0.0 plugins) "$fixture/uploads"
+jq -e --slurpfile current "$fixture/current" --slurpfile web "$fixture/plugin-web/catalogue.json" \
+    '.plugins == ($current[0].plugins + $web[0].plugins)' "$fixture/published" >/dev/null
+
+# A single match for a two-plugin plan means a build is missing.
+: > "$fixture/uploads"
+if bash build/publish-plugins.sh "$fixture/plugin-git" >/dev/null 2>&1; then exit 1; fi
+[[ ! -s $fixture/uploads ]]
 
 bash build/publish-plugins.sh "$fixture"
 diff -u <(printf '%s\n' plugin-git/v1.0.0 plugin-web/v1.0.0 plugins) "$fixture/uploads"
