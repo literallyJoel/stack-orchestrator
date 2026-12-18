@@ -1,4 +1,4 @@
-import { useEndpoints } from "@stack-orchestrator/ui-sdk";
+import { can, useEndpoints } from "@stack-orchestrator/ui-sdk";
 import { StatusBadge } from "/sdk/bandstand/status-badge.js";
 import { ProbeBars } from "./charts.jsx";
 import { ago, daysUntil, plural } from "@stack-orchestrator/plugin-ui/format.js";
@@ -28,11 +28,13 @@ function Status({ endpoint, probing }) {
 function Endpoint({ endpoint, probing, now }) {
   const cert = probing && endpoint.certExpiresAt ? certState(endpoint.certExpiresAt, now) : undefined;
   return (
-    <li className="grid gap-1 border-t border-border pt-2 first:border-t-0 first:pt-0" data-endpoint={endpoint.id}>
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+    <li className="grid grid-cols-1 gap-1 border-t border-border pt-2 first:border-t-0 first:pt-0" data-endpoint={endpoint.id}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+          <span className="font-medium">{endpoint.name}</span>
+          {endpoint.service && endpoint.service !== endpoint.name && <span className="text-muted-foreground">{endpoint.service}</span>}
+        </div>
         <Status endpoint={endpoint} probing={probing} />
-        <span className="font-medium">{endpoint.name}</span>
-        {endpoint.service && endpoint.service !== endpoint.name && <span className="text-muted-foreground">{endpoint.service}</span>}
       </div>
       <span className={`${mono} min-w-0 truncate text-muted-foreground`} title={endpoint.url}>{endpoint.url}</span>
       {probing && endpoint.checked && (
@@ -42,7 +44,7 @@ function Endpoint({ endpoint, probing, now }) {
           {endpoint.uptimePercent !== null && (
             <span className="text-muted-foreground">{Math.round(endpoint.uptimePercent * 10) / 10}% up</span>
           )}
-          <ProbeBars recent={endpoint.recent} />
+          <div className="ml-auto min-w-12 max-w-30 flex-1"><ProbeBars recent={endpoint.recent} /></div>
         </div>
       )}
       {probing && !endpoint.up && endpoint.checked && (
@@ -60,24 +62,27 @@ function Endpoint({ endpoint, probing, now }) {
 }
 
 /** The stack's HTTP endpoints, as the server probes them. */
-export function EndpointsCard() {
-  const report = useEndpoints();
+export function EndpointsCard({ stackId, dockerUnavailable }) {
+  const report = useEndpoints(stackId);
   const now = useNow();
+  const probing = !dockerUnavailable && report?.probing;
   return (
     <Loaded title="Endpoints" value={report}>
       {report && report.endpoints.length === 0 ? (
         <Empty>
-          No endpoints found. They come from the ports the Compose files publish and from Traefik labels.
-          To add one, list its URL under Endpoints in the stack's settings.
+          No endpoints found. Published ports and Traefik labels are checked when the stack runs.
+          {can("SettingsService.SaveStack") && " To add one, list its URL under Endpoints in the stack's settings."}
         </Empty>
       ) : report && (
         <>
-          {!report.probing && (
-            <p className="m-0 text-muted-foreground" role="status">Not probing: the stack has no container running.</p>
+          {!probing && (
+            <p className="m-0 text-muted-foreground" role="status">
+              {dockerUnavailable ? "Probes paused while Docker can’t be reached." : "Not probing: the stack has no container running."}
+            </p>
           )}
-          <ul className="m-0 grid list-none gap-2 p-0">
+          <ul className="dashboard-list m-0 grid grid-cols-1 list-none gap-2 p-0">
             {report.endpoints.map((endpoint) => (
-              <Endpoint key={endpoint.id} endpoint={endpoint} probing={report.probing} now={now} />
+              <Endpoint key={endpoint.id} endpoint={endpoint} probing={probing} now={now} />
             ))}
           </ul>
         </>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { call, can } from "@stack-orchestrator/ui-sdk";
+import { call, can, usePluginAvailable } from "@stack-orchestrator/ui-sdk";
+import { useJobsKey } from "@stack-orchestrator/plugin-ui/useCall.js";
 
 /** The current time, renewed every `everyMs`, so "5 min ago" keeps counting. */
 export function useNow(everyMs = 30_000) {
@@ -34,19 +35,29 @@ export function useUnanswered(value, afterMs = 15_000) {
  * What the deploy plugin says the stack runs now: `{ commits, ref }` of its
  * current rollout, `null` when it has rolled nothing out, and `undefined` while
  * unknown or when the plugin is off or not allowed here (no deploy plugin means
- * no comparison, not an error). Read every 30 seconds while the page is shown.
+ * no comparison, not an error). Refresh with the deployment card on job changes
+ * and every 30 seconds while the page is shown.
  */
 export function useDeployed(stackId) {
-  const [deployed, setDeployed] = useState();
+  const jobs = useJobsKey();
+  const available = usePluginAvailable("deploy");
+  const allowed = available && !!stackId && can("deploy.Status");
+  const [reading, setReading] = useState();
   useEffect(() => {
-    if (!stackId || !can("deploy.Status")) return undefined;
+    if (!allowed) return undefined;
     let live = true;
+    let inFlight = false;
     const load = () => {
-      if (document.visibilityState === "hidden") return;
+      if (inFlight || document.visibilityState === "hidden") return;
+      inFlight = true;
       call("deploy.Status", stackId).then(
-        (status) => live && setDeployed(status?.current ? { commits: status.current.commits ?? {}, ref: status.current.ref ?? "" } : null),
-        () => live && setDeployed(undefined),
-      );
+        (status) => {
+          const current = status?.current;
+          const value = current ? { commits: current.commits ?? {}, ref: current.ref ?? "" } : null;
+          if (live) setReading({ stackId, value });
+        },
+        () => live && setReading(undefined),
+      ).finally(() => { inFlight = false; });
     };
     load();
     const timer = setInterval(load, 30_000);
@@ -56,6 +67,6 @@ export function useDeployed(stackId) {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", load);
     };
-  }, [stackId]);
-  return deployed;
+  }, [allowed, stackId, jobs]);
+  return allowed && reading?.stackId === stackId ? reading?.value : undefined;
 }

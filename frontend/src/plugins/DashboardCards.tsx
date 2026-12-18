@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Columns2, Eye, EyeOff, Layers, Monitor, Moon, RotateCcw, SlidersHorizontal, Sun, X } from "lucide-react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft, ArrowRight, Columns2, Eye, EyeOff, Layers, ListCollapse, Monitor, Moon, RotateCcw, SlidersHorizontal, Sun, X } from "lucide-react";
 import type { StackItem } from "@/sdk";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -67,15 +67,15 @@ type Entry = { key: string; title: string; columns: 1 | 2; render: () => ReactNo
 
 /**
  * The dashboard's cards in the viewer's layout: the page's own `cards`, then
- * the dashboard.card placements of the plugins, in a grid of two columns on
- * wide screens. A card of 2 columns spans the grid. `stack` is the active
- * stack, or undefined until it is known, when the placements wait.
+ * the dashboard.card placements of the plugins. A card of 2 columns spans
+ * the grid except on a standard wall display. `stack` is the active
+ * stack, undefined while loading, or null when no stack is selected.
  *
  * It also draws the controls that belong to the dashboard: Customise (show,
  * hide, move and resize the cards, or reset them) and Display mode (the cards
  * alone, full screen, for a monitor across the room).
  */
-export function DashboardCards({ stack, cards = [] }: { stack?: StackItem; cards?: DashboardCard[] }) {
+export function DashboardCards({ stack, cards = [] }: { stack?: StackItem | null; cards?: DashboardCard[] }) {
   const placements = usePlacements("dashboard.card");
   const entries: Entry[] = [
     ...cards.map((card): Entry => ({
@@ -84,7 +84,7 @@ export function DashboardCards({ stack, cards = [] }: { stack?: StackItem; cards
       columns: card.columns === 2 ? 2 : 1,
       render: () => <PluginScope label={card.title}>{card.children}</PluginScope>,
     })),
-    ...placements.map((p): Entry => ({
+    ...(stack === null ? [] : placements).map((p): Entry => ({
       key: placementKey(p),
       title: p.label || p.id,
       columns: p.columns === 2 ? 2 : 1,
@@ -124,10 +124,10 @@ export function DashboardCards({ stack, cards = [] }: { stack?: StackItem; cards
 
   if (display) {
     return (
-      <DisplayMode stack={stack} stale={stale} onExit={exitDisplay}>
-        <Grid display>
+      <DisplayMode stack={stack} stale={stale} layout={layout} onExit={exitDisplay}>
+        <Grid display compact={layout.compact}>
           {visible.map((card) => (
-            <Cell key={card.key} columns={card.columns} display>{byKey.get(card.key)!.render()}</Cell>
+            <Cell key={card.key} columns={card.columns}>{byKey.get(card.key)!.render()}</Cell>
           ))}
         </Grid>
         {visible.length === 0 && <Empty hiddenAll={arranged.length > 0} />}
@@ -152,18 +152,27 @@ export function DashboardCards({ stack, cards = [] }: { stack?: StackItem; cards
             </>
           ) : (
             <>
-              <Button variant="outline" onClick={() => { setEditing(true); say("Customising the dashboard"); }}>
-                <SlidersHorizontal aria-hidden="true" /> Customise
+              {stack === null && <h2 className="flex-1 text-sm font-medium">No active stack</h2>}
+              {stack && (
+                <h2 className="flex min-w-0 flex-1 items-center gap-2 text-sm font-bold">
+                  <Layers aria-hidden="true" className="size-4 shrink-0" />
+                  <span className="sr-only">Active stack</span>
+                  <span className="truncate" title={stack.name || stack.id}>{stack.name || stack.id}</span>
+                </h2>
+              )}
+              <CompactToggle layout={layout} />
+              <Button variant="outline" title="Customise" onClick={() => { setEditing(true); say("Customising the dashboard"); }}>
+                <SlidersHorizontal aria-hidden="true" /> <span className="max-sm:sr-only">Customise</span>
               </Button>
-              <Button variant="outline" onClick={enterDisplay}>
-                <Monitor aria-hidden="true" /> Display mode
+              <Button variant="outline" title="Display mode" onClick={enterDisplay}>
+                <Monitor aria-hidden="true" /> <span className="max-sm:sr-only">Display mode</span>
               </Button>
             </>
           )}
         </div>
       )}
       {stale && <StaleNotice />}
-      <Grid reordering={reorder.dragging !== null} editing={editing} describedBy={editing ? hint : undefined} {...(editing ? reorder.listProps : {})}>
+      <Grid compact={layout.compact} reordering={reorder.dragging !== null} editing={editing} describedBy={editing ? hint : undefined} {...(editing ? reorder.listProps : {})}>
         {(editing ? arranged : visible).map((card, index) => {
           const entry = byKey.get(card.key)!;
           if (!editing) return <Cell key={card.key} columns={card.columns}>{entry.render()}</Cell>;
@@ -186,7 +195,7 @@ export function DashboardCards({ stack, cards = [] }: { stack?: StackItem; cards
               }}
               onSize={(size) => {
                 layout.setSize(card.key, size);
-                say(`${entry.title} takes ${size === 2 ? "two columns" : "one column"}`);
+                say(`${entry.title} ${size === 2 ? "takes a full row" : "shares a row"}`);
               }}
             >
               {entry.render()}
@@ -203,7 +212,19 @@ export function DashboardCards({ stack, cards = [] }: { stack?: StackItem; cards
   );
 }
 
-function Grid({ display, editing, reordering, describedBy, children, ...rest }: {
+type Density = Pick<ReturnType<typeof useDashboardLayout>, "compact" | "toggleCompact">;
+
+function CompactToggle({ layout, display }: { layout: Density; display?: boolean }) {
+  return (
+    <Button variant={layout.compact ? "secondary" : "outline"} aria-pressed={layout.compact} onClick={layout.toggleCompact}
+      size={display ? "lg" : "default"} className={display ? "max-sm:w-8 max-sm:px-0" : undefined} title="Compact">
+      <ListCollapse aria-hidden="true" /> <span className={display ? "max-sm:sr-only" : undefined}>Compact</span>
+    </Button>
+  );
+}
+
+function Grid({ compact, display, editing, reordering, describedBy, children, ...rest }: {
+  compact: boolean;
   display?: boolean;
   editing?: boolean;
   reordering?: boolean;
@@ -214,11 +235,13 @@ function Grid({ display, editing, reordering, describedBy, children, ...rest }: 
     <div
       {...rest}
       data-slot="dashboard-grid"
+      data-density={compact ? "compact" : "standard"}
       data-reordering={reordering ? "" : undefined}
       aria-describedby={describedBy}
       className={cn(
-        "dashboard-grid grid items-start gap-4",
-        display ? "grid-flow-dense grid-cols-1 md:grid-cols-2 min-[1700px]:grid-cols-3 min-[2300px]:grid-cols-4" : "lg:grid-cols-2",
+        "dashboard-grid",
+        compact ? "gap-3" : "gap-4",
+        display && !compact ? "dashboard-wall" : "dashboard-rows flex flex-wrap",
         editing && "select-none",
       )}
     >
@@ -228,8 +251,8 @@ function Grid({ display, editing, reordering, describedBy, children, ...rest }: 
 }
 
 /** A card's place in the grid. It spans two columns where the grid has them. */
-function Cell({ columns, display, children }: { columns: 1 | 2; display?: boolean; children: ReactNode }) {
-  return <div className={cn("min-w-0", columns === 2 && (display ? "md:col-span-2" : "lg:col-span-2"))}>{children}</div>;
+function Cell({ columns, children }: { columns: 1 | 2; children: ReactNode }) {
+  return <div data-columns={columns} className="dashboard-cell min-w-0">{children}</div>;
 }
 
 /**
@@ -256,10 +279,10 @@ function Frame({ card, title, first, last, dragging, dragProps, onMove, onHidden
       tabIndex={0}
       data-dragging={dragging ? "" : undefined}
       data-hidden={card.hidden ? "" : undefined}
+      data-columns={card.columns}
       className={cn(
         "dashboard-frame min-w-0 cursor-grab rounded-lg border-2 border-dashed border-outline bg-muted/30 p-1.5 outline-none",
         "focus-visible:ring-2 focus-visible:ring-ring/50",
-        wide && "lg:col-span-2",
       )}
       {...dragProps}
     >
@@ -274,8 +297,8 @@ function Frame({ card, title, first, last, dragging, dragProps, onMove, onHidden
         <Button variant="ghost" size="icon-sm" disabled={last} aria-label={`Move ${title} later`} title="Move later" onClick={() => onMove(1)}>
           <ArrowRight aria-hidden="true" />
         </Button>
-        <Button variant={wide ? "secondary" : "ghost"} size="icon-sm" aria-pressed={wide} aria-label={`${title}: two columns`}
-          title="Two columns on wide screens" onClick={() => onSize(wide ? 1 : 2)}>
+        <Button variant={wide ? "secondary" : "ghost"} size="icon-sm" aria-pressed={wide} aria-label={`${title}: full width`}
+          title="Full width" onClick={() => onSize(wide ? 1 : 2)}>
           <Columns2 aria-hidden="true" />
         </Button>
         <Button variant="ghost" size="icon-sm" aria-label={`${card.hidden ? "Show" : "Hide"} ${title}`} title={card.hidden ? "Show" : "Hide"}
@@ -343,22 +366,24 @@ function ThemeSwitch() {
  * screen awake, uses larger type, and when the server stops sending samples
  * says it is reconnecting and recovers by itself.
  */
-function DisplayMode({ stack, stale, onExit, children }: { stack?: StackItem; stale: boolean; onExit: () => void; children: ReactNode }) {
+function DisplayMode({ stack, stale, layout, onExit, children }: {
+  stack?: StackItem | null; stale: boolean; layout: Density; onExit: () => void; children: ReactNode;
+}) {
   useWakeLock(true);
   useRecover(stale, true);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement;
     const { fontSize } = root.style;
     const { overflow } = document.body.style;
-    // Everything is drawn in rem, so the root's size scales the type for a screen across a room.
-    root.style.fontSize = "clamp(18px, 0.7vw + 11px, 34px)";
+    // The card breakpoints also use rem. Keep room for four compact cards on a laptop.
+    root.style.fontSize = layout.compact ? "clamp(16px, 1vw, 28px)" : "clamp(18px, 0.7vw + 11px, 34px)";
     document.body.style.overflow = "hidden";
     return () => {
       root.style.fontSize = fontSize;
       document.body.style.overflow = overflow;
     };
-  }, []);
+  }, [layout.compact]);
 
   // In full screen the browser keeps Esc to leave full screen, and the page never
   // hears it: leaving full screen, however it happens, leaves display mode too.
@@ -389,21 +414,22 @@ function DisplayMode({ stack, stale, onExit, children }: { stack?: StackItem; st
   return (
     <div role="region" aria-label="Dashboard display" data-slot="dashboard-display"
       className="dashboard-display fixed inset-0 z-40 flex flex-col bg-background text-foreground">
-      <header className="flex flex-none items-center gap-4 border-b border-foreground/40 px-4 py-2">
-        <Layers aria-hidden="true" className="size-6 flex-none" />
-        <h1 className="min-w-0 flex-1 truncate text-xl font-bold">{stack?.name || stack?.id || "Dashboard"}</h1>
+      <header className="flex flex-none flex-wrap items-center gap-2 border-b border-foreground/40 px-2 py-2 sm:gap-3 sm:px-4">
+        <Layers aria-hidden="true" className="size-6 flex-none max-sm:hidden" />
+        <h1 className="min-w-0 flex-1 truncate text-xl font-bold">{stack === null ? "No active stack" : stack?.name || stack?.id || "Dashboard"}</h1>
         {stale && (
-          <p role="status" className="flex-none rounded-md border border-destructive bg-destructive/15 px-2 py-0.5 text-sm font-semibold text-destructive">
+          <p role="status" className="flex-none rounded-md border border-destructive bg-destructive/15 px-2 py-0.5 text-sm font-semibold text-destructive max-sm:order-last max-sm:basis-full">
             Reconnecting…
           </p>
         )}
         <Clock />
+        <CompactToggle layout={layout} display />
         {kind === "web" && <ThemeSwitch />}
         <Button variant="outline" size="icon-lg" aria-label="Exit display mode" title="Exit display mode (Esc)" onClick={onExit}>
           <X aria-hidden="true" />
         </Button>
       </header>
-      <main className="min-h-0 flex-1 overflow-y-auto p-4">{children}</main>
+      <main className={cn("min-h-0 flex-1 overflow-y-auto", layout.compact ? "p-3" : "p-4")}>{children}</main>
     </div>
   );
 }

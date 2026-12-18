@@ -3,6 +3,9 @@
 // hooks and Bandstand with the server's calls mocked.
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { PluginsContext } from "@/plugins/placements";
+import type { JobInfo, PluginInfo } from "@/lib/api";
+import { JobsContext } from "@/lib/inlineJob";
 import { PluginDialogs } from "@/plugins/dialogs";
 import { handleNavigation } from "@/plugins/navigation";
 import { emit } from "@/test/events";
@@ -10,24 +13,28 @@ import { AttentionCard, bySeverity } from "../../../plugins/web/ui/src/Attention
 import { DiskCard } from "../../../plugins/web/ui/src/Disk.jsx";
 import { EndpointsCard, certState } from "../../../plugins/web/ui/src/Endpoints.jsx";
 import { RunningCard, sameCommit } from "../../../plugins/web/ui/src/Running.jsx";
-import { ServicesCard, inRestartLoop } from "../../../plugins/web/ui/src/Services.jsx";
+import { ServicesCard, inRestartLoop, useServiceRows } from "../../../plugins/web/ui/src/Services.jsx";
 import { StacksCard } from "../../../plugins/web/ui/src/Stacks.jsx";
 import { TimelineCard } from "../../../plugins/web/ui/src/Timeline.jsx";
 
 const mocks = vi.hoisted(() => ({
   stats: {
-    health: vi.fn(), attention: vi.fn(), diskUsage: vi.fn(), pruneDocker: vi.fn(), endpoints: vi.fn(), running: vi.fn(),
+    health: vi.fn(), diskUsage: vi.fn(), pruneDocker: vi.fn(), endpoints: vi.fn(), running: vi.fn(),
   },
   activity: { recent: vi.fn() },
   plugin: { call: vi.fn() },
-  allowed: { deploy: true, prune: true },
+  allowed: { deploy: true, prune: true, editStack: true },
 }));
 vi.mock("@/lib/api", () => ({ api: {}, statsApi: mocks.stats, activityApi: mocks.activity, pluginApi: mocks.plugin }));
 vi.mock("@/lib/host", async () => ({
   onEvent: (await import("@/test/events")).onEvent,
   kind: "web",
   capabilities: {},
-  can: (method: string) => ({ "deploy.Status": mocks.allowed.deploy, "StatsService.PruneDocker": mocks.allowed.prune })[method] ?? true,
+  can: (method: string) => ({
+    "deploy.Status": mocks.allowed.deploy,
+    "StatsService.PruneDocker": mocks.allowed.prune,
+    "SettingsService.SaveStack": mocks.allowed.editStack,
+  })[method] ?? true,
 }));
 
 const minutes = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
@@ -37,6 +44,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.allowed.deploy = true;
   mocks.allowed.prune = true;
+  mocks.allowed.editStack = true;
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -48,13 +56,13 @@ const item = (id: string, severity: string, message: string, target: { kind: str
   ({ id, severity, kind: "unhealthy", message, target });
 
 it("orders attention items by severity and names the severity beside the icon's colour", async () => {
-  mocks.stats.attention.mockResolvedValue([
+  const items = [
     item("a", "info", "Info one."),
     item("b", "warning", "Warning one."),
     item("c", "critical", "Critical one."),
     item("d", "warning", "Warning two."),
-  ]);
-  render(<AttentionCard />);
+  ];
+  render(<AttentionCard items={items} />);
   await screen.findByText("Critical one.");
   const rows = screen.getAllByRole("listitem");
   expect(rows.map((row) => row.getAttribute("data-severity"))).toEqual(["critical", "warning", "warning", "info"]);
@@ -66,32 +74,28 @@ it("orders attention items by severity and names the severity beside the icon's 
 });
 
 it("is one quiet line when all is well, and says it is checking before then", async () => {
-  mocks.stats.attention.mockReturnValueOnce(new Promise(() => undefined));
-  const { unmount } = render(<AttentionCard />);
+  const { rerender } = render(<AttentionCard items={undefined} />);
   expect(screen.getByText("Checking what needs attention…")).toBeTruthy();
-  unmount();
-  mocks.stats.attention.mockResolvedValue([]);
-  render(<AttentionCard />);
+  rerender(<AttentionCard items={[]} />);
   expect((await screen.findByText(/All good/)).closest("[role=status]")).toBeTruthy();
   expect(screen.queryByRole("list")).toBeNull();
 });
 
 it("says the server is not answering when nothing has arrived after a while", () => {
   vi.useFakeTimers();
-  mocks.stats.attention.mockReturnValue(new Promise(() => undefined));
-  render(<AttentionCard />);
+  render(<AttentionCard items={undefined} />);
   expect(screen.queryByRole("alert")).toBeNull();
   act(() => void vi.advanceTimersByTime(16_000));
   expect(screen.getByRole("alert").textContent).toContain("Can't reach the server");
 });
 
 it("links a target to its screen only where the app has screens", async () => {
-  mocks.stats.attention.mockResolvedValue([
+  const items = [
     item("a", "critical", "api is unhealthy."),
     item("b", "warning", "Job failed.", { kind: "job", id: "j1" }),
     item("c", "warning", "Disk is nearly full.", { kind: "host" }),
-  ]);
-  const { unmount } = render(<AttentionCard />);
+  ];
+  const { unmount } = render(<AttentionCard items={items} />);
   await screen.findByText("api is unhealthy.");
   // Dashboard-only: nothing registered, so there is nothing to follow.
   expect(screen.queryByRole("button")).toBeNull();
@@ -99,7 +103,7 @@ it("links a target to its screen only where the app has screens", async () => {
 
   const open = vi.fn();
   const stop = handleNavigation(open);
-  render(<AttentionCard />);
+  render(<AttentionCard items={items} />);
   await screen.findByText("api is unhealthy.");
   // A host problem has no screen of its own.
   expect(screen.getAllByRole("button")).toHaveLength(2);
@@ -111,16 +115,16 @@ it("links a target to its screen only where the app has screens", async () => {
 });
 
 it("leads from the space Docker can free to cleaning it up, for whoever may", async () => {
-  mocks.stats.attention.mockResolvedValue([{ ...item("d", "warning", "Docker can free 25 GB by removing what is unused.", { kind: "docker" }), kind: "docker-space" }]);
+  const items = [{ ...item("d", "warning", "Docker can free 25 GB by removing what is unused.", { kind: "docker" }), kind: "docker-space" }];
   mocks.stats.diskUsage.mockResolvedValue(usage);
   mocks.allowed.prune = false;
-  const { unmount } = render(<AttentionCard />);
+  const { unmount } = render(<AttentionCard items={items} />);
   await screen.findByText(/Docker can free/);
   expect(screen.queryByRole("button")).toBeNull();
   unmount();
 
   mocks.allowed.prune = true;
-  render(<><AttentionCard /><PluginDialogs /></>);
+  render(<><AttentionCard items={items} /><PluginDialogs /></>);
   fireEvent.click(await screen.findByRole("button", { name: "Clean up…" }));
   const dialog = await screen.findByRole("dialog", { name: "Clean up Docker" });
   fireEvent.click(await within(dialog).findByRole("button", { name: "Cancel" }));
@@ -139,6 +143,10 @@ const health = (over = {}) => ({
   exitCode: 0, oomKilled: false, restarts: 0, ...over,
 });
 
+function LiveServices({ containers }: { containers?: ReturnType<typeof container>[] }) {
+  return <ServicesCard rows={useServiceRows(containers, undefined)} />;
+}
+
 it("merges each container's health with what it uses", async () => {
   mocks.stats.health.mockResolvedValue([
     health(),
@@ -147,7 +155,7 @@ it("merges each container's health with what it uses", async () => {
       exitCode: 137, oomKilled: true, restarts: 2, lastRestartAt: minutes(200),
     }),
   ]);
-  render(<ServicesCard containers={[container()]} />);
+  render(<LiveServices containers={[container()]} />);
   const api = await screen.findByRole("row", { name: /api/ });
   expect(within(api).getByText("running")).toBeTruthy();
   expect(within(api).getByText("healthy")).toBeTruthy();
@@ -178,7 +186,7 @@ it("highlights a container that is restarting in a loop, as the server's rule do
     health({ restarts: 5, startedAt: minutes(1), lastRestartAt: minutes(1), health: "unhealthy" }),
     health({ service: "db", container: "shop-db-1" }),
   ]);
-  render(<ServicesCard containers={[]} />);
+  render(<LiveServices containers={[]} />);
   const api = await screen.findByRole("row", { name: /api/ });
   expect(api.hasAttribute("data-looping")).toBe(true);
   expect(within(api).getByText("restart loop")).toBeTruthy();
@@ -189,17 +197,17 @@ it("highlights a container that is restarting in a loop, as the server's rule do
 
 it("shows what is running from the stats stream before health arrives, and explains an empty stack", async () => {
   mocks.stats.health.mockReturnValue(new Promise(() => undefined));
-  const { unmount } = render(<ServicesCard containers={[container()]} />);
+  const { unmount } = render(<LiveServices containers={[container()]} />);
   expect(screen.getByRole("row", { name: /api/ })).toBeTruthy();
   unmount();
 
   mocks.stats.health.mockReturnValue(new Promise(() => undefined));
-  const waiting = render(<ServicesCard containers={undefined} />);
+  const waiting = render(<LiveServices containers={undefined} />);
   expect(screen.getByText("Waiting for the first measurements…")).toBeTruthy();
   waiting.unmount();
 
   mocks.stats.health.mockResolvedValue([]);
-  render(<ServicesCard containers={[]} />);
+  render(<LiveServices containers={[]} />);
   expect(await screen.findByText(/No containers yet/)).toBeTruthy();
 });
 
@@ -213,12 +221,36 @@ const running = (over = {}) => ({
   }],
   ...over,
 });
+const deployPlugin: PluginInfo = {
+  id: "deploy", name: "Deploy", version: "0.1.0", description: "", enabled: true, state: "running", message: "",
+  incompatible: [], canRollback: false, tools: [], dependencies: { required: [], optional: [] }, settings: null, features: [], placements: [],
+};
+
+function runningCard(plugins: PluginInfo[] = [deployPlugin]) {
+  return <PluginsContext.Provider value={plugins}><RunningCard /></PluginsContext.Provider>;
+}
+
+it("only polls for the deployed revision while Deploy is running", async () => {
+  mocks.stats.running.mockResolvedValue(running());
+  mocks.plugin.call.mockResolvedValue(deployed("abc1234def5678"));
+  const view = render(runningCard([]));
+  await screen.findByText("Fix the cart");
+  expect(mocks.plugin.call).not.toHaveBeenCalled();
+
+  view.rerender(runningCard());
+  await screen.findByText("Deployed");
+  view.rerender(runningCard([{ ...deployPlugin, enabled: false, state: "stopped" }]));
+  expect(screen.queryByText("Deployed")).toBeNull();
+  fireEvent(document, new Event("visibilitychange"));
+  expect(mocks.plugin.call).toHaveBeenCalledTimes(1);
+});
+
 const deployed = (commit: string) => ({ current: { ref: "v1.2", commits: { api: commit }, status: "succeeded" }, running: null });
 
 it("shows the run, and each repo's branch, commit, subject, divergence and local changes", async () => {
   mocks.stats.running.mockResolvedValue(running());
   mocks.plugin.call.mockRejectedValue(new Error("no such method"));
-  render(<RunningCard />);
+  render(runningCard());
   const repo = await screen.findByText("Fix the cart");
   expect(screen.getByText("Main")).toBeTruthy();
   const row = repo.closest("[data-repo]") as HTMLElement;
@@ -239,35 +271,53 @@ it("compares the checked-out commit with the deployed one", async () => {
 
   mocks.stats.running.mockResolvedValue(running());
   mocks.plugin.call.mockResolvedValue(deployed("abc1234def5678"));
-  const match = render(<RunningCard />);
+  const match = render(runningCard());
   expect(await screen.findByText("Deployed")).toBeTruthy();
   expect(mocks.plugin.call).toHaveBeenCalledWith("deploy.Status", ["shop"]);
   match.unmount();
 
   mocks.plugin.call.mockResolvedValue(deployed("9999999fffffff"));
-  render(<RunningCard />);
+  render(runningCard());
   expect(await screen.findByText("Differs from deployed")).toBeTruthy();
   expect(screen.getByText("9999999")).toBeTruthy();
+});
+
+it("refreshes both revisions on job completion without waiting for the next poll", async () => {
+  const card = (jobs: JobInfo[]) => <JobsContext.Provider value={jobs}>{runningCard()}</JobsContext.Provider>;
+  const job = { id: "1", title: "Deploy", startedAt: minutes(1), endedAt: minutes(0) };
+  mocks.stats.running.mockResolvedValue(running());
+  mocks.plugin.call.mockResolvedValue(deployed("abc1234def5678"));
+  const view = render(card([{ ...job, status: "running" }]));
+  await screen.findByText("Deployed");
+
+  const next = running();
+  next.services[0].repos[0].commit = "fedcba9";
+  mocks.stats.running.mockResolvedValue(next);
+  mocks.plugin.call.mockResolvedValue(deployed("9999999fffffff"));
+  view.rerender(card([{ ...job, status: "succeeded" }]));
+  await screen.findByText("fedcba9");
+  await screen.findByText("9999999");
+  expect(screen.getByText("Differs from deployed")).toBeTruthy();
 });
 
 it("makes no call to the deploy plugin where the role may not, and says when nothing is deployed", async () => {
   mocks.allowed.deploy = false;
   mocks.stats.running.mockResolvedValue(running());
-  const blocked = render(<RunningCard />);
+  const blocked = render(runningCard());
   await screen.findByText("Fix the cart");
   expect(mocks.plugin.call).not.toHaveBeenCalled();
   blocked.unmount();
 
   mocks.allowed.deploy = true;
   mocks.plugin.call.mockResolvedValue({ current: null, running: null });
-  render(<RunningCard />);
+  render(runningCard());
   expect(await screen.findByText("Nothing has been deployed yet.")).toBeTruthy();
 });
 
 it("badges an overlay run and a temporary overlay, and says where the temporary one goes back to", async () => {
   mocks.plugin.call.mockRejectedValue(new Error("off"));
   mocks.stats.running.mockResolvedValue(running({ run: { kind: "overlay", overlay: "feature-x", returnTo: "" } }));
-  const overlay = render(<RunningCard />);
+  const overlay = render(runningCard());
   expect(await screen.findByText("Overlay: feature-x")).toBeTruthy();
   overlay.unmount();
 
@@ -275,10 +325,10 @@ it("badges an overlay run and a temporary overlay, and says where the temporary 
     run: { kind: "temporary", overlay: "try-it", returnTo: "feature-x" },
     services: [{ service: "cache", image: "redis:7", repos: [] }],
   }));
-  render(<RunningCard />);
+  render(runningCard());
   expect(await screen.findByText("Temporary overlay: try-it")).toBeTruthy();
   expect(screen.getByText("goes back to overlay feature-x")).toBeTruthy();
-  expect(screen.getByText("Runs an image, not a repo of yours.")).toBeTruthy();
+  expect(screen.getByText("Image only")).toBeTruthy();
 });
 
 // ---- Endpoints ----
@@ -335,6 +385,13 @@ it("warns when a certificate has less than 14 days left", async () => {
   expect(within(fine).getByText("Certificate valid for 60 days").closest("[data-slot=status-badge]")).toBeNull();
 });
 
+it("omits the settings instructions when a dashboard viewer cannot edit the stack", async () => {
+  mocks.allowed.editStack = false;
+  mocks.stats.endpoints.mockResolvedValue({ stackId: "shop", probing: false, endpoints: [] });
+  render(<EndpointsCard />);
+  expect((await screen.findByText(/No endpoints found/)).textContent).not.toContain("settings");
+});
+
 it("says it is not probing while the stack is stopped, and how to add endpoints when there are none", async () => {
   mocks.stats.endpoints.mockResolvedValue({ stackId: "shop", probing: false, endpoints: [endpoint({ checked: false, up: false })] });
   const stopped = render(<EndpointsCard />);
@@ -362,6 +419,11 @@ it("lists what Docker uses and what could be reclaimed, and offers cleaning up t
   mocks.stats.diskUsage.mockResolvedValue(usage);
   mocks.allowed.prune = false;
   render(<DiskCard />);
+  expect(await screen.findByText("Used by Docker")).toBeTruthy();
+  const breakdown = screen.getByText("Breakdown").closest("details") as HTMLDetailsElement;
+  expect(breakdown.open).toBe(false);
+  fireEvent.click(screen.getByText("Breakdown"));
+  expect(breakdown.open).toBe(true);
   const images = (await screen.findByText("Images")).closest("tr") as HTMLElement;
   expect(within(images).getByText("12 total, 4 in use")).toBeTruthy();
   expect(within(images).getByText("5.0 GB")).toBeTruthy();
@@ -389,8 +451,8 @@ it("says what cleaning up removes and frees, and removes anonymous volumes only 
   expect(row("Images no container uses").getByText("3.0 GB")).toBeTruthy();
   expect(removed.getByText("Networks no container uses")).toBeTruthy();
   expect(row("Build cache nothing uses").getByText("1.0 GB")).toBeTruthy();
-  expect(within(dialog).getByText("Frees about 4.0 GB.")).toBeTruthy();
-  expect(within(dialog).getByText(/Named volumes are kept\. .* up to 1\.0 GB more/)).toBeTruthy();
+  expect(within(dialog).getByText(/4\.0 GB can be reclaimed without volumes/)).toBeTruthy();
+  expect(within(dialog).getByText(/permanently deletes.*containers removed during cleanup.*Named volumes are kept/)).toBeTruthy();
 
   const volumes = within(dialog).getByRole("checkbox");
   expect(volumes.getAttribute("aria-checked")).toBe("false");
@@ -413,10 +475,10 @@ it("says when Docker's disk use has not been measured, or is still being read", 
 
 // ---- All stacks ----
 
-it("lists every stack with whether it is active, how many services run and how many are unhealthy", async () => {
-  render(<StacksCard stacks={[
-    { id: "shop", name: "Shop", active: true, containers: 4, running: 3, total: 4, unhealthy: 1 },
-    { id: "blog", name: "Blog", active: false, containers: 0, running: 0, total: 0, unhealthy: 0 },
+it("shows service counts and marks the live selection while the last overview still names the previous stack", async () => {
+  render(<StacksCard activeStackId="shop" stacks={[
+    { id: "shop", name: "Shop", active: false, containers: 4, running: 3, total: 4, unhealthy: 1 },
+    { id: "blog", name: "Blog", active: true, containers: 0, running: 0, total: 0, unhealthy: 0 },
   ]} />);
   const shop = (await screen.findByText("Shop")).closest("li") as HTMLElement;
   expect(within(shop).getByText("Active")).toBeTruthy();
@@ -429,7 +491,9 @@ it("lists every stack with whether it is active, how many services run and how m
 });
 
 it("says when there are no stacks", async () => {
-  render(<StacksCard stacks={[]} />);
+  const { rerender } = render(<StacksCard stacks={[]} activeStackId="shop" />);
+  expect(screen.getByRole("status").textContent).toContain("Loading");
+  rerender(<StacksCard stacks={[]} />);
   expect(await screen.findByText("No stacks yet.")).toBeTruthy();
 });
 
@@ -479,11 +543,11 @@ it("shows a page of activity and more on request, and says when nothing has happ
   mocks.activity.recent.mockResolvedValue(Array.from({ length: 30 }, (_, i) => activity(30 - i, "job.started", `Started: job ${30 - i}`)));
   const { unmount } = render(<TimelineCard />);
   await screen.findByText("Started: job 30");
-  expect(screen.getAllByRole("listitem")).toHaveLength(12);
-  fireEvent.click(screen.getByRole("button", { name: "Show more (18)" }));
-  expect(screen.getAllByRole("listitem")).toHaveLength(24);
+  expect(screen.getAllByRole("listitem")).toHaveLength(5);
+  fireEvent.click(screen.getByRole("button", { name: "Show more (25)" }));
+  expect(screen.getAllByRole("listitem")).toHaveLength(17);
   fireEvent.click(screen.getByRole("button", { name: "Show less" }));
-  expect(screen.getAllByRole("listitem")).toHaveLength(12);
+  expect(screen.getAllByRole("listitem")).toHaveLength(5);
   unmount();
 
   mocks.activity.recent.mockResolvedValue([]);

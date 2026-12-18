@@ -64,10 +64,12 @@ function Legend({ markers }) {
 }
 
 /** Host CPU, memory and disk, and each container's CPU and memory, over a window, with the deploys, rollbacks and restarts on them. */
-export const HistoryCard = memo(function HistoryCard() {
+export const HistoryCard = memo(function HistoryCard({ stackId }) {
   const [seconds, setSeconds] = useState(3600);
+  const [expanded, setExpanded] = useState(false);
+  const charts = useId();
   const [service, setService] = useState("");
-  const history = useStatsHistory(seconds);
+  const history = useStatsHistory(seconds, stackId);
   const activity = useActivity(200);
   const pick = useId();
   const marks = useMemo(() => markersOf(activity, history?.stackId), [activity, history?.stackId]);
@@ -76,63 +78,78 @@ export const HistoryCard = memo(function HistoryCard() {
   const inRange = marks.filter((m) => m.time >= start);
 
   const containers = (history?.containers ?? []).filter((c) => summarise(c.cpuPercent) || summarise(c.memoryBytes));
-  const chosen = containers.some((c) => c.service === service) ? service : "";
-  const shown = chosen ? containers.filter((c) => c.service === chosen) : containers;
+  const services = Map.groupBy(containers, (c) => c.service);
+  const chosen = services.has(service) ? service : "";
+  const shown = services.get(chosen) ?? containers;
   const roomy = shown.length === 1;
+  const controls = (
+    <div className="flex flex-wrap items-center gap-2">
+      {containers.length > 0 && (
+        <Button className="dashboard-chart-toggle" size="sm" variant="outline" aria-controls={charts}
+          aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? "Hide" : "Show"} container charts ({containers.length})
+        </Button>
+      )}
+      <WindowPicker value={seconds} onChange={setSeconds} />
+    </div>
+  );
 
   return (
-    <Loaded title="History" value={history} action={<WindowPicker value={seconds} onChange={setSeconds} />}>
+    <Loaded title="History" value={history} action={controls}>
       {history && history.times.length === 0 ? (
         <Empty>No samples yet. The server records one every 10 seconds, and they will appear here.</Empty>
       ) : history && (
         <>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <LineChart title="Host CPU" times={history.times} values={history.host.cpuPercent} windowSeconds={seconds}
+          <div className="grid grid-cols-1 gap-3 @min-[38rem]:grid-cols-3">
+            <LineChart title="Host CPU" times={history.times} values={history.host.cpuPercent} windowSeconds={seconds} intervalSeconds={history.intervalSeconds}
               yMax={100} colour={colours.cpu} format={percent} markers={inRange} showScale />
-            <LineChart title="Host memory" times={history.times} values={history.host.memoryUsedBytes} windowSeconds={seconds}
+            <LineChart title="Host memory" times={history.times} values={history.host.memoryUsedBytes} windowSeconds={seconds} intervalSeconds={history.intervalSeconds}
               yMax={history.hostMemoryTotalBytes || niceMax(summarise(history.host.memoryUsedBytes)?.max ?? 1)}
               colour={colours.memory} format={formatBytes} markers={inRange} showScale />
-            <LineChart title="Host disk" times={history.times} values={history.host.diskUsedBytes} windowSeconds={seconds}
+            <LineChart title="Host disk" times={history.times} values={history.host.diskUsedBytes} windowSeconds={seconds} intervalSeconds={history.intervalSeconds}
               yMax={history.hostDiskTotalBytes || niceMax(summarise(history.host.diskUsedBytes)?.max ?? 1)}
               colour={colours.disk} format={formatBytes} markers={inRange} showScale />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="m-0 text-xs font-semibold">Containers</h3>
-            {containers.length > 1 && (
-              <label className="flex items-center gap-2 text-muted-foreground" htmlFor={pick}>
-                Show
-                <select id={pick} value={chosen} onChange={(event) => setService(event.target.value)}
-                  className="rounded-md border border-outline bg-card px-2 py-1 text-foreground">
-                  <option value="">All services</option>
-                  {containers.map((c) => <option key={c.container} value={c.service}>{c.service}</option>)}
-                </select>
-              </label>
+          <div id={charts} hidden={!history.stackId} data-collapsed={!expanded && containers.length > 0} className="dashboard-container-charts grid grid-cols-1 gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="m-0 text-xs font-semibold">Containers</h3>
+              {services.size > 1 && (
+                <label className="flex min-w-0 items-center gap-2 text-muted-foreground" htmlFor={pick}>
+                  Show
+                  <select id={pick} value={chosen} onChange={(event) => setService(event.target.value)}
+                    className="min-w-0 rounded-md border border-outline bg-card px-2 py-1 text-foreground">
+                    <option value="">All services</option>
+                    {Array.from(services.keys(), (name) => <option key={name} value={name}>{name}</option>)}
+                  </select>
+                </label>
+              )}
+            </div>
+            {shown.length === 0 ? (
+              <Empty>No container measurements in the last {named.name}.</Empty>
+            ) : (
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,28rem),1fr))] gap-3">
+                {shown.map((c) => {
+                  const label = services.get(c.service).length > 1 ? c.container : c.service;
+                  const own = inRange.filter((m) => m.kind !== "restart" || m.service === c.service);
+                  const cpuTop = niceMax(summarise(c.cpuPercent)?.max ?? 0, 10);
+                  const memTop = (summarise(c.memoryBytes)?.max ?? 1) * 1.1;
+                  const height = roomy ? 64 : 40;
+                  return (
+                    <section key={c.container} aria-label={label} className="@container grid min-w-0 grid-cols-1 gap-1 rounded-md border border-border p-2">
+                      <h4 className="m-0 wrap-anywhere text-xs font-semibold">{label}</h4>
+                      <div className="grid grid-cols-1 gap-3 @min-[24rem]:grid-cols-2">
+                        <LineChart title={`${label} CPU`} caption="CPU" times={history.times} values={c.cpuPercent} windowSeconds={seconds} intervalSeconds={history.intervalSeconds}
+                          yMax={cpuTop} colour={colours.cpu} format={percent} markers={own} height={height} showScale />
+                        <LineChart title={`${label} memory`} caption="Memory" times={history.times} values={c.memoryBytes} windowSeconds={seconds} intervalSeconds={history.intervalSeconds}
+                          yMax={memTop} colour={colours.memory} format={formatBytes} markers={own} height={height} />
+                      </div>
+                    </section>
+                  );
+                })}
+              </div>
             )}
           </div>
-          {shown.length === 0 ? (
-            <Empty>No containers were running in the last {named.name}.</Empty>
-          ) : (
-            <div className="grid gap-3">
-              {shown.map((c) => {
-                const own = inRange.filter((m) => m.kind !== "restart" || m.service === c.service);
-                const cpuTop = niceMax(summarise(c.cpuPercent)?.max ?? 0, 10);
-                const memTop = (summarise(c.memoryBytes)?.max ?? 1) * 1.1;
-                const height = roomy ? 64 : 40;
-                return (
-                  <section key={c.container} aria-label={c.service} className="grid gap-1.5 rounded-md border border-border p-2">
-                    <h4 className="m-0 truncate text-xs font-semibold">{c.service}</h4>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <LineChart title={`${c.service} CPU`} times={history.times} values={c.cpuPercent} windowSeconds={seconds}
-                        yMax={cpuTop} colour={colours.cpu} format={percent} markers={own} height={height} showScale />
-                      <LineChart title={`${c.service} memory`} times={history.times} values={c.memoryBytes} windowSeconds={seconds}
-                        yMax={memTop} colour={colours.memory} format={formatBytes} markers={own} height={height} />
-                    </div>
-                  </section>
-                );
-              })}
-            </div>
-          )}
           <Legend markers={inRange} />
           {inRange.length > 0 && (
             <p className="sr-only">

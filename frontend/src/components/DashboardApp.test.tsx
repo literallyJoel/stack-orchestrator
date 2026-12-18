@@ -159,8 +159,15 @@ it("opens in display mode for ?display=1, with the dashboard's cards and no head
   expect(await within(display).findByText("Rollout card")).toBeTruthy();
   expect(await within(display).findByText("Pull images")).toBeTruthy();
   expect(within(display).getByRole("heading", { name: "shop" })).toBeTruthy();
+  const user = userEvent.setup();
+  await user.click(within(display).getByRole("button", { name: "Last 6 hours" }));
+  const watches = server.watch.mock.calls.length;
+  await user.click(within(display).getByRole("button", { name: "Compact" }));
+  expect(within(display).getByRole("button", { name: "Last 6 hours" }).getAttribute("aria-pressed")).toBe("true");
+  expect(server.watch.mock.calls).toHaveLength(watches);
   // The dashboard-only mode has nowhere else to go: leaving just shows the dashboard.
-  await userEvent.setup().click(within(display).getByRole("button", { name: "Exit display mode" }));
+  await user.click(within(display).getByRole("button", { name: "Exit display mode" }));
+  expect(screen.getByRole("button", { name: "Compact" }).getAttribute("aria-pressed")).toBe("true");
   expect(screen.queryByRole("region", { name: "Dashboard display" })).toBeNull();
   expect(window.location.search).toBe("");
   expect(screen.getByRole("heading", { name: "Dashboard" })).toBeTruthy();

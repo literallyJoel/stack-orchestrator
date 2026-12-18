@@ -1,4 +1,4 @@
-import { navigate, useAttention, useCanNavigate } from "@stack-orchestrator/ui-sdk";
+import { navigate, useCanNavigate } from "@stack-orchestrator/ui-sdk";
 import { Card } from "/sdk/bandstand/card.js";
 import { canCleanUp, openCleanUp } from "./Disk.jsx";
 import { CircleCheck, Info, OctagonAlert, TriangleAlert } from "./icons.jsx";
@@ -56,8 +56,8 @@ function Item({ item, canNavigate }) {
   const style = severities[item.severity] ?? severities.info;
   const act = action(item, canNavigate);
   return (
-    <li className={`flex items-start gap-2 rounded-md border-l-4 px-2 py-1.5 ${style.row}`} data-severity={item.severity}>
-      <style.Icon className={`mt-0.5 size-4 flex-none ${style.icon}`} />
+    <li className={`flex items-center gap-2 rounded-md border-l-4 px-2 py-1.5 ${style.row}`} data-severity={item.severity}>
+      <style.Icon className={`size-4 flex-none ${style.icon}`} />
       <span className="min-w-0 flex-1">
         <span className="sr-only">{style.name}: </span>
         {item.message}
@@ -76,8 +76,7 @@ function Item({ item, canNavigate }) {
  * What needs a person's attention, the most severe first. With nothing wrong it
  * is one quiet line, so its place stays where the viewer put it.
  */
-export function AttentionCard() {
-  const items = useAttention();
+export function AttentionCard({ items }) {
   const canNavigate = useCanNavigate();
   if (items === undefined) {
     return <Card size="sm" className="px-3"><Waiting value={items} text="Checking what needs attention…" /></Card>;
@@ -91,13 +90,14 @@ export function AttentionCard() {
       </Card>
     );
   }
-  const worst = bySeverity(items)[0].severity;
+  const ordered = bySeverity(items);
+  const worst = ordered[0].severity;
   return (
     <Card size="sm" className={`px-3 py-2.5! ${worst === "critical" ? "border-destructive" : ""}`}>
-      <section aria-label="Needs attention" className="grid gap-2">
+      <section aria-label="Needs attention" className="dashboard-alerts grid gap-2">
         <h2 className="m-0 text-xs font-semibold">Needs attention ({items.length})</h2>
         <ul className="m-0 grid list-none gap-1.5 p-0">
-          {bySeverity(items).map((item) => <Item key={item.id} item={item} canNavigate={canNavigate} />)}
+          {ordered.map((item) => <Item key={item.id} item={item} canNavigate={canNavigate} />)}
         </ul>
       </section>
     </Card>

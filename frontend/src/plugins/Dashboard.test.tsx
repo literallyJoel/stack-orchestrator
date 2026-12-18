@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import type { JobInfo, PluginInfo } from "@/lib/api";
 import { JobsContext } from "@/lib/inlineJob";
+import { dashboardLayoutKey } from "@/plugins/dashboardLayout";
 import { PlacementsContext, placementsOf } from "@/plugins/placements";
 import { emit } from "@/test/events";
 import Dashboard from "../../../plugins/web/ui/src/Dashboard.jsx";
@@ -20,9 +21,10 @@ vi.mock("@/lib/host", async () => ({
   can: () => true,
 }));
 // Stands in for the chunk another plugin's card would be imported from.
-vi.mock("@/plugins/loader", () => ({
-  pluginComponent: () => ({ stack }: { stack: { id: string } }) => <p>Rollout of {stack.id}</p>,
-}));
+vi.mock("@/plugins/loader", () => {
+  const Rollout = ({ stack }: { stack: { id: string } }) => <p>Rollout of {stack.id}</p>;
+  return { pluginComponent: () => Rollout };
+});
 
 const sample = (cpu: number, restarts: number) => ({
   time: "2026-12-09T10:00:00Z",
@@ -102,12 +104,46 @@ it("has every card a monitor needs, in the default order, the wide ones across b
   const cards = [...document.querySelectorAll("[data-slot=dashboard-grid] > div")];
   const titles = cards.map((cell) => cell.querySelector("[data-slot=card-title]")?.textContent ?? "Needs attention");
   expect(titles).toEqual([
-    "Needs attention", "Host", "All stacks", "Services", "History", "What's running", "Endpoints", "Docker disk use", "Recent jobs", "Activity",
+    "Needs attention", "Host", "All stacks", "Endpoints", "Docker disk use", "Services", "History", "What's running", "Recent jobs", "Activity",
   ]);
-  const wide = cards.filter((cell) => cell.classList.contains("lg:col-span-2")).map((cell) => titles[cards.indexOf(cell)]);
-  expect(wide).toEqual(["Needs attention", "Services", "History", "Activity"]);
+  const wide = cards.filter((cell) => cell.getAttribute("data-columns") === "2").map((cell) => titles[cards.indexOf(cell)]);
+  expect(wide).toEqual(["Needs attention", "Services", "History"]);
   // Nothing wrong, so the attention strip is one quiet line in its place.
   expect(await screen.findByText(/All good/)).toBeTruthy();
+});
+
+it("keeps the active stack, history window and stats subscription when compact mode changes", async () => {
+  drawDashboard();
+  await screen.findByRole("heading", { name: /Active stack Shop/ });
+  fireEvent.click(screen.getByRole("button", { name: "Last 6 hours" }));
+  const toggle = screen.getByRole("button", { name: "Compact" });
+  const watches = stats.watch.mock.calls.length;
+  for (const density of ["compact", "standard"]) {
+    fireEvent.click(toggle);
+    expect(document.querySelector("[data-slot=dashboard-grid]")?.getAttribute("data-density")).toBe(density);
+    expect(screen.getByRole("button", { name: "Last 6 hours" }).getAttribute("aria-pressed")).toBe("true");
+    expect(stats.watch.mock.calls).toHaveLength(watches);
+  }
+});
+
+it("keeps host data and clears stack cards and badges when another client removes the selection", async () => {
+  drawDashboard([deploy(1)]);
+  await screen.findByText("Rollout of shop");
+  await screen.findByRole("row", { name: /api/ });
+  expect(within(cardOf("All stacks")).getByText("Active")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Last 6 hours" }));
+
+  act(() => emit("stats.sample", { ...sample(0, 0), stackId: "", containers: [] }));
+  expect(screen.getByRole("heading", { name: "No active stack" })).toBeTruthy();
+  expect(within(cardOf("All stacks")).queryByText("Active")).toBeNull();
+  expect(within(cardOf("Host")).getByRole("meter", { name: "CPU" })).toHaveProperty("ariaValueNow", "12");
+  expect(screen.queryByText(/Rollout of|Waiting for the first|^Services$|^Endpoints$|What's running/)).toBeNull();
+  expect(await within(cardOf("History")).findByText(/No samples/)).toBeTruthy();
+
+  act(() => emit("stats.sample", sample(25, 0)));
+  expect(await screen.findByText("Rollout of shop")).toBeTruthy();
+  expect(within(cardOf("All stacks")).getByText("Active")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Last 6 hours" }).getAttribute("aria-pressed")).toBe("true");
 });
 
 it("shares one stack overview between the active stack and the list", async () => {
@@ -115,6 +151,11 @@ it("shares one stack overview between the active stack and the list", async () =
   drawDashboard();
   expect(await within(cardOf("All stacks")).findByText("Shop")).toBeTruthy();
   expect(stats.stacksOverview).toHaveBeenCalledTimes(1);
+
+  stats.stacksOverview.mockResolvedValue([{ id: "shop", name: "Renamed", active: true, containers: 1, running: 1, total: 1, unhealthy: 0 }]);
+  act(() => emit("config:changed", true));
+  await screen.findByRole("heading", { name: /Active stack Renamed/ });
+  expect(within(cardOf("All stacks")).getByText("Renamed")).toBeTruthy();
 });
 
 it("updates when a stats.sample event arrives", async () => {
@@ -124,6 +165,78 @@ it("updates when a stats.sample event arrives", async () => {
   act(() => emit("stats.sample", sample(75, 3)));
   const updated = screen.getByRole("row", { name: /api/ });
   expect(within(updated).getByText("75%")).toBeTruthy();
+});
+
+it("keeps the active stack and host visible when Docker is unreachable, then recovers on the next poll", async () => {
+  serverAnswers();
+  stats.snapshot.mockRejectedValue(new Error("Docker unavailable"));
+  stats.health.mockResolvedValue([]);
+  stats.stacksOverview.mockResolvedValue([{ id: "shop", name: "Shop", active: true, containers: 0, running: 0, total: 1, unhealthy: 0 }]);
+  stats.attention.mockResolvedValue([
+    { id: "docker", kind: "docker-unreachable", severity: "critical", message: "Docker is offline." },
+    { id: "disk", kind: "docker-space", severity: "warning", message: "Docker can free space." },
+  ]);
+  stats.history.mockResolvedValue({
+    ...history, times: [1, 11], hostMemoryTotalBytes: 100, hostDiskTotalBytes: 200,
+    host: { cpuPercent: [5, 23], memoryUsedBytes: [10, 50], diskUsedBytes: [20, 150] },
+  });
+  render(<Dashboard />);
+  await screen.findByText("Docker is offline.");
+  expect(await within(cardOf("All stacks")).findByText("Unavailable")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: /Active stack Shop/ })).toBeTruthy();
+  expect(await within(cardOf("Host")).findByRole("meter", { name: "CPU" })).toHaveProperty("ariaValueNow", "23");
+  expect(within(cardOf("Services")).getByText(/unavailable/i)).toBeTruthy();
+  expect(screen.queryByText(/No containers yet|Stopped|Docker can free/)).toBeNull();
+  expect(screen.queryByRole("button", { name: /Clean up/ })).toBeNull();
+
+  stats.attention.mockResolvedValue([]);
+  act(() => document.dispatchEvent(new Event("visibilitychange")));
+  await screen.findByText(/No containers yet/);
+  expect(within(cardOf("All stacks")).getByText("Stopped")).toBeTruthy();
+  act(() => emit("stats.sample", sample(75, 0)));
+  expect(within(cardOf("All stacks")).getByText("1/1 running")).toBeTruthy();
+  expect(within(cardOf("Host")).getByRole("meter", { name: "CPU" })).toHaveProperty("ariaValueNow", "12");
+});
+
+it("discards stale service and endpoint status even with Needs attention hidden", async () => {
+  window.localStorage.setItem(dashboardLayoutKey, JSON.stringify({ hidden: ["attention"] }));
+  try {
+    drawDashboard();
+    await screen.findByRole("row", { name: /api/ });
+    expect(screen.queryByText(/All good/)).toBeNull();
+    stats.attention.mockResolvedValue([{ kind: "docker-unreachable" }]);
+    stats.endpoints.mockResolvedValue({
+      probing: true, endpoints: [{ id: "api", name: "API", url: "https://api.test", checked: true, up: true, recent: [] }],
+    });
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    await screen.findByText(/Probes paused/);
+    expect(within(cardOf("Endpoints")).getByText("API")).toBeTruthy();
+    expect(within(cardOf("Endpoints")).queryByText("Up")).toBeNull();
+    expect(within(cardOf("All stacks")).getByText("Unavailable")).toBeTruthy();
+    expect(within(cardOf("Services")).queryByRole("table")).toBeNull();
+    expect(within(cardOf("Docker disk use")).getByText(/unavailable/i)).toBeTruthy();
+    expect(await screen.findByText("No recent host measurements.")).toBeTruthy();
+  } finally {
+    window.localStorage.removeItem(dashboardLayoutKey);
+  }
+});
+
+it("counts the same live containers in the active overview and Services while the overview lags", async () => {
+  serverAnswers();
+  stats.health.mockResolvedValue([]);
+  stats.stacksOverview.mockResolvedValue([{ id: "shop", name: "Shop", active: true, containers: 0, running: 0, total: 1, unhealthy: 0 }]);
+  stats.snapshot.mockResolvedValue({ ...sample(0, 0), containers: [] });
+  render(<Dashboard />);
+  await within(cardOf("All stacks")).findByText("Stopped");
+  await within(cardOf("Services")).findByText(/No containers yet/);
+
+  const live = sample(7, 0);
+  live.containers.push({ ...live.containers[0], container: "shop-api-2" });
+  act(() => emit("stats.sample", live));
+  await within(cardOf("Services")).findByText("2 of 2 containers running");
+  expect(within(cardOf("All stacks")).getByText("1/1 running")).toBeTruthy();
+  act(() => emit("stats.sample", { ...live, containers: [] }));
+  expect(within(cardOf("All stacks")).getByText("Stopped")).toBeTruthy();
 });
 
 it("watches stats while the dashboard is open and stops when it closes", async () => {
@@ -140,13 +253,13 @@ it("draws another plugin's card with the stack, spanning the columns it asks for
   drawDashboard([deploy(2)]);
   const rollout = await screen.findByText("Rollout of shop");
   expect(rollout.closest("[data-plugin]")?.getAttribute("data-plugin")).toBe("deploy");
-  expect(rollout.closest(".lg\\:col-span-2")).toBeTruthy();
+  expect(rollout.closest('[data-columns="2"]')).toBeTruthy();
 });
 
 it("gives a card one column by default", async () => {
   drawDashboard([deploy(0)]);
   const rollout = await screen.findByText("Rollout of shop");
-  expect(rollout.closest(".lg\\:col-span-2")).toBeNull();
+  expect(rollout.closest('[data-columns="2"]')).toBeNull();
 });
 
 it("says in each card that its data is awaited, and offers the layout controls meanwhile", async () => {
@@ -169,7 +282,7 @@ it("says in each card that its data is awaited, and offers the layout controls m
 });
 
 it("keeps the viewer's order of the built-in cards and the plugin's", async () => {
-  window.localStorage.setItem("orchestrator:dashboard-layout", JSON.stringify({ order: ["deploy.rollout", "jobs", "services", "host"] }));
+  window.localStorage.setItem(dashboardLayoutKey, JSON.stringify({ order: ["deploy.rollout", "jobs", "services", "host"] }));
   drawDashboard([deploy(1)]);
   await screen.findByText("Rollout of shop");
   const titles = screen.getAllByText(/^(Host|Services|Recent jobs)$/, { selector: "[data-slot=card-title]" }).map((t) => t.textContent);
