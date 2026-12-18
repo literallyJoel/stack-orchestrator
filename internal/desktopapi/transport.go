@@ -27,7 +27,7 @@ type Advice struct {
 func Explain(msg string, advice []Advice) string {
 	for _, a := range advice {
 		if strings.Contains(msg, a.Contains) {
-			return msg + ". " + a.Say
+			return strings.TrimSuffix(msg, ".") + ". " + a.Say
 		}
 	}
 	return msg

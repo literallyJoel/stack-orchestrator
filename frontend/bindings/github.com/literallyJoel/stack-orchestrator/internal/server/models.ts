@@ -196,6 +196,20 @@ export interface PluginInfo {
 }
 
 /**
+ * PluginOffer is the newest compatible version to install. From is empty
+ * for a new install and the installed version for an update.
+ */
+export interface PluginOffer {
+    "name": string;
+    "description": string;
+    "from": string;
+    "version": string;
+    "url": string;
+    "transport"?: boolean;
+    "required"?: string[] | null;
+}
+
+/**
  * PluginTool is an MCP tool a plugin declares, with its default for "Ask first".
  */
 export interface PluginTool {
@@ -301,6 +315,18 @@ export interface ServerInfo {
     "startedAt": string;
     "clients": number;
     "runningJobs": number;
+}
+
+/**
+ * ServerUpdated is what ServerService.Update installed.
+ */
+export interface ServerUpdated {
+    "version": string;
+
+    /**
+     * Restart says what restarts the server on it.
+     */
+    "restart": string;
 }
 
 export interface ServiceStrategy {
@@ -435,3 +461,27 @@ export enum Tone {
     ToneSuccess = "success",
     ToneError = "error",
 };
+
+/**
+ * UpdateInfo says whether a release newer than the running server has been
+ * published.
+ */
+export interface UpdateInfo {
+    /**
+     * Version is the running server's.
+     */
+    "version": string;
+
+    /**
+     * Latest is the latest release's tag and URL its page, or empty before
+     * the first check has read them.
+     */
+    "latest": string;
+    "url": string;
+
+    /**
+     * Available is whether Latest is newer than Version. It is never true for
+     * a development build, which is not updated from releases.
+     */
+    "available": boolean;
+}

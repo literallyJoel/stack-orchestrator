@@ -249,8 +249,7 @@ echo 'ssh carried on' >&2
 		_, tr := withSSHPlugin(t, desktopapi.NewPrompts(nil))
 		_, err := tr.Run(ctx, sshServer("", "vps", "").Settings, "true", nil)
 		Expect(err).To(HaveOccurred())
-		Expect(err.Error()).To(ContainSubstring("Permission denied"))
-		Expect(err.Error()).To(ContainSubstring("server picker"))
+		Expect(err.Error()).To(ContainSubstring("Permission denied (publickey). Connect from the server picker"))
 	})
 
 	ginkgo.It("refuses to save unusable server settings", func() {

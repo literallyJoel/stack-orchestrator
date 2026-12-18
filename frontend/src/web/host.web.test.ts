@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 
 const call = vi.hoisted(() => vi.fn());
-vi.mock("./rpc", () => ({ call, onEvent: vi.fn() }));
+vi.mock("./rpc", () => ({ call, callAfresh: vi.fn(), onEvent: vi.fn() }));
 
 import { can, loadPermissions } from "./host.web";
 

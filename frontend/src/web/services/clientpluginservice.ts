@@ -12,6 +12,7 @@ export const Install: Remote<typeof $service.Install> = unavailable;
 export const InstallCompatible: Remote<typeof $service.InstallCompatible> = unavailable;
 export const List: Remote<typeof $service.List> = unavailable;
 export const Logs: Remote<typeof $service.Logs> = unavailable;
+export const Offers: Remote<typeof $service.Offers> = unavailable;
 export const Restart: Remote<typeof $service.Restart> = unavailable;
 export const SetSettings: Remote<typeof $service.SetSettings> = unavailable;
 export const Settings: Remote<typeof $service.Settings> = unavailable;

@@ -68,11 +68,14 @@ export function State(): $CancellablePromise<$models.ConnectionState> {
 
 /**
  * UpdateServer makes the connected server run this app's build, then
- * reconnects. On another computer it installs the matching release, through
- * the server's transport, and restarts the server. On this computer it stops
- * the other build's server, so this app starts its own.
+ * reconnects, sending each step's progress as serverUpdateEvent. On another
+ * computer it installs the matching release, or a development build's server,
+ * through the server's transport. On this computer it stops the other build's
+ * server, so this app starts its own.
+ * Return the final steps with the reply. The last progress event may still
+ * be queued in the desktop runtime when the caller stops listening.
  */
-export function UpdateServer(): $CancellablePromise<void> {
+export function UpdateServer(): $CancellablePromise<$models.ServerUpdateProgress> {
     return $Call.ByID(2242568940);
 }
 

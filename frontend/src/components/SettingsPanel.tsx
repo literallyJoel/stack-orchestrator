@@ -1,5 +1,5 @@
-import { useContext, useId, useState } from "react";
-import { ArrowLeftRight, Bot, Check, ChevronRight, Code, Download, FolderOpen, Laptop, Layers, Monitor, Moon, PanelTop, Palette, Puzzle, Settings2, Sun } from "lucide-react";
+import { type Ref, useContext, useId, useState } from "react";
+import { ArrowLeftRight, ArrowUpCircle, Bot, Check, ChevronRight, Code, Download, FolderOpen, Laptop, Layers, Monitor, Moon, PanelTop, Palette, Puzzle, Settings2, Sun } from "lucide-react";
 import { toast } from "sonner";
 import { api, type SettingsView, type Stack } from "@/lib/api";
 import { useActions } from "@/lib/actions";
@@ -16,18 +16,21 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { SettingsSection } from "@/components/ui/settings-section";
 import { Surface, surfaceClassName } from "@/components/ui/surface";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ConfirmButton } from "./ConfirmButton";
 import { GateOrder } from "./GateOrder";
 import { StrategyPicker } from "./StrategyPicker";
 import { StackDialog } from "./StackDialog";
 import { WorkspaceControl } from "./WorkspaceControl";
-import { ClientPluginsSettings, PluginsSettings } from "./PluginsSettings";
+import { PluginsSettings } from "./PluginsSettings";
+import { PluginUpdateCount, PluginUpdateSettings } from "./PluginUpdates";
+import type { PluginUpdates } from "@/lib/pluginUpdates";
+import { AppUpdateSettings } from "./AppUpdate";
 import { placementKey, usePlacements, type Placed } from "@/plugins/placements";
 import { Placement, Slot } from "@/plugins/Slot";
 import { accentOf, iconOf } from "@/lib/pluginIcons";
 import { NavigationOrder, type NavigationProps } from "./NavigationOrder";
 
-// Handoffs has only plugins' sections, so it shows only when one fills it.
 const categories = [
   { id: "appearance", label: "Appearance", icon: Palette },
   { id: "workspace", label: "Workspace", icon: FolderOpen },
@@ -35,6 +38,7 @@ const categories = [
   { id: "handoffs", label: "Handoffs", icon: ArrowLeftRight },
   { id: "agents", label: "Agents", icon: Bot },
   { id: "plugins", label: "Plugins", icon: Puzzle },
+  { id: "updates", label: "Updates", icon: ArrowUpCircle },
 ];
 const appCategories = new Set(categories.map((c) => c.id));
 
@@ -44,7 +48,14 @@ const themeOptions = [
   { value: "dark", label: "Dark", icon: Moon },
 ] as const;
 
-export default function SettingsPanel({ settings, theme, onThemeChange, header, onHeaderChange, navigation }: {
+export default function SettingsPanel({ settings, theme, onThemeChange, header, onHeaderChange, navigation,
+  section, onSectionChange, pluginUpdates, updatesPanel, transportsOnly, onTransportsOnlyChange }: {
+  transportsOnly: boolean;
+  onTransportsOnlyChange: (enabled: boolean) => void;
+  updatesPanel?: Ref<HTMLDivElement>;
+  section: string;
+  onSectionChange: (section: string) => void;
+  pluginUpdates: PluginUpdates;
   settings: SettingsView;
   theme: ThemePreference;
   onThemeChange: (theme: ThemePreference) => void;
@@ -58,13 +69,19 @@ export default function SettingsPanel({ settings, theme, onThemeChange, header, 
   const connection = useContext(ServerContext);
   // Connected to this computer's own server, both lists run here: name them by what they add to, not where.
   const local = connection.target.transport === "local";
-  const [visited, setVisited] = useState(() => new Set(["appearance"]));
+  const [visited, setVisited] = useState(() => new Set([section]));
   const headers = usePlacements("nav.header");
-  const pluginCategories = usePlacements("settings.category");
   const sections = usePlacements("settings.section");
   // A section names an app category, or one of its own plugin's categories.
   const sectionsIn = (category: string, plugin?: string) =>
     sections.filter((s) => s.category === category && (appCategories.has(category) || s.plugin === plugin));
+  const visibleCategories = categories.filter(({ id }) => {
+    if (id === "agents" || id === "handoffs") return sectionsIn(id).length > 0;
+    if (id === "updates") return capabilities.updates || pluginUpdates.groups.length > 0;
+    return true;
+  });
+  const pluginCategories = usePlacements("settings.category").filter((c) => sectionsIn(c.id, c.plugin).length > 0);
+  const hasSection = visibleCategories.some((c) => c.id === section) || pluginCategories.some((c) => placementKey(c) === section);
 
   return (
     <div className="settings-workspace">
@@ -76,14 +93,18 @@ export default function SettingsPanel({ settings, theme, onThemeChange, header, 
       <Tabs
         className="settings-layout"
         orientation={wide ? "vertical" : "horizontal"}
-        defaultValue="appearance"
-        onValueChange={(value) => setVisited((before) => before.has(value) ? before : new Set([...before, value]))}
+        value={hasSection ? section : "appearance"}
+        onValueChange={(value) => {
+          setVisited((before) => before.has(value) ? before : new Set([...before, value]));
+          onSectionChange(value);
+        }}
       >
         <TabsList className={cn(surfaceClassName, "settings-navigation")} aria-label="Settings sections">
-          {categories.filter(({ id }) => id !== "handoffs" || sectionsIn(id).length > 0).map(({ id, label, icon: Icon }) => (
+          {visibleCategories.map(({ id, label, icon: Icon }) => (
             <TabsTrigger key={id} value={id} data-category={id} className="settings-tab">
               <span className="settings-tab-icon"><Icon size={17} aria-hidden="true" /></span>
               {label}
+              {id === "updates" && <PluginUpdateCount count={pluginUpdates.count} />}
               <ChevronRight size={15} className="settings-tab-arrow" aria-hidden="true" />
             </TabsTrigger>
           ))}
@@ -125,7 +146,16 @@ export default function SettingsPanel({ settings, theme, onThemeChange, header, 
           <PluginSections placements={sectionsIn("agents")} accent="teal" />
         </TabsContent>
         <TabsContent value="plugins" className="settings-content" keepMounted={visited.has("plugins")}>
+          {capabilities.transports && (
+            <ToggleGroup aria-label="Filter plugins" variant="outline" spacing={0}
+              value={[transportsOnly ? "transports" : "all"]}
+              onValueChange={([value]) => { if (value) onTransportsOnlyChange(value === "transports"); }}>
+              <ToggleGroupItem value="all">All plugins</ToggleGroupItem>
+              <ToggleGroupItem value="transports">Transports</ToggleGroupItem>
+            </ToggleGroup>
+          )}
           <SettingsSection
+            hidden={transportsOnly}
             title={local ? "Plugins" : `On ${connection.label}`}
             description={local
               ? "Features added to Stack Orchestrator, such as deployments and agent tools."
@@ -133,18 +163,28 @@ export default function SettingsPanel({ settings, theme, onThemeChange, header, 
             icon={Puzzle}
             accent="purple"
           >
-            <PluginsSettings />
+            <PluginsSettings group={pluginUpdates.server} />
           </SettingsSection>
           {capabilities.transports && (
             <SettingsSection
-              title={local ? "Desktop app plugins" : "In this app"}
-              description={local
+              title={transportsOnly ? "Transports" : local ? "Desktop app plugins" : "In this app"}
+              description={transportsOnly
+                ? "Install and enable a transport here, then add a server from the server menu."
+                : local
                 ? "Plugins that add to the desktop app itself, such as connecting to other computers over SSH."
                 : "Plugins that run in this app on this computer, such as how it connects to servers. They stay when you switch servers."}
               icon={Laptop}
               accent="teal"
             >
-              <ClientPluginsSettings />
+              <PluginsSettings group={pluginUpdates.client} server={pluginUpdates.server} transportsOnly={transportsOnly} />
+            </SettingsSection>
+          )}
+        </TabsContent>
+        <TabsContent ref={updatesPanel} value="updates" className="settings-content scroll-mt-6" keepMounted={visited.has("updates")}>
+          <PluginUpdateSettings updates={pluginUpdates} />
+          {capabilities.updates && (
+            <SettingsSection title="Stack Orchestrator" icon={ArrowUpCircle} accent="sun">
+              <AppUpdateSettings />
             </SettingsSection>
           )}
         </TabsContent>
@@ -264,8 +304,9 @@ function WorkspaceSettings({ settings }: { settings: SettingsView }) {
   const exportSettings = async () => {
     setExporting(true);
     try {
-      const result = api.exportSettings(includeAutomation);
-      if (await perform(result) && await result) toast.success("Settings exported");
+      if (await api.exportSettings(includeAutomation)) toast.success("Settings exported");
+    } catch (e) {
+      toast.error(errorMessage(e));
     } finally {
       setExporting(false);
     }

@@ -30,6 +30,9 @@ func (s *PluginService) download(ctx context.Context, c catalogue.Catalogue, id,
 }
 
 func (s *PluginService) prepare(ctx context.Context, c catalogue.Catalogue, m *manifest.Manifest) error {
+	if s.requireServer == nil && m.Desktop != nil && m.Server == nil {
+		return fmt.Errorf("%s is a desktop plugin. Install it in the desktop app under Settings → Plugins", m.Name)
+	}
 	// A version we cannot run must never replace a working one.
 	if reasons := s.host.Incompatibilities(m); len(reasons) != 0 {
 		return fmt.Errorf("%s %s cannot run here: %s", m.ID, m.Version, strings.Join(reasons, ", "))

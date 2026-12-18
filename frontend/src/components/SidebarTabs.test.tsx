@@ -15,12 +15,12 @@ const coreTabs = [core("stack", "Stack", Boxes), core("checks", "Checks", Clipbo
 const dashboard: NavTab = { key: "web.nav", value: "page:web.dashboard", name: "Dashboard", icon: iconOf("rocket"), accent: "teal" };
 const unknown: NavTab = { key: "odd.nav", value: "page:odd.page", name: "Odd", icon: iconOf("no-such-icon"), accent: "sun" };
 
-function Sidebar({ tabs }: { tabs: NavTab[] }) {
+function Sidebar({ tabs, pluginUpdates }: { tabs: NavTab[]; pluginUpdates?: number }) {
   const nav = useSidebarNav(tabs);
   const [value, setValue] = useState("stack");
   return (
     <Tabs value={value} onValueChange={setValue}>
-      <SidebarTabList nav={nav} running={0} />
+      <SidebarTabList nav={nav} running={0} pluginUpdates={pluginUpdates} />
       <p data-testid="selected">{value}</p>
       <NavigationOrder tabs={nav.ordered} onMove={nav.moveTo} onReset={nav.reset} custom={nav.custom} />
     </Tabs>
@@ -47,6 +47,13 @@ it("draws the app's tabs, then the plugin's, then Settings, with the plugin colo
   expect(tab("Dashboard").getAttribute("data-accent")).toBe("teal");
   expect(tab("Odd").getAttribute("data-accent")).toBe("sun");
   expect(tab("Stack").getAttribute("data-section")).toBe("stack");
+});
+
+it("announces pending plugin updates on Settings and removes the count when current", () => {
+  const view = render(<Sidebar tabs={coreTabs} pluginUpdates={2} />);
+  expect(tab("Settings 2 plugin updates available").textContent).toBe("Settings2");
+  view.rerender(<Sidebar tabs={coreTabs} pluginUpdates={0} />);
+  expect(tab("Settings").textContent).toBe("Settings");
 });
 
 it("moves a focused tab with Alt and an arrow key, keeps its focus, says so and remembers it", async () => {

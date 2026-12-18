@@ -62,6 +62,7 @@ func Run(assets fs.FS, startInMenuBar bool) error {
 	// The desktop parts' states and events go to the UI, as server plugins' do.
 	plugins := newClientPlugins(appDir, toUI, prompts, desktopActions{notifications: desktop, notify: notify, server: conn})
 	conn.plugins = plugins
+	updates := newAppUpdates(toUI)
 	proxies := serviceProxies(conn)
 	chunks := newPluginChunks(appDir, conn, plugins)
 	go func() {
@@ -136,9 +137,10 @@ func Run(assets fs.FS, startInMenuBar bool) error {
 
 	services := append([]application.Service{
 		application.NewService(desktop),
-		application.NewService(&ConnectionService{c: conn}),
+		application.NewService(&ConnectionService{c: conn, progress: func(p ServerUpdateProgress) { toUI(serverUpdateEvent, p) }}),
 		application.NewService(&PromptService{prompts: prompts}),
 		application.NewService(&ClientPluginService{p: plugins, c: conn}),
+		application.NewService(updates),
 	}, proxies...)
 
 	app = application.New(application.Options{
@@ -181,6 +183,8 @@ func Run(assets fs.FS, startInMenuBar bool) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	plugins.start(func() { conn.Start(ctx) })
+	updates.checker.Start()
+	defer updates.checker.Stop()
 
 	return app.Run()
 }

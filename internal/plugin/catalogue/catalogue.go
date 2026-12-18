@@ -8,20 +8,17 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"runtime"
-	"time"
 
 	"github.com/Masterminds/semver/v3"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
+	"github.com/literallyJoel/stack-orchestrator/internal/release"
 )
 
 // URL is where the catalogue is published.
-const URL = "https://github.com/literallyJoel/stack-orchestrator/releases/download/plugins/catalogue.json"
-
-var client = &http.Client{Timeout: 5 * time.Minute}
+var URL = release.GitHub.AssetURL("plugins", "catalogue.json")
 
 // Platform is this program's key in a version's Archives.
 const Platform = runtime.GOOS + "-" + runtime.GOARCH
@@ -42,6 +39,10 @@ type Version struct {
 	// Desktop is whether the plugin has a desktop part, which the desktop
 	// app installs from the same archive.
 	Desktop bool `json:"desktop"`
+	// Transport identifies connection plugins before a user has a saved server.
+	Transport bool `json:"transport,omitempty"`
+	// Required lists the server plugins a first install may enable.
+	Required []manifest.Dependency `json:"required,omitempty"`
 	// Archives maps "<os>-<arch>" (GOOS-GOARCH) to a download. One archive
 	// holds every part, and the server and the app each take the one built
 	// for their own platform.
@@ -72,7 +73,7 @@ func (c Catalogue) Find(id, version, platform string) (Archive, error) {
 // Fetch reads the catalogue at url.
 func Fetch(ctx context.Context, url string) (Catalogue, error) {
 	var c Catalogue
-	body, err := get(ctx, url)
+	body, err := release.Get(ctx, url)
 	if err != nil {
 		return c, err
 	}
@@ -87,7 +88,7 @@ func Fetch(ctx context.Context, url string) (Catalogue, error) {
 // path. The caller removes it. Nothing is checked here: the store verifies the
 // SHA-256 when it installs.
 func Download(ctx context.Context, url string) (string, error) {
-	body, err := get(ctx, url)
+	body, err := release.Get(ctx, url)
 	if err != nil {
 		return "", err
 	}
@@ -108,22 +109,6 @@ func Download(ctx context.Context, url string) (string, error) {
 	return f.Name(), nil
 }
 
-func get(ctx context.Context, url string) (io.ReadCloser, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode != http.StatusOK {
-		_ = resp.Body.Close()
-		return nil, fmt.Errorf("%s: %s", url, resp.Status)
-	}
-	return resp.Body, nil
-}
-
 // Latest returns the newest release built for this platform that the host
 // can run. A newly published patch to an older series may be listed last.
 func (c Catalogue) Latest(id string, incompatible func(*manifest.Manifest) []string) (Version, bool) {
@@ -134,7 +119,7 @@ func (c Catalogue) Latest(id string, incompatible func(*manifest.Manifest) []str
 			continue
 		}
 		n, err := semver.StrictNewVersion(v.Version)
-		if err != nil || best != nil && !n.GreaterThan(best) {
+		if err != nil || n.Prerelease() != "" || best != nil && !n.GreaterThan(best) {
 			continue
 		}
 		if len(incompatible(&manifest.Manifest{Contracts: v.Contracts})) == 0 {

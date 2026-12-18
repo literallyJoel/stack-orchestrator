@@ -5,4 +5,7 @@ import type * as $service from "../../../bindings/github.com/literallyJoel/stack
 
 export const Info: Remote<typeof $service.Info> = (...args) => call("ServerService.Info", args);
 export const Permissions: Remote<typeof $service.Permissions> = (...args) => call("ServerService.Permissions", args);
+export const ReleaseNotes: Remote<typeof $service.ReleaseNotes> = (...args) => call("ServerService.ReleaseNotes", args);
 export const Stop: Remote<typeof $service.Stop> = (...args) => call("ServerService.Stop", args);
+export const Update: Remote<typeof $service.Update> = (...args) => call("ServerService.Update", args);
+export const Updates: Remote<typeof $service.Updates> = (...args) => call("ServerService.Updates", args);

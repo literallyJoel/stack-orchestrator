@@ -16,6 +16,7 @@ import (
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/settings"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/store"
+	"github.com/literallyJoel/stack-orchestrator/internal/release"
 )
 
 type PluginService struct {
@@ -37,8 +38,70 @@ func NewPluginService(st *store.Store, sup *host.Supervisor, ps *settings.Store,
 	return &PluginService{store: st, host: sup, settings: ps, catalogueURL: catalogueURL, requireServer: requireServer}
 }
 
+// Available lists catalogue versions for this installation.
 func (s *PluginService) Available(ctx context.Context) (catalogue.Catalogue, error) {
-	return catalogue.Fetch(ctx, s.catalogueURL)
+	c, err := catalogue.Fetch(ctx, s.catalogueURL)
+	if err != nil {
+		return c, err
+	}
+	for id, versions := range c.Plugins {
+		c.Plugins[id] = slices.DeleteFunc(versions, func(v catalogue.Version) bool {
+			if s.requireServer == nil {
+				// Every server part declares coreApi. A UI-only plugin
+				// can also be installed on a server without an executable.
+				return v.Desktop && v.Contracts.CoreAPI == ""
+			}
+			_, built := v.Archives[catalogue.Platform]
+			return !v.Desktop || !built
+		})
+		if len(c.Plugins[id]) == 0 {
+			delete(c.Plugins, id)
+		}
+	}
+	return c, nil
+}
+
+// PluginOffer is the newest compatible version to install. From is empty
+// for a new install and the installed version for an update.
+type PluginOffer struct {
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	From        string   `json:"from"`
+	Version     string   `json:"version"`
+	URL         string   `json:"url"`
+	Transport   bool     `json:"transport,omitempty"`
+	Required    []string `json:"required,omitempty"`
+}
+
+// Offers reads the catalogue once for the whole Plugins page.
+func (s *PluginService) Offers(ctx context.Context) (map[string]PluginOffer, error) {
+	c, err := s.Available(ctx)
+	if err != nil {
+		return nil, err
+	}
+	installed, err := s.store.State()
+	if err != nil {
+		return nil, err
+	}
+	offers := make(map[string]PluginOffer)
+	for id := range c.Plugins {
+		v, ok := c.Latest(id, s.host.Incompatibilities)
+		if !ok {
+			continue
+		}
+		from := installed[id].Version
+		if from != "" {
+			if newer, err := release.Newer(v.Version, from); err != nil || !newer {
+				continue
+			}
+		}
+		offers[id] = PluginOffer{
+			Name: v.Name, Description: v.Description, From: from, Version: v.Version,
+			Transport: v.Transport, Required: manifest.IDs(v.Required),
+			URL: release.GitHub.PageURL(release.PluginTag(id, v.Version)),
+		}
+	}
+	return offers, nil
 }
 
 // Install downloads a plugin version built for this server, checks it against

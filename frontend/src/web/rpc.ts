@@ -19,7 +19,7 @@ const disconnected: ServerEvent = { name: "connection:lost", data: null };
 
 /**
  * Connects to the server at url when first used. Once the socket closes,
- * every call fails; the page has to be loaded again.
+ * every call fails; the page has to be loaded again, or callAfresh used.
  */
 export function rpcClient(url: string, onAccessChanged?: () => void) {
   let socket: WebSocket | undefined;
@@ -84,10 +84,22 @@ export function rpcClient(url: string, onAccessChanged?: () => void) {
     return () => { listeners.get(name)?.delete(listener); };
   }
 
-  return { call, onEvent };
+  return { call, onEvent, close: () => socket?.close() };
 }
 
-export const { call, onEvent } = rpcClient(new URL("/rpc", location.href).href.replace(/^http/, "ws"));
+const url = new URL("/rpc", location.href).href.replace(/^http/, "ws");
+
+export const { call, onEvent } = rpcClient(url, () => location.reload());
+
+/** Calls method on a new connection of its own, for when the page's connection is lost, as when the server restarts. */
+export async function callAfresh(method: string, params: unknown[] = []) {
+  const client = rpcClient(url);
+  try {
+    return await client.call(method, params);
+  } finally {
+    client.close();
+  }
+}
 
 /** Stands in for a method only the desktop app has. */
 export const unavailable = () => Promise.reject(new Error("Not available in the browser"));

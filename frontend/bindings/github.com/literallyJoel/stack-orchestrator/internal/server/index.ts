@@ -16,6 +16,7 @@ export type {
     OverlaySummary,
     OverlayView,
     PluginInfo,
+    PluginOffer,
     PluginTool,
     ReviewRequest,
     Run,
@@ -23,11 +24,13 @@ export type {
     RunningRepo,
     RunningService,
     ServerInfo,
+    ServerUpdated,
     ServiceStrategy,
     ServiceView,
     SettingsView,
     StackCheckout,
     StackFiles,
     StackOverview,
-    StackStrategies
+    StackStrategies,
+    UpdateInfo
 } from "./models.js";

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
 	"github.com/literallyJoel/stack-orchestrator/internal/rpc"
 	"github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -27,11 +28,36 @@ func shortDir(t testing.TB) string {
 }
 
 var _ = ginkgo.Describe("Server daemon", func() {
+	ginkgo.It("rejects extra CLI arguments before taking action", func() {
+		t := ginkgo.GinkgoTB()
+		t.Setenv("STACK_ORCHESTRATOR_DIR", shortDir(t))
+		Expect(Main(Program, []string{"stop", "--help"})).To(BeNumerically("==", 0))
+		for _, args := range [][]string{{"stop", "--froce"}, {"stop", "--force", "extra"}, {"methods", "extra"}} {
+			Expect(Main(Program, args)).To(BeNumerically("==", 2))
+		}
+	})
+
+	ginkgo.It("cancels running jobs on stop", func() {
+		t := ginkgo.GinkgoTB()
+		srv := New(shortDir(t), nil)
+		started := make(chan struct{})
+		job := srv.Deps.Jobs.Start("active", func(ctx context.Context, log func(string)) error {
+			close(started)
+			<-ctx.Done()
+			return ctx.Err()
+		})
+		<-started
+		srv.Stop()
+		if got, err := srv.Deps.Jobs.Info(job.ID); err != nil || got.Status != jobs.Cancelled {
+			ginkgo.Fail(fmt.Sprintf("after shutdown: %+v, %v", got, err))
+		}
+	})
+
 	ginkgo.It("serves calls over its socket", func() {
 		t := ginkgo.GinkgoTB()
 		appDir := shortDir(t)
 		served := make(chan error, 1)
-		go func() { served <- Serve(appDir) }()
+		go func() { served <- Serve(appDir, "") }()
 
 		var nc net.Conn
 		Eventually(func() error {
@@ -49,13 +75,15 @@ var _ = ginkgo.Describe("Server daemon", func() {
 		Expect(c.Hello().AppDir).To(Equal(appDir))
 		Expect(c.Hello().PID).To(Equal(os.Getpid()))
 
-		Expect(Serve(appDir)).To(MatchError(ErrRunning))
+		Expect(Serve(appDir, "")).To(MatchError(ErrRunning))
 
 		ctx := context.Background()
 		var si ServerInfo
 		if err := c.Call(ctx, "ServerService.Info", &si); err != nil || si.Clients != 1 {
 			ginkgo.Fail(fmt.Sprintf("Info = %+v, %v", si, err))
 		}
+		other := newUpdater(appDir, filepath.Join(appDir, "other-server"))
+		Expect(other.jobs()).Error().To(HaveOccurred(), "an update for a different executable accepted this server's job count")
 		Expect(os.WriteFile(filepath.Join(appDir, "compose.yml"), nil, 0o600)).To(Succeed())
 		var listing Listing
 		Expect(c.Call(ctx, "FilesService.List", &listing, appDir)).To(Succeed())

@@ -268,6 +268,18 @@ var _ = ginkgo.Describe("Plugin service", func() {
 		}
 	})
 
+	ginkgo.It("rejects desktop-only archives on the server", func() {
+		t := ginkgo.GinkgoTB()
+		s := newPluginService(t)
+		path := writePluginArchive(t, `{"id":"tunnel","name":"Tunnel","version":"0.1.0",
+		"contracts":{"protocol":"^0.1.0","desktopApi":"^0.1.0"},"desktop":{"command":["bin/tunnel"]}}`,
+			map[string][]byte{"bin/tunnel": []byte("desktop")})
+		if err := s.InstallFile(path); err == nil || !strings.Contains(err.Error(), "desktop app") {
+			ginkgo.Fail(fmt.Sprintf("expected desktop installation instructions, got %v", err))
+		}
+		Expect(pluginList(t, s)).To(BeEmpty())
+	})
+
 	ginkgo.It("reports an unknown version", func() {
 		t := ginkgo.GinkgoTB()
 		outDir, _ := releasePlugin(t)
@@ -648,5 +660,43 @@ var _ = ginkgo.Describe("Plugin service", func() {
 		Expect(len(pluginList(t, s)[0].Placements)).To(BeNumerically("==", 1))
 		Expect(s.SetSettings("demo", map[string]any{"showNav": true})).To(Succeed())
 		Expect(len(pluginList(t, s)[0].Placements)).To(BeNumerically("==", 2))
+	})
+
+	ginkgo.It("offers only newer compatible versions", func(ctx ginkgo.SpecContext) {
+		t := ginkgo.GinkgoTB()
+		s := newPluginService(t)
+		s.installUI(t, "hello", "1.9.0", nil)
+		s.installUI(t, "current", "1.0.0", nil)
+		built := map[string]catalogue.Archive{catalogue.Platform: {}}
+		c := catalogue.Catalogue{Plugins: map[string][]catalogue.Version{
+			"hello": {
+				{Version: "1.10.0", Archives: built, Desktop: true, Contracts: manifest.Contracts{CoreAPI: "^0.1.0"}},
+				{Version: "1.11.0", Archives: built, Contracts: manifest.Contracts{CoreAPI: "^9.0.0"}},
+				{Version: "1.12.0"},
+				{Version: "2.0.0-rc.1", Archives: built, Desktop: true},
+			},
+			"current": {{Version: "1.0.0", Archives: built}},
+			"other":   {{Version: "0.1.0", Archives: built, Required: []manifest.Dependency{{ID: "hello", Version: "^1.0.0"}}}},
+			"tunnel":  {{Version: "0.2.0", Archives: built, Desktop: true, Transport: true}},
+		}}
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_ = json.NewEncoder(w).Encode(c)
+		}))
+		defer srv.Close()
+		s.catalogueURL = srv.URL
+		offers, err := s.Offers(ctx)
+		const pages = "https://github.com/literallyJoel/stack-orchestrator/releases/tag/"
+		want := map[string]PluginOffer{
+			"hello": {From: "1.9.0", Version: "1.10.0", URL: pages + "plugin-hello/v1.10.0", Required: []string{}},
+			"other": {Version: "0.1.0", URL: pages + "plugin-other/v0.1.0", Required: []string{"hello"}},
+		}
+		Expect(err).NotTo(HaveOccurred())
+		Expect(offers).To(Equal(want))
+		s.requireServer = func(context.Context, []string) error { return nil }
+		offers, err = s.Offers(ctx)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(offers).To(HaveLen(2))
+		Expect(offers["hello"].Version).To(Equal("1.10.0"))
+		Expect(offers["tunnel"].Transport).To(BeTrue())
 	})
 })

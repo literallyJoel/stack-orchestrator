@@ -202,6 +202,15 @@ body {
 
 .workspace-content { min-width: 0; }
 
+/* Leave room for the page even when the navigation sits above it. */
+.workspace-rail {
+  position: relative;
+  max-height: 60dvh;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+}
+
 .workspace-rail, .workspace-identity {
   min-width: 0;
   background: var(--card);
@@ -284,7 +293,7 @@ body {
 
 .app-shell .app-tab-list {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.75rem), 1fr));
   gap: 0.4rem;
   width: 100%;
   height: auto;
@@ -294,6 +303,8 @@ body {
 
 .app-shell .app-tab {
   --tab-colour: var(--sun);
+  white-space: normal;
+  overflow-wrap: anywhere;
   min-height: 2.5rem;
   height: auto;
   gap: 0.5rem;
@@ -363,53 +374,68 @@ body {
 }
 .app-shell .app-tab[data-active] svg { background: #fff1d4; }
 
-/* Changes waiting on a restart, under the navigation on every page. */
-.restart-reminder {
+/* A notice under the navigation on every page: changes waiting on a restart,
+   or an update. */
+.rail-notice {
+  position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 0.45rem 0.5rem;
+  gap: 0.45rem;
   margin: 0 0.55rem 0.55rem;
   padding: 0.55rem 0.6rem;
   border: 1px solid color-mix(in srgb, var(--sun) 55%, var(--outline));
   border-radius: 0.6rem;
   background: color-mix(in srgb, var(--sun) 15%, var(--card));
 }
-.restart-reminder-icon {
+.rail-notice-icon {
   display: grid;
   place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 1.35rem;
+  height: 1.35rem;
   color: #311b2b;
   background: var(--sun);
   border: 1px solid #523647;
   border-radius: 50%;
 }
-.restart-reminder-text { display: grid; min-width: 0; line-height: 1.25; }
-.restart-reminder-title { font-size: 0.78rem; font-weight: 700; }
-.restart-reminder-names {
+/* The rail is narrow: the title sits beside the icon, the dismiss button in
+   the corner, and the text under them takes the notice's full width. */
+.rail-notice-text { display: contents; }
+.rail-notice-title { min-width: 0; font-size: 0.78rem; font-weight: 700; line-height: 1.25; overflow-wrap: break-word; }
+.rail-notice:has(.rail-notice-dismiss) .rail-notice-title { padding-inline-end: 1rem; }
+.rail-notice-detail {
+  display: -webkit-box;
+  grid-column: 1 / -1;
   overflow: hidden;
   color: var(--muted-foreground);
   font-size: 0.7rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
-.restart-reminder-dismiss {
+.rail-notice-dismiss {
+  position: absolute;
+  top: 0.3rem;
+  right: 0.3rem;
   display: grid;
   place-items: center;
-  width: 1.4rem;
-  height: 1.4rem;
+  width: 1.2rem;
+  height: 1.2rem;
   color: var(--muted-foreground);
   border-radius: 0.35rem;
 }
-.restart-reminder-dismiss:hover { color: var(--foreground); background: var(--muted); }
-.restart-reminder-dismiss:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
-.restart-reminder-action, .restart-reminder-error { grid-column: 1 / -1; }
-.restart-reminder-action { width: 100%; }
-.restart-reminder-error { color: var(--destructive); font-size: 0.7rem; }
-@media (min-width: 860px) { .restart-reminder { margin: 0 0.65rem 0.65rem; } }
+.rail-notice-dismiss:hover { color: var(--foreground); background: var(--muted); }
+.rail-notice-dismiss:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+/* The action and what it reports take the notice's full width. */
+.rail-notice > :nth-child(n + 3):not(.rail-notice-dismiss) { grid-column: 1 / -1; }
+.rail-notice > button[data-slot="button"] { width: 100%; }
+.rail-notice-error { color: var(--destructive); font-size: 0.7rem; overflow-wrap: anywhere; }
+.rail-notice-wide { font-size: 0.7rem; line-height: 1.3; }
+.rail-notice-wide code { overflow-wrap: anywhere; }
+@media (min-width: 860px) { .rail-notice { margin: 0 0.65rem 0.65rem; } }
 
-.job-count {
+.job-count, .plugin-update-count {
   min-width: 1.15rem;
   padding: 0.02rem 0.25rem;
   border: 1px solid currentColor;
@@ -418,16 +444,38 @@ body {
   line-height: 1.2;
 }
 
+.plugin-update-count {
+  flex: none;
+  text-align: center;
+  color: var(--ink);
+  background: var(--sun);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 859px) {
+  .app-tab .plugin-update-count { position: absolute; top: -0.25rem; right: 0; }
+}
+
 @media (min-width: 860px) {
-  .app-tabs { grid-template-columns: 11.4rem minmax(0, 1fr); }
-  /* Its own compositing layer, so WebKit does not repaint the rail in a new
-     layer when a popup opens or closes over it, which made it jump. */
-  .workspace-rail { position: sticky; top: 1.5rem; will-change: transform; }
+  /* A sticky rail followed the end of the document during scrolling.
+     Keep it outside the main scrolling surface so it stays still. */
+  .app-shell:has(> .app-tabs) { padding-block: 0; }
+  .app-tabs { grid-template-columns: 11.4rem minmax(0, 1fr); column-gap: 0; }
+  .workspace-rail { margin-top: 1.5rem; max-height: calc(100dvh - 3rem); }
+  .app-tabs > .workspace-content {
+    position: relative;
+    height: 100dvh;
+    overflow: auto;
+    /* Put the scrollbar at the edge and keep room for card shadows. */
+    margin-inline-end: -1.5rem;
+    padding: 1.5rem 1.5rem 1.5rem 1.4rem;
+  }
   .workspace-rail .workspace-identity { padding: 1rem 0.75rem; }
   .workspace-rail .brand-name { font-size: 1.13rem; }
   .workspace-rail .app-tab-list { grid-template-columns: minmax(0, 1fr); padding: 0.65rem; }
   .run-switcher { padding: 0.65rem 0.65rem 0; }
-  .job-count { margin-inline-start: auto; }
+  .job-count, .app-tab .plugin-update-count { margin-inline-start: auto; }
 }
 
 .stack-workspace { display: grid; gap: 1.3rem; }
@@ -492,8 +540,7 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.6rem;
+  gap: 0.5rem;
   padding: 0.65rem 1rem;
   border-top: 1px solid var(--outline);
 }
@@ -656,6 +703,8 @@ body {
   transition: grid-template-rows 200ms ease, opacity 180ms ease;
 }
 .service-row-content > div { min-height: 0; overflow: hidden; }
+/* The collapsing row clips vertically. Its contents must still size the table columns. */
+td .service-row-content > div { min-width: min-content; }
 [data-collapsed] .service-row-content { grid-template-rows: 0fr; opacity: 0; }
 
 .service-group-heading {
@@ -796,12 +845,12 @@ body {
 .service-table tbody tr, .repos-table tbody tr { border-width: 0; }
 
 @media (min-width: 1060px) {
-  .service-browser-body {
+  .service-browser-body:has(> :nth-child(2)) {
     display: grid;
     grid-template-columns: minmax(0, 1.24fr) minmax(0, 1fr);
     min-height: 16rem;
   }
-  .service-list { border-inline-end: 1px solid var(--outline); }
+  .service-list:not(:only-child) { border-inline-end: 1px solid var(--outline); }
   .service-details { position: sticky; top: 1.5rem; align-self: start; margin: 0.8rem; }
 }
 
@@ -864,13 +913,13 @@ body {
   .app-shell { width: calc(100% - 2rem); padding-top: 1rem; }
 }
 @media (max-width: 600px) {
-  .app-shell .app-tab-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .stack-overview { grid-template-columns: minmax(0, 1fr); gap: 0.8rem; }
   .stack-readout { grid-template-columns: 1fr auto; align-items: center; }
   .service-meter { grid-column: 1 / -1; }
 }
 @media (max-width: 440px) {
   .app-shell { width: calc(100% - 1.25rem); }
+  .app-shell .app-tab-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); }
   .app-shell .app-tab { font-size: 0.78rem; }
   .workspace-identity { padding: 0.7rem; }
   .service-search { flex-basis: 100%; }
@@ -918,7 +967,7 @@ body {
   padding: 0.85rem 1rem;
   border-bottom: 1px solid var(--outline);
 }
-.repo-toolbar-controls {
+.browser-toolbar-controls {
   display: flex;
   flex: 1 1 18rem;
   flex-wrap: wrap;
@@ -926,7 +975,7 @@ body {
   justify-content: flex-end;
   gap: 0.5rem;
 }
-.repos-list, .repos-browser-body { min-width: 0; }
+.repos-list, .repos-browser, .repos-browser-body { min-width: 0; }
 .repos-list-heading {
   padding: 0.42rem 0.8rem;
   border-bottom: 1px solid var(--border);
@@ -969,17 +1018,17 @@ body {
 .repo-detail-body [data-slot="button"] { max-width: 100%; }
 
 @media (min-width: 1060px) {
-  .repos-browser-body {
+  .repos-browser-body:has(> :nth-child(2)) {
     display: grid;
     grid-template-columns: minmax(0, 0.65fr) minmax(0, 1fr);
     min-height: 13rem;
   }
-  .repos-list { border-inline-end: 1px solid var(--outline); }
+  .repos-list:not(:only-child) { border-inline-end: 1px solid var(--outline); }
   .repo-details { align-self: start; }
 }
 @media (max-width: 620px) {
-  .repo-toolbar-controls { justify-content: flex-start; }
-  .repo-toolbar-controls .service-search { flex-basis: 100%; }
+  .browser-toolbar-controls { justify-content: flex-start; }
+  .browser-toolbar-controls .service-search { flex-basis: 100%; }
 }
 
 .overlays-workspace { display: grid; gap: 1rem; min-width: 0; }
@@ -1110,12 +1159,12 @@ body {
 .overlay-disclosure:focus-visible { outline: 2px solid var(--ring); outline-offset: -3px; }
 
 @media (min-width: 1060px) {
-  .overlays-browser-body {
+  .overlays-browser-body:has(> :nth-child(2)) {
     display: grid;
     grid-template-columns: minmax(0, 0.6fr) minmax(0, 1fr);
     min-height: 13rem;
   }
-  .overlays-list { border-inline-end: 1px solid var(--outline); }
+  .overlays-list:not(:only-child) { border-inline-end: 1px solid var(--outline); }
   .overlay-details { align-self: start; }
 }
 @media (max-width: 620px) {
@@ -1295,17 +1344,16 @@ body {
 }
 
 @media (min-width: 1060px) {
-  .checks-results-body {
+  .checks-results-body:has(> :nth-child(2)) {
     display: grid;
     grid-template-columns: minmax(0, 0.85fr) minmax(0, 1fr);
     min-height: 12rem;
   }
-  .checks-list { border-inline-end: 1px solid var(--outline); }
+  .checks-list:not(:only-child) { border-inline-end: 1px solid var(--outline); }
   .check-details { position: sticky; top: 1.5rem; align-self: start; }
 }
 @media (max-width: 620px) {
   :is(.checks-metrics, .repo-metrics) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .checks-results-toolbar .service-search { flex-basis: 100%; }
 }
 
 .job-console {
@@ -1782,7 +1830,15 @@ body {
 
 @media (min-width: 1060px) {
   .settings-layout { grid-template-columns: minmax(10.5rem, 0.28fr) minmax(0, 1fr); }
-  .settings-navigation { position: sticky; top: 1.5rem; grid-template-columns: minmax(0, 1fr); }
+  .settings-navigation {
+    position: sticky;
+    top: 1.5rem;
+    grid-template-columns: minmax(0, 1fr);
+    max-height: calc(100dvh - 3rem);
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-width: thin;
+  }
   .settings-tab-arrow { display: block; }
 }
 
@@ -1834,21 +1890,21 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.server-update-versions {
+.version-change {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 0.6rem;
 }
-.server-update-version {
+.version-change-version {
   min-width: 0;
   padding: 0.55rem 0.7rem;
   border: 1px solid var(--border);
   border-radius: 0.5rem;
   background: var(--background);
 }
-.server-update-version dt { color: var(--muted-foreground); font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
-.server-update-version dd {
+.version-change-version dt { color: var(--muted-foreground); font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.version-change-version dd {
   display: -webkit-box;
   overflow: hidden;
   font-family: var(--font-mono);
@@ -1857,13 +1913,42 @@ body {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-.server-update-arrow { color: var(--muted-foreground); }
+.version-change-arrow { color: var(--muted-foreground); }
 .server-update-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 @media (max-width: 30rem) {
-  .server-update-versions { grid-template-columns: minmax(0, 1fr); }
-  .server-update-arrow { justify-self: center; transform: rotate(90deg); }
+  .version-change { grid-template-columns: minmax(0, 1fr); }
+  .version-change-arrow { justify-self: center; transform: rotate(90deg); }
 }
 
+/* The steps of a server update, each with its state, as they happen. */
+.update-steps { display: grid; gap: 0.15rem; }
+.update-step {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.55rem;
+  align-items: start;
+  padding: 0.45rem 0.55rem;
+  border-radius: 0.45rem;
+}
+.update-step[data-state="running"] { background: color-mix(in srgb, var(--sun) 15%, var(--card)); }
+.update-step[data-state="failed"] { background: color-mix(in srgb, var(--destructive) 10%, var(--card)); }
+.update-step-icon { margin-top: 0.1rem; color: var(--muted-foreground); }
+.update-step[data-state="running"] .update-step-icon { color: var(--foreground); }
+.update-step[data-state="done"] .update-step-icon { color: var(--positive); }
+.update-step[data-state="failed"] .update-step-icon { color: var(--destructive); }
+.update-step-text { display: grid; gap: 0.1rem; min-width: 0; }
+.update-step-label { font-size: 0.8rem; font-weight: 600; }
+.update-step[data-state="pending"] .update-step-label { color: var(--muted-foreground); font-weight: 500; }
+.update-step-detail { color: var(--muted-foreground); font-size: 0.72rem; overflow-wrap: anywhere; }
+.update-step[data-state="failed"] .update-step-detail { color: var(--destructive); white-space: pre-wrap; }
+.update-steps-alert {
+  padding: 0.55rem 0.65rem;
+  border: 1px solid color-mix(in srgb, var(--sun) 55%, var(--outline));
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--sun) 15%, var(--card));
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
 .overlay-steps {
   display: flex;
   flex-direction: column;

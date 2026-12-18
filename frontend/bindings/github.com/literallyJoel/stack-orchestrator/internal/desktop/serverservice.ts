@@ -7,6 +7,9 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as release$0 from "../release/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as server$0 from "../server/models.js";
 
 export function Info(): $CancellablePromise<server$0.ServerInfo> {
@@ -17,6 +20,18 @@ export function Permissions(): $CancellablePromise<string[] | null> {
     return $Call.ByID(1058349703);
 }
 
+export function ReleaseNotes(plugin: string, $from: string, to: string): $CancellablePromise<release$0.Note[] | null> {
+    return $Call.ByID(1644451655, plugin, $from, to);
+}
+
 export function Stop(force: boolean): $CancellablePromise<void> {
     return $Call.ByID(2329460129, force);
+}
+
+export function Update(): $CancellablePromise<server$0.ServerUpdated> {
+    return $Call.ByID(284061216);
+}
+
+export function Updates(): $CancellablePromise<server$0.UpdateInfo> {
+    return $Call.ByID(4200049833);
 }

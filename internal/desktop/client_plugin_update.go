@@ -3,25 +3,15 @@ package desktop
 import (
 	"context"
 	"fmt"
-	"io"
-	"net/http"
 	"strings"
-	"time"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/catalogue"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
-	"github.com/literallyJoel/stack-orchestrator/internal/server"
-	"github.com/literallyJoel/stack-orchestrator/internal/serverinstall"
+	"github.com/literallyJoel/stack-orchestrator/internal/release"
 )
 
-// latestAppURL is the latest app release's desktop-api.txt (release.yml): a
-// line holding the release's version and the desktop API it offers plugins,
-// such as "0.4.0 0.1.5". The app has no updater, so this is how it learns
-// what an update would offer.
-const latestAppURL = "https://github.com/" + serverinstall.ReleaseRepo + "/releases/latest/download/desktop-api.txt"
-
-// AppUpdate is a newer app release whose desktop API would stop plugins that
-// run here from working.
+// AppUpdate is an app release whose desktop API would stop plugins that run
+// here from working.
 type AppUpdate struct {
 	Version    string `json:"version"`
 	DesktopAPI string `json:"desktopApi"`
@@ -38,15 +28,13 @@ type UnsupportedPlugin struct {
 	Fix string `json:"fix"`
 }
 
-// AppUpdate says what updating the app to its latest release would do to the
-// enabled plugins on this computer. It returns nil when this app is the latest
-// release (or a development build), or every plugin would still run.
-func (s *ClientPluginService) AppUpdate(ctx context.Context) (*AppUpdate, error) {
-	if server.ReleaseVersion() == "" {
-		return nil, nil
-	}
-	version, api, err := latestApp(ctx, latestAppURL)
-	if err != nil || version == server.ReleaseVersion() {
+// AppUpdate says what updating the app to its release version, such as 1.4.0,
+// would do to the enabled plugins on this computer. It returns nil when every
+// plugin would still run.
+func (s *ClientPluginService) AppUpdate(ctx context.Context, version string) (*AppUpdate, error) {
+	version = strings.TrimPrefix(version, "v")
+	api, err := release.GitHub.DesktopAPI(ctx, release.Tag(version))
+	if err != nil {
 		return nil, err
 	}
 	available, err := s.Available(ctx)
@@ -98,33 +86,6 @@ func unsupportedAfter(api string, enabled []*manifest.Manifest, available catalo
 		out = append(out, u)
 	}
 	return out
-}
-
-var releaseClient = &http.Client{Timeout: 30 * time.Second}
-
-// latestApp reads the version and desktop API from the desktop-api.txt at url.
-func latestApp(ctx context.Context, url string) (version, desktopAPI string, err error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return "", "", err
-	}
-	resp, err := releaseClient.Do(req)
-	if err != nil {
-		return "", "", err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return "", "", fmt.Errorf("%s: %s", url, resp.Status)
-	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 1024))
-	if err != nil {
-		return "", "", err
-	}
-	fields := strings.Fields(string(body))
-	if len(fields) != 2 {
-		return "", "", fmt.Errorf("%s: expected a version and a desktop API version", url)
-	}
-	return fields[0], fields[1], nil
 }
 
 // InstallCompatible installs the newest version of the plugin that this app

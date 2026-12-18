@@ -41,6 +41,16 @@ export interface Version {
     "desktop": boolean;
 
     /**
+     * Transport identifies connection plugins before a user has a saved server.
+     */
+    "transport"?: boolean;
+
+    /**
+     * Required lists the server plugins a first install may enable.
+     */
+    "required"?: manifest$0.Dependency[] | null;
+
+    /**
      * Archives maps "<os>-<arch>" (GOOS-GOARCH) to a download. One archive
      * holds every part, and the server and the app each take the one built
      * for their own platform.

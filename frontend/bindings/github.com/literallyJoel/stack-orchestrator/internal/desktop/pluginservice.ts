@@ -68,6 +68,10 @@ export function Logs(id: string, lines: number): $CancellablePromise<string[] | 
     return $Call.ByID(876376986, id, lines);
 }
 
+export function Offers(): $CancellablePromise<{ [_ in string]?: server$0.PluginOffer } | null> {
+    return $Call.ByID(593274454);
+}
+
 /**
  * OpenTerminal opens a terminal window running a shell command line on the
  * server, through its transport when the server is remote, for the UI SDK's

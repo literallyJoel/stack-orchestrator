@@ -10,7 +10,7 @@ import { ServerConnection, ServerConnectionTrigger } from "./ServerConnection";
 vi.mock("@/lib/host", async () => ({ ...await import("@/test/events"), kind: "desktop", capabilities: { transports: true } }));
 vi.mock("@/lib/api", () => ({
   connectionApi: { servers: vi.fn(), useServer: vi.fn(), saveServer: vi.fn(), deleteServer: vi.fn(), cancelConnect: vi.fn() },
-  clientPluginApi: { list: vi.fn(), available: vi.fn(), enable: vi.fn(), installCompatible: vi.fn() },
+  clientPluginApi: { list: vi.fn(), available: vi.fn(), offers: vi.fn(), enable: vi.fn(), installCompatible: vi.fn() },
 }));
 const call = vi.hoisted(() => vi.fn());
 vi.mock("@stack-orchestrator/ui-sdk", () => ({ call, onEvent: () => () => {} }));
@@ -28,6 +28,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   // A plugin missing from the catalogue too is named by its ID.
   vi.mocked(clientPluginApi.available).mockResolvedValue({ plugins: {} });
+  vi.mocked(clientPluginApi.offers).mockResolvedValue({});
 });
 
 function openPicker(servers = [ssh("1", "Dev", "dev"), ssh("2", "Staging", "staging")], plugins = [sshPlugin]) {
@@ -37,6 +38,21 @@ function openPicker(servers = [ssh("1", "Dev", "dev"), ssh("2", "Staging", "stag
   render(<ServerConnection state={local}><ServerConnectionTrigger state={local} /></ServerConnection>);
   return user.click(screen.getByRole("button", { name: "Servers · This computer" })).then(() => user);
 }
+
+test("closes the recovery picker when automatic reconnection replaces its trigger", async () => {
+  vi.mocked(connectionApi.servers).mockResolvedValue([]);
+  vi.mocked(clientPluginApi.list).mockResolvedValue([sshPlugin]);
+  const user = userEvent.setup();
+  const { rerender } = render(
+    <ServerConnection state={{ ...local, status: "disconnected" }}>
+      <ServerConnectionTrigger>Reconnect</ServerConnectionTrigger>
+    </ServerConnection>,
+  );
+  await user.click(screen.getByRole("button", { name: "Reconnect" }));
+  expect(await screen.findByRole("dialog", { name: "Servers" })).toBeTruthy();
+  rerender(<ServerConnection state={local}><ServerConnectionTrigger state={local} /></ServerConnection>);
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
 
 test("an unfinished form stays attached to the sidebar when the workspace reconnects", async () => {
   vi.mocked(connectionApi.servers).mockResolvedValue([]);
@@ -58,6 +74,50 @@ test("an unfinished form stays attached to the sidebar when the workspace reconn
   expect(trigger.getAttribute("aria-expanded")).toBe("true");
   await user.click(trigger);
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("a fresh desktop can install a connection plugin and add its first server before local setup", async () => {
+  const offer = { version: "0.1.0", from: "", description: "", url: "" };
+  vi.mocked(clientPluginApi.offers).mockRejectedValueOnce(new Error("offline")).mockResolvedValue({
+    ssh: { ...offer, name: "SSH", transport: true },
+    mcp: { ...offer, name: "Agent connection" },
+  });
+  vi.mocked(clientPluginApi.installCompatible).mockResolvedValue();
+  const user = await openPicker([], []);
+  await user.click(await screen.findByRole("button", { name: "Try again" }));
+  const install = await screen.findByRole("button", { name: "Install SSH" });
+  expect(screen.queryByRole("button", { name: "Install Agent connection" })).toBeNull();
+  vi.mocked(clientPluginApi.list).mockResolvedValue([sshPlugin]);
+  await user.click(install);
+  expect(clientPluginApi.installCompatible).toHaveBeenCalledWith("ssh");
+  await user.click(await screen.findByRole("button", { name: "Add SSH server" }));
+  expect(screen.getByLabelText("SSH host")).toBeTruthy();
+});
+
+test("the workspace picker links to transport settings without fetching install prompts", async () => {
+  const open = vi.fn();
+  vi.mocked(connectionApi.servers).mockResolvedValue([ssh("1", "Dev", "dev")]);
+  vi.mocked(clientPluginApi.list).mockResolvedValue([]);
+  const user = userEvent.setup();
+  render(<ServerConnection state={local}><ServerConnectionTrigger state={local} onManageTransports={open} /></ServerConnection>);
+  await user.click(screen.getByRole("button", { name: "Servers · This computer" }));
+  expect(await screen.findByText("Transport missing")).toBeTruthy();
+  expect(clientPluginApi.offers).not.toHaveBeenCalled();
+  expect(clientPluginApi.available).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Manage Transports" }));
+  expect(open).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("a disabled connection plugin can be enabled offline without a saved server", async () => {
+  vi.mocked(clientPluginApi.offers).mockRejectedValueOnce(new Error("offline"));
+  vi.mocked(clientPluginApi.enable).mockResolvedValue();
+  const user = await openPicker([], [{ ...sshPlugin, enabled: false, name: "SSH" }]);
+  const enable = await screen.findByRole("button", { name: "Enable SSH" });
+  vi.mocked(clientPluginApi.list).mockResolvedValue([sshPlugin]);
+  await user.click(enable);
+  expect(clientPluginApi.enable).toHaveBeenCalledWith("ssh");
+  expect(await screen.findByRole("button", { name: "Add SSH server" })).toBeTruthy();
 });
 
 test("shows the saved servers and connects to the chosen one", async () => {
@@ -217,9 +277,9 @@ test("a server whose plugin is disabled offers to enable it", async () => {
   expect(clientPluginApi.installCompatible).not.toHaveBeenCalled();
 });
 
-test("a server whose plugin does not fit this app offers to update it", async () => {
+test.each([true, false])("offers an update before enabling an incompatible transport (enabled %s)", async (enabled) => {
   vi.mocked(clientPluginApi.installCompatible).mockResolvedValue();
-  const user = await openPicker([ssh("1", "Dev", "dev")], [{ ...sshPlugin, name: "SSH", incompatible: ["desktopApi: plugin needs ^0.1.0, core provides 0.2.0"] }]);
+  const user = await openPicker([ssh("1", "Dev", "dev")], [{ ...sshPlugin, name: "SSH", enabled, incompatible: ["desktopApi: plugin needs ^0.1.0, core provides 0.2.0"] }]);
   expect(await screen.findByText("Needs the SSH plugin")).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Update SSH" }));
   expect(clientPluginApi.installCompatible).toHaveBeenCalledWith("ssh");
@@ -229,7 +289,11 @@ test("says why the plugin could not be installed, and keeps the server", async (
   vi.mocked(clientPluginApi.installCompatible).mockRejectedValue(new Error("no version of the ssh plugin works with this app"));
   const user = await openPicker([ssh("1", "Dev", "dev")], []);
   await user.click(await screen.findByRole("button", { name: "Install ssh" }));
-  expect((await screen.findByRole("alert")).textContent).toContain("no version of the ssh plugin works with this app");
+  expect((await screen.findByRole("alert")).textContent).toContain("Couldn’t install ssh");
+  const details = screen.getByText("no version of the ssh plugin works with this app").closest("details");
+  expect(details?.open).toBe(false);
+  await user.click(screen.getByText("Technical details"));
+  expect(details?.open).toBe(true);
   expect(screen.getByText("Dev")).toBeTruthy();
 });
 
