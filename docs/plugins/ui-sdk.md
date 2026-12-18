@@ -1,6 +1,6 @@
 # UI SDK
 
-Version: 0.1.0
+Version: 0.1.1
 
 [Plugin development guide](README.md)
 
@@ -33,6 +33,7 @@ there is one React and one SDK:
 | Import | URL |
 | --- | --- |
 | `react` | `/sdk/react.js` |
+| `react-dom` | `/sdk/react-dom.js` |
 | `react/jsx-runtime` | `/sdk/react-jsx-runtime.js` |
 | `@stack-orchestrator/ui-sdk` | `/sdk/ui-sdk.js` |
 | Bandstand components | `/sdk/bandstand/<name>.js` |
@@ -130,6 +131,7 @@ type SavedServer = {
 | `worktree.actions` | Additive, per item | `{ worktree: WorktreeItem }` | |
 | `overlay.actions` | Additive, per item | `{ overlay: OverlayItem }` | |
 | `service.actions` | Additive, per item | `{ service: ServiceItem }` | |
+| `service.logs` | First available | — | Routes **View logs** to the plugin’s `page` with `params.stack` and `params.service`. The first running viewer in placement order with a visible page and no warning wins. Compose logs remain available in service details and are the fallback. |
 | `stack.actions` | Additive, per item | `{ stack: StackItem }` | |
 | `repo.badges` | Additive, per item | `{ repo: RepoItem }` | Drawn in the repo's row, which is a button, so not interactive |
 | `overlay.badges` | Additive, per item | `{ overlay: OverlayItem }` | |
@@ -175,7 +177,7 @@ for the `stats.sample`, `job:update`, `deploy.phase` and `activity.item`
 events, but not read job output or any log, call other plugins' methods or the
 server's other services. Hide an action behind `can("<id>.<Method>")`, which is false
 there. Only a plugin with a `dashboard.card` placement gets its `readOnly`
-methods allowed. A card that shows what may be confidential is listed in
+methods allowed. Mark page-only reads `excludeFromDashboard: true` to keep them out of that allow list. A card that shows what may be confidential is listed in
 `internal/webaccess/dashboard.go` as private: dashboard-only mode leaves it
 out until an admin allows it in the web plugin's settings, and then allows
 only the methods listed there.
@@ -230,7 +232,7 @@ Deployments page ([deploy preview](../../plugins/deploy/docs/deploy-preview.md))
 ```ts
 import type { ReactNode } from "react";
 
-export const version: string; // "0.1.0"
+export const version: string; // "0.1.1"
 
 // Calls a plugin method, <id>.<Method>, with positional arguments: on this
 // computer when it is one of the desktop part's methods, on the server otherwise.
@@ -363,6 +365,7 @@ export type ActivityItem = {
   stack?: string;
   service?: string;
   overlay?: string;
+  branches?: Record<string, string>; // repo to branch at activation
   job?: string;
   status?: "succeeded" | "failed" | "cancelled";
   count?: number; // an item that stands for several, as a container's restarts: how many

@@ -1,6 +1,6 @@
 # Core API
 
-Version: 0.1.3
+Version: 0.1.4
 
 [Plugin development guide](README.md)
 
@@ -294,6 +294,69 @@ otherwise gets error 3.
   `<point>.<Call>`, to a plugin that `points.contributors` lists, with `args`
   as its parameters.
 
+### Log sources
+
+A plugin with timestamped data can contribute to `core.logSource` version
+`0.1.0`. This additive server extension point is independent of the reader and
+storage engine. Producers need no dependency on a viewer, no read capability
+and no background sender. With no reader, the host makes no requests.
+
+Declare `"contributes": [{"point":"core.logSource","version":"^0.1.0"}]`
+and register a read-only handler with the [Go SDK](../../pkg/pluginsdk/logging.go).
+Other languages serve `core.logSource.Entries` with one positional argument.
+For example, a plugin that already tracks build history can expose it like this.
+
+```go
+p.ProvideLogs(func(ctx context.Context, q logging.Request) ([]logging.Entry, error) {
+    builds, err := history.Recent(ctx, q.Stack, q.Start, q.End, q.Limit)
+    if err != nil {
+        return nil, err
+    }
+    var entries []logging.Entry
+    for _, b := range builds {
+        entries = append(entries, logging.Entry{
+            Time: b.FinishedAt, Message: b.Summary, Marker: "Build",
+            Fields: map[string]string{"revision": b.Commit},
+        })
+    }
+    return entries, nil
+})
+```
+
+- The [wire types](../../pkg/pluginsdk/logging/protocol.go) use RFC 3339
+  timestamps. Scope reads to the current workspace and requested stack.
+  Return the newest records within the inclusive window, up to `limit`.
+  A nonempty `marker` labels a timeline event that survives text and severity
+  filters. Pick one short, stable display name per type (up to 80 UTF-8 bytes),
+  such as `"Build"` or `"Cache flush"`. Put the outcome and other details in
+  `message`, so readers can group related events without parsing messages.
+  Leave `marker` empty or omit it for a searchable line.
+  If the optional `markersOnly` flag is true, skip ordinary lines **before**
+  applying the limit. Event pickers can then find changes in a busy stream.
+  Omit `service` for a stack-wide event. Levels are `trace`, `debug`, `info`
+  (default), `warn`, `error` and `fatal`.
+- To associate a code change with later records, include one field named
+  `commit.<repo>` per applied revision on the marker, for example
+  `"commit.api": "a37d891"`. Reserve those keys for changes that took
+  effect. An unsuccessful attempt can use `attempt.<repo>` instead. Readers
+  can then show the latest known revision without interpreting plugin-specific
+  statuses.
+- Share only data safe for workspace viewers. Omit credentials, environment,
+  raw command output and private error details. The host overwrites `source`
+  with the registered plugin ID and redacts common credential patterns.
+  Keep labels, messages and fields within 16 KiB per entry and at most 64 fields.
+- Readers declare `logReader` and use core API `^0.1.4`. Call
+  `logging.scope(stack)` for the saved stack ID and Compose project.
+  `logging.entries({stack, start, end, limit, markersOnly?})` returns `entries` newest first,
+  optional `unavailable` source IDs and a `truncated` flag. The SDK provides
+  `Core.LogScope` and `Core.LogEntries`. The host rejects unknown stacks,
+  windows over seven days and limits outside 1–100 per source.
+- The host calls compatible, running contributors concurrently with a two
+  second deadline and returns at most 500 records. A failing contributor
+  does not hide successful results. Neither search text nor backend
+  credentials are sent to producers. Never call `logging.entries` recursively
+  from a source handler.
+
 ### Plugins
 
 Base set. What the plugin's dependencies and features are doing
@@ -373,7 +436,7 @@ another way, such as the web plugin serving the app to a browser.
   `Health`, `Attention`, `DiskUsage`, `Endpoints`, `Running` and
   `StacksOverview`, and `ActivityService.Recent`), `JobService.List`, and the
   `readOnly` methods of enabled plugins that have a `dashboard.card`
-  placement: a card can read, never change. A private card, one that shows
+  placement, excluding methods marked `excludeFromDashboard`. A private card, one that shows
   what may be confidential (`webaccess.PrivateCards`, such as the git
   plugin's pull requests), is left out, from `PluginService.List` too, until
   an admin turns on the web plugin's setting for it
@@ -476,6 +539,7 @@ type ActivityItem = {
   stack?: string; // the stack ID
   service?: string;
   overlay?: string; // the overlay ID
+  branches?: Record<string, string>; // repo to branch at activation
   job?: string; // the job's ID
   status?: "succeeded" | "failed" | "cancelled"; // of a finished job
   count?: number; // an item that stands for several of one thing: how many

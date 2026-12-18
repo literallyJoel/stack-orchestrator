@@ -16,7 +16,7 @@ export { DashboardCards } from "@/plugins/DashboardCards";
 export { PluginSlot } from "@/plugins/Slot";
 export { ConfirmButton, InlineStatus, Select } from "@/plugins/parts";
 
-export const version = "0.1.0";
+export const version = "0.1.1";
 
 export type Annotations = Record<string, unknown>; // keyed "<plugin id>.<name>"
 
@@ -298,6 +298,7 @@ export type ActivityItem = {
   stack?: string;
   service?: string;
   overlay?: string;
+  branches?: Record<string, string>; // repo to branch at activation
   job?: string; // the job's ID
   status?: "succeeded" | "failed" | "cancelled"; // of a finished job
   count?: number; // an item that stands for several (a container's restarts): how many

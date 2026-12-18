@@ -100,15 +100,15 @@ func (s *Server) reads() allowList {
 
 // dashboardAllowed returns what a web user may call while the web plugin is in
 // dashboard-only mode: webaccess.DashboardMethods, and the readOnly methods of
-// the plugins whose card the dashboard draws (dashboardCards), which are what
-// those cards call; for a private card, only the methods its entry lists. It
+// the plugins whose card the dashboard draws (dashboardCards), excluding
+// page-only reads. For a private card only its listed methods qualify. It
 // does not depend on the role.
 func dashboardAllowed(cards []*manifest.Manifest) allowList {
 	allow := slices.Clone(webaccess.DashboardMethods)
 	for _, m := range cards {
 		private, isPrivate := webaccess.Private(m.ID)
 		for _, method := range m.Methods {
-			if method.ReadOnly && (!isPrivate || slices.Contains(private.Methods, method.Name)) {
+			if method.ReadOnly && !method.ExcludeFromDashboard && (!isPrivate || slices.Contains(private.Methods, method.Name)) {
 				allow = append(allow, method.Name)
 			}
 		}

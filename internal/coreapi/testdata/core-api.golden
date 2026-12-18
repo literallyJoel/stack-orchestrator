@@ -1,4 +1,4 @@
-version 0.1.3
+version 0.1.4
 annotations.delete({kind:string;id:string;},string,)
 annotations.get({kind:string;id:string;},string,)[]uint8
 annotations.set({kind:string;id:string;},string,[]uint8,)
@@ -22,6 +22,8 @@ jobs.log(string,string,)
 jobs.output(map[string]interface,)interface
 jobs.start(string,){id:string;title:string;status:string;startedAt:time.Time;endedAt:time.Time;error:string;}
 jobs.wait(map[string]interface,)interface
+logging.entries({stack:string;start:time.Time;end:time.Time;limit:int;markersOnly:bool;},){entries:[]{time:time.Time;service:string;container:string;level:string;message:string;fields:map[string]string;marker:string;source:string;};unavailable:[]string;truncated:bool;}
+logging.scope(string,){stack:string;project:string;}
 messages.notify(map[string]interface,)interface
 messages.reportProgress(map[string]interface,)interface
 messages.requestReview(map[string]interface,)interface
@@ -95,6 +97,7 @@ result repos.branches []{name:string;snapshot:bool;remote:bool;tip:string;update
 result repos.overview []{name:string;path:string;defaultBranch:string;origin:string;fetchedAt:int64;stashes:int;checkouts:[]{path:string;main:bool;missing:bool;locked:bool;overlay:string;CheckoutState:{branch:string;upstream:string;ahead:int;behind:int;conflicted:int;changed:int;upstreamGone:bool;};lastCommit:*{hash:string;subject:string;author:string;time:int64;};error:string;};error:string;}
 result repos.status {name:string;path:string;CheckoutState:{branch:string;upstream:string;ahead:int;behind:int;conflicted:int;changed:int;upstreamGone:bool;};preview:*{repo:string;ahead:int;aheadSubjects:[]string;behind:int;subjects:[]string;changed:int;modified:[]string;untracked:[]string;};worktrees:[]{path:string;branch:string;missing:bool;locked:bool;main:bool;overlay:string;};hasRemote:bool;fetchedAt:int64;error:string;}
 call core.gate.Run({point:string;stack:{id:string;name:string;};services:[]string;job:string;}){outcome:string;reason:string;}
+call core.logSource.Entries({stack:string;start:time.Time;end:time.Time;limit:int;markersOnly:bool;})[]{time:time.Time;service:string;container:string;level:string;message:string;fields:map[string]string;marker:string;source:string;}
 call core.swapStrategy.Swap({stack:{id:string;name:string;};service:string;job:string;})
 event annotations.changed {item:{kind:string;id:string;};key:string;value:[]uint8;}
 event forward.event {name:string;data:[]uint8;}

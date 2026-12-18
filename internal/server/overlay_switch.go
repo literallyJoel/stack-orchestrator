@@ -174,5 +174,13 @@ func (s *OverlayService) noteSwitch(stackID string, from *config.Overlay, to con
 	default:
 		it.Message = "Switched to overlay " + toID
 	}
+	// Snapshot the branches before a later edit or a temporary overlay's
+	// removal changes what the same overlay ID means.
+	if toID != "" {
+		it.Branches = make(map[string]string, len(to.Repos))
+		for _, repo := range to.Repos {
+			it.Branches[repo.Repo] = repo.Branch
+		}
+	}
 	s.d.note(it)
 }

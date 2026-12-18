@@ -21,7 +21,7 @@ const services = /^(?:\.\.\/)+bindings\/github\.com\/literallyJoel\/stack-orches
 // The modules plugins import from fixed URLs, /<name>.js (docs/plugins/ui-sdk.md,
 // "Loading"). Each is a build entry, so it shares the app's chunks: one React,
 // and the SDK's state is the app's.
-const commonJS: Record<string, string> = { "sdk/react": "react", "sdk/react-jsx-runtime": "react/jsx-runtime" };
+const commonJS: Record<string, string> = { "sdk/react": "react", "sdk/react-dom": "react-dom", "sdk/react-jsx-runtime": "react/jsx-runtime" };
 const ui = path.resolve(root, "src/components/ui");
 const sdk: Record<string, string> = {
   ...Object.fromEntries(Object.keys(commonJS).map((name) => [name, name])),

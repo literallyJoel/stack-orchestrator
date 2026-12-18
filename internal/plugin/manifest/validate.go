@@ -45,7 +45,7 @@ func validateSchema(data []byte) error {
 // Slots the app defines, as listed in manifest.schema.json. Any other slot
 // with a dot is `<owner>.<name>`, defined by another plugin.
 var coreSlots = []string{
-	"repos.actions", "repo.actions", "worktree.actions", "overlay.actions", "service.actions", "stack.actions",
+	"repos.actions", "repo.actions", "worktree.actions", "overlay.actions", "service.actions", "service.logs", "stack.actions",
 	"repo.badges", "overlay.badges", "overlay.source", "settings.category", "settings.section", "setup.step",
 	"nav.item", "nav.header", "page", "background", "dashboard.card", "connection.targetForm",
 }
@@ -149,7 +149,7 @@ func (m *Manifest) validatePlacements(errs *[]error, listed func(string) bool, m
 		switch {
 		case p.Method != "" && !slices.ContainsFunc(methods, func(method Method) bool { return method.Name == p.Method }):
 			add("placement %q needs method %q, which the plugin does not list", p.ID, p.Method)
-		case p.Slot == "nav.item" && slotsByID[p.Page] != "page":
+		case (p.Slot == "nav.item" || p.Slot == "service.logs") && slotsByID[p.Page] != "page":
 			add("placement %q opens page %q, which is not a page placement", p.ID, p.Page)
 		case p.Slot == "settings.category" && (p.ID == pluginCategory || slices.Contains(appCategories, p.ID)):
 			// A section's category is read as one of these first, so the plugin's own category would get no sections.
