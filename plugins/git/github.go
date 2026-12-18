@@ -18,6 +18,7 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/literallyJoel/stack-orchestrator/internal/sysenv"
 	"github.com/literallyJoel/stack-orchestrator/internal/workspace"
 )
 
@@ -272,18 +273,20 @@ func rateLimited(until time.Time) error {
 	return fmt.Errorf("GitHub's rate limit is used up until %s", until.Local().Format("15:04"))
 }
 
-// errNoToken is what the forge methods fail with when there is no token.
-var errNoToken = errors.New("there is no GitHub token: add one in the Git plugin's settings, or sign in to GitHub with `gh auth login` on the server")
-
-// githubToken is the token to call GitHub with: the setting, or else what
-// `gh auth token` prints when the GitHub CLI is installed and signed in.
 func githubToken(ctx context.Context, setting string) (string, error) {
 	if setting != "" {
 		return setting, nil
 	}
-	out, err := exec.CommandContext(ctx, "gh", "auth", "token", "--hostname", "github.com").Output()
+	out, err := sysenv.Command(ctx, "", nil, "gh", "auth", "token", "--hostname", "github.com").Output()
 	if token := strings.TrimSpace(string(out)); err == nil && token != "" {
 		return token, nil
 	}
-	return "", errNoToken
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
+	// CLI output can contain credentials, even on failure.
+	if _, exited := errors.AsType[*exec.ExitError](err); err != nil && !exited {
+		return "", errors.New("Couldn’t run the GitHub CLI (gh). Check its installation on the machine hosting this workspace or add a token in Git plugin settings.")
+	}
+	return "", errors.New("Sign in to github.com with the GitHub CLI on the machine hosting this workspace or add a token in Git plugin settings.")
 }
