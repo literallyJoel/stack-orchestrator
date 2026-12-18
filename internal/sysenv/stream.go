@@ -8,11 +8,14 @@ import (
 	"time"
 )
 
-// StartOutput streams a process's stdout and stderr together. The returned
-// wait function completes after the last line has been delivered.
+// StartOutput streams stdout and, unless separately redirected, stderr.
+// The wait function completes after the last line has been delivered.
 func StartOutput(cmd *exec.Cmd, split bufio.SplitFunc, line func(string)) (func() error, error) {
 	r, w := io.Pipe()
-	cmd.Stdout, cmd.Stderr = w, w
+	cmd.Stdout = w
+	if cmd.Stderr == nil {
+		cmd.Stderr = w
+	}
 	// Descendants may inherit the output descriptor and outlive the command.
 	cmd.WaitDelay = 2 * time.Second
 	if err := cmd.Start(); err != nil {

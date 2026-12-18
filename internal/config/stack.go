@@ -26,6 +26,16 @@ type Stack struct {
 	ServiceRepos map[string][]string `json:"serviceRepos"`
 	// ServiceTags maps service names to display tags. Slash-separated paths nest tags.
 	ServiceTags map[string][]string `json:"serviceTags,omitempty"`
+	Checks      []Check             `json:"checks,omitempty"`
+	// GateOrder is the user's order of plugin gates at each gate point, by
+	// plugin ID, overriding the order the plugins declare.
+	GateOrder map[string][]string `json:"gateOrder,omitempty"`
+	// Strategies maps a service to the plugin whose swap strategy replaces its
+	// containers. A service left out is recreated.
+	Strategies map[string]string `json:"strategies,omitempty"`
+	// StrategyFallback is whether a service whose strategy cannot run is
+	// recreated without asking.
+	StrategyFallback bool `json:"strategyFallback,omitempty"`
 }
 
 func (s Stack) ServicesOf(repo string) []string {
@@ -36,6 +46,16 @@ func (s Stack) ServicesOf(repo string) []string {
 		}
 	}
 	return out
+}
+
+// Repos lists the workspace repos the stack's services come from, sorted.
+func (s Stack) Repos() []string {
+	var names []string
+	for _, repos := range s.ServiceRepos {
+		names = append(names, repos...)
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
 }
 
 // Validate checks the fields of a stack. The compose files are checked when
@@ -55,7 +75,7 @@ func (s Stack) Validate() error {
 	if s.ProjectName == "" {
 		return errors.New("project name is required")
 	}
-	return nil
+	return ValidateChecks(s.Checks)
 }
 
 // DefaultProjectName is the compose project name Docker Compose would choose

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -47,6 +48,10 @@ type Overlay struct {
 	// Env is added to the environment of the overlay's steps and of every
 	// compose command run while it is active. It overrides the shell.
 	Env map[string]string `json:"env,omitempty"`
+	// Annotations is data plugins attach to the overlay, by key
+	// (<plugin id>.<name>). Each value matches the schema in the manifest of
+	// the plugin that owns the key.
+	Annotations map[string]json.RawMessage `json:"annotations,omitempty"`
 }
 
 func (o Overlay) HasRepo(name string) bool {
