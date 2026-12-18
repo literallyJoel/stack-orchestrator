@@ -5,7 +5,7 @@ import type { SlotProps } from "@/sdk";
 import { Button } from "@/components/ui/button";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { pluginComponent } from "./loader";
-import { placementKey, usePlacements, type Placed } from "./placements";
+import { PluginIdContext, placementKey, usePlacements, type Placed } from "./placements";
 
 /**
  * Draws a plugin's component inside a data-plugin container, which its
@@ -24,7 +24,7 @@ export function Placement({ placement, props }: { placement: Placed; props: obje
 
 /** A plugin's content: its style scope, and an inline error with label when it throws. */
 export function PluginScope({ plugin, label, children }: { plugin?: string; label: string; children: ReactNode }) {
-  return (
+  const content = (
     <div data-plugin={plugin} className="contents">
       <ErrorBoundary fallback={(error) => (
         <span role="alert" className="text-xs text-destructive [overflow-wrap:anywhere]">{label}: {error.message}</span>
@@ -33,6 +33,8 @@ export function PluginScope({ plugin, label, children }: { plugin?: string; labe
       </ErrorBoundary>
     </div>
   );
+  // Content with no plugin of its own, such as a dashboard card's, keeps the plugin around it.
+  return plugin ? <PluginIdContext.Provider value={plugin}>{content}</PluginIdContext.Provider> : content;
 }
 
 /**

@@ -16,6 +16,9 @@ import (
 type live struct {
 	m    *manifest.Manifest
 	peer *rpc.Peer
+	// features are what the plugin was last told of its features, guarded by
+	// the supervisor's featuresMu.
+	features []Feature
 }
 
 // Call delivers a call to the plugin named by the method's "<id>.<Method>",
@@ -76,7 +79,7 @@ func (s *Supervisor) route(ctx context.Context, method string, args []json.RawMe
 		// plugin: not running, as protocol.md says, rather than unknown.
 		status.State = Stopped
 	}
-	if callerID != "" && callerID != id && (caller == nil || !dependsOn(caller.m, id)) {
+	if callerID != "" && callerID != id && (caller == nil || !caller.m.Dependencies.Lists(id)) {
 		return nil, &rpc.Error{Code: rpc.CodeNotAllowed, Message: fmt.Sprintf("%s has not declared a dependency on %s", callerID, id)}
 	}
 	if !running {
@@ -105,10 +108,6 @@ func (l *live) call(ctx context.Context, method string, args []json.RawMessage) 
 	var result json.RawMessage
 	err := l.peer.Call(ctx, method, &result, params...)
 	return result, err
-}
-
-func dependsOn(m *manifest.Manifest, id string) bool {
-	return slices.Contains(m.Dependencies.Required, id) || slices.Contains(m.Dependencies.Optional, id)
 }
 
 // forwardEvent broadcasts an event the plugin sent, if its name is the

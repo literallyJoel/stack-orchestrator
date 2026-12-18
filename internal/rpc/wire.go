@@ -78,6 +78,13 @@ type Error struct {
 
 func (e *Error) Error() string { return e.Message }
 
+// Is matches an *Error with the same code, so an error can be told by its
+// code with errors.Is and a sentinel, wherever it came from.
+func (e *Error) Is(target error) bool {
+	t, ok := target.(*Error)
+	return ok && t.Code == e.Code
+}
+
 const (
 	codeParse          = -32700
 	codeInvalidRequest = -32600
@@ -91,6 +98,7 @@ const (
 	CodeNotRunning   = 2 // Data: {"plugin": "<id>", "state": "<state>"}
 	CodeNotAllowed   = 3
 	CodeIncompatible = 4
+	CodeUnavailable  = 5 // Data: {"plugin": "<id>"}
 )
 
 func newEvent(name string, data any) (message, error) {

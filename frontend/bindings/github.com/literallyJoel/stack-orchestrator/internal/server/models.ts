@@ -187,6 +187,12 @@ export interface PluginInfo {
      * Settings is the plugin's settings JSON Schema, or null.
      */
     "settings": json$0.RawMessage;
+
+    /**
+     * Features are the plugin's features and whether each is available. Its
+     * placements, tools and settings properties name the one they belong to.
+     */
+    "features": host$0.Feature[] | null;
 }
 
 /**
@@ -197,6 +203,7 @@ export interface PluginTool {
     "description": string;
     "badge": string;
     "askFirst": boolean;
+    "feature"?: string;
 }
 
 /**

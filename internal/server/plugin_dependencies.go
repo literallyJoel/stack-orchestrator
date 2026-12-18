@@ -43,9 +43,9 @@ func (s *PluginService) prepare(ctx context.Context, c catalogue.Catalogue, m *m
 		return err
 	}
 	if s.requireServer != nil {
-		return s.requireServer(ctx, m.Dependencies.Required)
+		return s.requireServer(ctx, manifest.IDs(m.Dependencies.Required))
 	}
-	return s.ensure(ctx, c, m.ID, m.Dependencies.Required)
+	return s.ensure(ctx, c, m.ID, manifest.IDs(m.Dependencies.Required))
 }
 
 // EnsureDependencies installs and enables the server requirements of a new
@@ -73,7 +73,7 @@ func (s *PluginService) ensure(ctx context.Context, c catalogue.Catalogue, root 
 			return fmt.Errorf("%s: %s", m.ID, strings.Join(reasons, ", "))
 		}
 		for _, dep := range m.Dependencies.Required {
-			if err := visit(dep); err != nil {
+			if err := visit(dep.ID); err != nil {
 				return err
 			}
 		}

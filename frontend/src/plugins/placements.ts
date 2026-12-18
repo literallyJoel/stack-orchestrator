@@ -1,12 +1,19 @@
-import { createContext, useContext } from "react";
-import type { PluginInfo, PluginPlacement } from "@/lib/api";
-import { capabilities, kind } from "@/lib/host";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { pluginApi, type PluginInfo, type PluginPlacement } from "@/lib/api";
+import { capabilities, kind, onEvent } from "@/lib/host";
+import { useAsync } from "@/lib/useAsync";
 
 /** A placement with the plugin version it comes from. */
 export type Placed = PluginPlacement & { plugin: string; version: string };
 
-/** The placements the app draws, read once when it connects to a server. */
+/** The placements the app draws: read when it connects to a server, less those whose feature is off now. */
 export const PlacementsContext = createContext<Placed[]>([]);
+
+/** The plugins as last read, server's first, for the features and states the UI SDK's hooks report. */
+export const PluginsContext = createContext<PluginInfo[]>([]);
+
+/** The ID of the plugin whose UI is drawn here, for the UI SDK's hooks. */
+export const PluginIdContext = createContext("");
 
 /**
  * The placements of enabled, compatible plugins that this host can draw, by
@@ -22,6 +29,40 @@ export function placementsOf(plugins: PluginInfo[], onThisComputer: PluginInfo[]
     .filter((p) => (!p.hosts?.length || p.hosts.includes(kind)) &&
       (p.requires ?? []).every((name) => capabilities[name as keyof typeof capabilities]))
     .sort((a, b) => (a.order ?? 100) - (b.order ?? 100) || a.plugin.localeCompare(b.plugin));
+}
+
+/** Whether a plugin's feature is available, in plugins as last read. */
+export function featureOn(plugins: PluginInfo[], plugin: string, feature: string): boolean {
+  return plugins.find((p) => p.id === plugin)?.features.find((f) => f.id === feature)?.available ?? false;
+}
+
+type PluginSnapshots = { data?: PluginInfo[]; atConnect?: PluginInfo[] };
+
+// Only feature gates update live. Replacing a placement's bundle requires
+// reconnecting, even when the server already reports a new version.
+export function usePluginPlacements(server: PluginSnapshots, desktop?: PluginSnapshots) {
+  const known = useMemo(() => [...(server.data ?? []), ...(desktop?.data ?? [])], [server.data, desktop?.data]);
+  const loaded = useMemo(() => placementsOf(server.atConnect ?? [], desktop?.atConnect), [server.atConnect, desktop?.atConnect]);
+  const placements = useMemo(
+    () => loaded.filter((p) => !p.feature || featureOn(known, p.plugin, p.feature)),
+    [loaded, known],
+  );
+  return { known, placements };
+}
+
+/**
+ * The server's plugins, read as the app connects and again each time one
+ * changes state, which is when a feature may turn on or off. atConnect is the
+ * first read, which placements come from: plugins with UI take effect when the
+ * app next connects.
+ */
+export function useLivePlugins() {
+  const [changes, setChanges] = useState(0);
+  useEffect(() => onEvent("plugin.state", () => setChanges((c) => c + 1)), []);
+  const plugins = useAsync(pluginApi.list, changes);
+  const [atConnect, setAtConnect] = useState<PluginInfo[]>();
+  if (!atConnect && plugins.data) setAtConnect(plugins.data);
+  return { ...plugins, atConnect };
 }
 
 export function usePlacements(slot: string): Placed[] {

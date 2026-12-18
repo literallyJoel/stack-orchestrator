@@ -181,6 +181,13 @@ and a `menu` placement as an item in its ⋯ menu; the component renders the
 button or menu item itself. Item slots re-render when the item or its
 annotations change.
 
+The app reads the placements as it connects to a server, so a plugin enabled
+or updated since shows its new UI when the app next connects. A placement with
+a `feature` (manifest.md, "Features") is the exception: every slot, nav item,
+page and background placement draws it only while the feature is available,
+and the app adds or removes it as the feature turns on or off, without
+reconnecting.
+
 A plugin-defined slot is named `<owner>.<name>`, and its props are specified by
 its owner, whose UI draws it with `PluginSlot`. A placement lists the owner in
 `dependencies`. The `handoff` plugin's form draws `handoff.providerOptions`,
@@ -467,6 +474,14 @@ export type HostCapabilities = {
 // "<id>.<Method>". Hide the actions it does not.
 export function can(method: string): boolean;
 
+// Whether one of the calling plugin's own features is available: every plugin
+// it needs runs (manifest.md, "Features"). Redraws as it turns on or off.
+export function useFeature(id: string): boolean;
+
+// Whether a plugin the calling plugin lists in its dependencies is enabled and
+// running on the server. Redraws as it starts and stops.
+export function usePluginAvailable(id: string): boolean;
+
 export const host: {
   kind: "desktop" | "web";
   capabilities: HostCapabilities;
@@ -487,6 +502,12 @@ export const host: {
   shell command line on the server the app is connected to, over SSH when the
   server is remote. Check `host.capabilities.terminal` first: a browser has no
   terminal to open.
+- `useFeature` and `usePluginAvailable` follow the server's plugins, read
+  again each time one changes state. Use `useFeature` for parts of a
+  component that belong to a feature, such as a field that only applies with
+  another plugin running; a whole placement that belongs to one names it in
+  its own `feature` instead. A version range is checked by features only:
+  `usePluginAvailable` is true for any running version.
 - On the desktop every host capability is `true`, and `can` is always `true`.
   In a browser the server's roles decide (viewer, operator, admin; see
   `core-api.md`, "Forward"), and the server refuses a call the role does not

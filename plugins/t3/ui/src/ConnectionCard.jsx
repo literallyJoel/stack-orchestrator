@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { can, call, cancelJob, ConfirmButton, host, InlineStatus, onEvent, Select, useJob } from "@stack-orchestrator/ui-sdk";
+import { can, call, cancelJob, ConfirmButton, host, InlineStatus, onEvent, Select, useFeature, useJob } from "@stack-orchestrator/ui-sdk";
 import { Badge } from "/sdk/bandstand/badge.js";
 import { Button } from "/sdk/bandstand/button.js";
 import { Input } from "/sdk/bandstand/input.js";
@@ -79,12 +79,8 @@ export function ConnectionCard({ compact = false }) {
         <InlineStatus text="Checking the T3 connection…" busy />
       ) : running ? (
         <SignInProgress lines={lines} pending={pending} onCancel={jobId ? () => change(() => cancelJob(jobId)) : undefined} />
-      ) : !current.installed ? (
-        <p className="text-sm text-muted-foreground">
-          T3 Code was not found at {current.preferences.baseUrl}. Start it, or set its address below.
-        </p>
       ) : current.connected ? (
-        <ConnectedView status={current} onChange={change} onReconnect={start} />
+        <ConnectedView status={current} onChange={change} onReconnect={start} onRefresh={reload} />
       ) : (
         <NotConnected status={current} compact={compact} onConnect={start} onChange={change} />
       )}
@@ -101,22 +97,28 @@ function NotConnected({ status, compact, onConnect, onChange }) {
         <p className="text-sm text-muted-foreground">Your T3 sign-in has expired. Renew it to keep handing off work.</p>
       )}
       {status.problem && <p className="text-sm text-muted-foreground">{status.problem}</p>}
-      {!compact && (
+      {!status.installed ? (
         <p className="text-sm text-muted-foreground">
-          Connect T3 Code to hand repo work to a T3 thread. Stack Orchestrator makes a one-time code and shows it here.
-          You copy it, the approval page opens, and you approve there.
+          T3 Code was not found at {status.preferences.baseUrl}. Start it, or set its address below.
         </p>
+      ) : !status.cliFound ? (
+        <p className="text-sm text-muted-foreground">
+          Approve the connection in your browser. If asked for a code, create one in T3 Code under Settings → Sharing &amp; access.
+        </p>
+      ) : (
+        <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
+          {!compact && <li>Click Connect to get a one-time sign-in code.</li>}
+          <li>Copy the code to open the approval page in your browser.</li>
+          <li>
+            Paste the code if asked, then choose your access level and approve.
+            Handoffs need <span className="font-medium text-foreground">Supervised</span> or higher.
+          </li>
+        </ol>
       )}
-      <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
-        <li>Click Connect. A sign-in code appears here.</li>
-        <li>Copy the code. The approval page then opens in your browser.</li>
-        <li>
-          Choose <span className="font-medium text-foreground">Auto</span> (recommended), paste the code if asked, and
-          approve.
-        </li>
-      </ol>
       <div className="flex flex-wrap items-center gap-2">
-        <T3Button onClick={onConnect}>{status.expired ? "Renew sign-in" : "Connect T3 Code"}</T3Button>
+        {status.installed && (
+          <T3Button onClick={onConnect}>{status.expired ? "Renew sign-in" : "Connect T3 Code"}</T3Button>
+        )}
         {status.hasSignIn && (
           <ConfirmButton
             label="Forget sign-in"
@@ -216,10 +218,60 @@ function SignInProgress({ lines, pending, onCancel }) {
   );
 }
 
-function ConnectedView({ status, onChange, onReconnect }) {
+function ConnectedView({ status, onChange, onReconnect, onRefresh }) {
+  const handoffs = useFeature("handoffs");
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge variant="secondary">Connected</Badge>
+        {status.ceiling && <span className="text-sm">Approved up to {status.ceilingLabel}</span>}
+      </div>
+      {status.problem ? (
+        <p className="text-sm text-muted-foreground">{status.problem}.</p>
+      ) : handoffs ? (
+        <HandoffModels status={status} onChange={onChange} />
+      ) : (
+        <p className="text-sm text-muted-foreground">Handoffs to T3 threads need the Handoff plugin.</p>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        {status.problem && status.ceiling && (
+          <Button size="sm" variant="outline" onClick={onRefresh}>
+            Check for models
+          </Button>
+        )}
+        <Button size="sm" variant="outline" onClick={onReconnect}>
+          Reconnect
+        </Button>
+        <ConfirmButton
+          label="Disconnect"
+          title="Disconnect T3 Code?"
+          description="Stack Orchestrator forgets its sign-in. You can connect again later, including to a different T3 address. To revoke access on T3's side, use Settings → Sharing & access."
+          confirmLabel="Disconnect"
+          confirmVariant="destructive"
+          onConfirm={() => void onChange(() => call("t3.Disconnect"))}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** The models a handoff uses, which matter only while the Handoff plugin runs. */
+function HandoffModels({ status, onChange }) {
   const prefs = status.preferences;
   const options = useCall("t3.Options", "");
-  const models = options.data?.models ?? [];
+  if (options.error || options.data?.problem) {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <p role="alert" className="text-sm text-muted-foreground">{options.error || `${options.data.problem}.`}</p>
+        <Button size="sm" variant="outline" disabled={options.loading} onClick={options.reload}>
+          Try again
+        </Button>
+      </div>
+    );
+  }
+  if (!options.data) return <InlineStatus text="Loading models…" busy />;
+  const models = options.data.models ?? [];
   const slots = Array.from({ length: status.maxBackups }, (_, i) => i);
 
   const save = (next) => onChange(() => call("t3.SetPreferences", { ...prefs, ...next }));
@@ -235,19 +287,12 @@ function ConnectedView({ status, onChange, onReconnect }) {
   const keyOf = (m) => (m?.providerInstanceId && m.model ? modelKey(m) : "");
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge variant="secondary">Connected</Badge>
-        {status.ceiling && <span className="text-sm">Approved up to {status.ceilingLabel}</span>}
-        {status.problem && <span className="text-sm text-destructive">{status.problem}</span>}
-      </div>
+    <>
       {status.limited && (
         <p className="text-sm text-muted-foreground">
-          This sign-in is limited to {status.ceilingLabel}, so T3 handoffs run in {status.ceilingLabel} at most. To
-          hand off in Auto, reconnect and approve Auto on T3&apos;s page.
+          To run handoffs in Auto, reconnect and approve Auto in T3 Code.
         </p>
       )}
-      {options.error && <p className="text-sm text-destructive">{options.error}</p>}
 
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="flex flex-col gap-1 text-sm">
@@ -279,21 +324,7 @@ function ConnectedView({ status, onChange, onReconnect }) {
       <p className="text-xs text-muted-foreground">
         If a handoff fails, the next backup is tried in order, with a note to check the repo first.
       </p>
-
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="outline" onClick={onReconnect}>
-          Reconnect
-        </Button>
-        <ConfirmButton
-          label="Disconnect"
-          title="Disconnect T3 Code?"
-          description="Stack Orchestrator forgets its sign-in. You can connect again later, including to a different T3 address. To revoke access on T3's side, use Settings → Sharing & access."
-          confirmLabel="Disconnect"
-          confirmVariant="destructive"
-          onConfirm={() => void onChange(() => call("t3.Disconnect"))}
-        />
-      </div>
-    </div>
+    </>
   );
 }
 
@@ -323,7 +354,7 @@ function AddressSetting({ status, onChange }) {
           Save address
         </Button>
         <span className="basis-full text-xs text-muted-foreground">
-          A new address needs a new sign-in. Disconnect first if you are already connected.
+          A new address needs a new sign-in. Connecting there replaces your saved sign-in.
         </span>
       </form>
     </details>

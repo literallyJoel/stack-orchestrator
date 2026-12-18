@@ -208,6 +208,10 @@ export const pluginApi = {
   openTerminal: (command: string) => Plugins.OpenTerminal(command),
   enable: (id: string) => Plugins.Enable(id),
   disable: (id: string) => Plugins.Disable(id),
+  /** The catalogue's versions of each plugin, oldest first. */
+  available: () => sent(Plugins.Available()),
+  /** Installs a version from the catalogue, which stays off until it is enabled. */
+  install: (id: string, version: string) => Plugins.Install(id, version),
   /** Stops an enabled plugin and starts it again, which applies settings it reads only as it starts. */
   restart: (id: string) => Plugins.Restart(id),
   /** What stops working in other plugins if this one is disabled. */

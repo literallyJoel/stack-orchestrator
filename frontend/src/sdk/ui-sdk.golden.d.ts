@@ -330,6 +330,16 @@ export type HostCapabilities = {
  * Hide the actions it does not. On the desktop every method is allowed.
  */
 export declare function can(method: string): boolean;
+/**
+ * Whether one of the calling plugin's own features is available: every plugin
+ * it needs runs (manifest.md, "Features"). Redraws as it turns on or off.
+ */
+export declare function useFeature(id: string): boolean;
+/**
+ * Whether a plugin the calling plugin lists in its dependencies is enabled and
+ * running on the server. Redraws as it starts and stops.
+ */
+export declare function usePluginAvailable(id: string): boolean;
 export declare const host: {
     kind: "desktop" | "web";
     capabilities: HostCapabilities;

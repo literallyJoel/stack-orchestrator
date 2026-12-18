@@ -4,6 +4,7 @@ package manifest
 import (
 	"encoding/json"
 	"fmt"
+	"iter"
 	"os"
 	"path/filepath"
 )
@@ -18,6 +19,7 @@ type Manifest struct {
 	Contracts       Contracts                  `json:"contracts"`
 	Capabilities    []string                   `json:"capabilities"`
 	Dependencies    Dependencies               `json:"dependencies"`
+	Features        []Feature                  `json:"features"`
 	Server          *Part                      `json:"server"`
 	Desktop         *Part                      `json:"desktop"`
 	Methods         []Method                   `json:"methods"`
@@ -42,8 +44,68 @@ type Contracts struct {
 }
 
 type Dependencies struct {
-	Required []string `json:"required"`
-	Optional []string `json:"optional"`
+	Required []Dependency `json:"required"`
+	Optional []Dependency `json:"optional"`
+}
+
+// Dependency is a plugin a manifest names, with the versions of it that will
+// do. In plugin.json it is the plugin's ID, or {id, version}.
+type Dependency struct {
+	ID string `json:"id"`
+	// Version is a semver range; empty allows any version.
+	Version string `json:"version,omitempty"`
+}
+
+func (d *Dependency) UnmarshalJSON(data []byte) error {
+	if err := json.Unmarshal(data, &d.ID); err == nil {
+		return nil
+	}
+	type plain Dependency // without this method
+	return json.Unmarshal(data, (*plain)(d))
+}
+
+func (d Dependencies) all() iter.Seq[Dependency] {
+	return func(yield func(Dependency) bool) {
+		for _, group := range [][]Dependency{d.Required, d.Optional} {
+			for _, dep := range group {
+				if !yield(dep) {
+					return
+				}
+			}
+		}
+	}
+}
+
+func (d Dependencies) Entry(id string) (Dependency, bool) {
+	for dep := range d.all() {
+		if dep.ID == id {
+			return dep, true
+		}
+	}
+	return Dependency{}, false
+}
+
+func (d Dependencies) Lists(id string) bool {
+	_, ok := d.Entry(id)
+	return ok
+}
+
+func IDs(deps []Dependency) []string {
+	ids := make([]string, len(deps))
+	for i, d := range deps {
+		ids[i] = d.ID
+	}
+	return ids
+}
+
+// Feature is a named part of the plugin that works only while other plugins
+// run (manifest.md, "Features"). Tools, placements and settings properties
+// that belong to it name it in their own `feature`.
+type Feature struct {
+	ID          string       `json:"id"`
+	Label       string       `json:"label"`
+	Description string       `json:"description"`
+	Plugins     []Dependency `json:"plugins"`
 }
 
 // Part is a process the plugin runs: its server part, on the server, or its
@@ -81,6 +143,8 @@ type Tool struct {
 	Badge       string          `json:"badge"`
 	// AskFirst is nil when the manifest leaves the default to the badge.
 	AskFirst *bool `json:"askFirst"`
+	// Feature is the plugin's feature the tool belongs to, if any.
+	Feature string `json:"feature,omitempty"`
 }
 
 // AsksByDefault says whether the tool's "Ask first" switch starts on: as the
@@ -159,6 +223,8 @@ type Placement struct {
 	// lists the values each may take.
 	Icon   string `json:"icon"`
 	Accent string `json:"accent"`
+	// Feature is the plugin's feature the placement belongs to, if any.
+	Feature string `json:"feature,omitempty"`
 }
 
 // Load reads and checks dir/plugin.json.

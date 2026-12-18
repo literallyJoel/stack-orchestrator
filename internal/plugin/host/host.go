@@ -157,6 +157,8 @@ type Supervisor struct {
 	// api serves the plugins' calls to the core.
 	api    *rpc.Server
 	timing timing
+	// featuresMu orders telling plugins of their features.
+	featuresMu sync.Mutex
 
 	mu sync.Mutex
 	// Required plugins always run on the server, including for a desktop part.
@@ -202,6 +204,10 @@ func New(appDir string, part Part, st *store.Store, settings *settings.Store, pi
 	s.api.Forward(s.Call)
 	s.api.Handle("points.contributors", s.contributors)
 	s.api.Handle("points.call", s.callContributor)
+	if part == ServerPart {
+		s.api.Handle("plugins.state", s.dependencyStates)
+		s.api.Handle("plugins.features", s.ownFeatures)
+	}
 	return s
 }
 
@@ -436,6 +442,7 @@ func (s *Supervisor) supervise(ctx context.Context, p *supervised, id, version s
 		if state != Starting {
 			finishStart()
 		}
+		s.sendFeatures()
 	}
 
 	dir := filepath.Join(s.runDir(), id)
@@ -449,7 +456,7 @@ func (s *Supervisor) supervise(ctx context.Context, p *supervised, id, version s
 	}
 	delay := s.timing.backoffMin
 	for {
-		attempt, cancel := s.waitForDependencies(ctx, p, m.Dependencies.Required, set)
+		attempt, cancel := s.waitForDependencies(ctx, p, manifest.IDs(m.Dependencies.Required), set)
 		if ctx.Err() != nil {
 			cancel()
 			set(Stopped, nil)

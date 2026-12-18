@@ -39,6 +39,7 @@ var events = map[string]any{
 	coreapi.AnnotationsChangedEvent: coreapi.AnnotationChange{},
 	coreapi.OverlayCreatedEvent:     coreapi.OverlayCreated{},
 	host.StateEvent:                 host.Status{},
+	host.FeaturesEvent:              []host.Feature{},
 	stats.SampleEvent:               stats.Snapshot{},
 }
 

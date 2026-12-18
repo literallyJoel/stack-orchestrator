@@ -2,15 +2,17 @@
 
 Version: 0.1.0
 
+[Plugin development guide](README.md)
+
 Deprecation: a deprecated method, argument, event, field or prop keeps working
 for at least one minor release after the one that deprecates it, and logs a
 warning each time it is used. See "Versions" for how minor releases are counted.
 
-How the server starts a plugin's server part, talks to it, and stops it. The
-desktop app runs desktop parts the same way, with its own folder as
-`<appDir>` (see "Desktop parts"). The protocol also covers the manifest
-(`manifest.md`); the methods a server part may call are the core API
-(`core-api.md`).
+The server starts, communicates with and stops a plugin's server part.
+The desktop app follows the same protocol with its own folder as
+`<appDir>` (see [Desktop parts](#desktop-parts)). The protocol covers the
+[manifest](manifest.md). The [core API](core-api.md) defines the methods
+a server part can call.
 
 ## Versions
 
@@ -111,9 +113,9 @@ store, as above, with `<appDir>` the app's `client` folder (for example
 computer. It starts them before it connects to a server, keeps them running
 while only its menu-bar item is shown, and stops them when it quits. Desktop
 parts have the same lifecycle, logs, settings and events as server parts;
-their events go to the app's own UI. The calls the app offers them are the
-desktop API (`desktop-api.md`), and the manifest's `desktopApi` range is
-checked against it as `coreApi` is on the server. The app sends a desktop
+their events go to the app's own UI. The app checks the manifest's
+`desktopApi` range against the [desktop API](desktop-api.md) version, just
+as the server checks `coreApi`. The app sends a desktop
 part the methods its manifest lists under `desktop.methods`, called by the
 plugin's UI.
 
@@ -163,7 +165,7 @@ The core stores each plugin's settings, validated against the manifest's
 properties. A plugin receives them in the handshake reply, and again as the
 event `settings.changed` whenever they change. Both go only to that plugin's
 stream, so fields marked `writeOnly` (secrets) are included. See
-`core-api.md` for `settings.set`.
+[`settings.set`](core-api.md#settings).
 
 ## Events
 
@@ -171,12 +173,18 @@ An event is the notification `event` with params
 `{"name": "<name>", "data": <any JSON>}`, the same message the server already
 sends to apps.
 
-- **From a plugin.** The name must start with the plugin's ID and a dot
+- **Broadcast from a plugin.** The name must start with the plugin's ID and a dot
   (`t3.signin`). The core broadcasts it to every connected app. An event with
-  any other name is dropped and logged. Plugins do not receive each other's
-  events in this version.
+  an unrecognised prefix is dropped and logged. Plugins do not receive
+  each other's events in this version.
+- **Warning to the host.** The reserved event `$/warning` carries a plain
+  string in `data`. The host shows the sending plugin as **Limited** in
+  Settings while its state stays `running`. Calls and dependencies remain
+  available. Use `p.SetWarning(message)` in Go and `p.SetWarning("")` on
+  recovery. The warning expires when that process stops. Clients can see it,
+  so keep secrets and raw errors out of the message.
 - **To a plugin.** The core sends a plugin only the core API events addressed
-  to it (`settings.changed`, `jobs.cancel`, `stats.sample`; see `core-api.md`).
+  to it (`settings.changed`, `jobs.cancel`, `stats.sample`; see [Events to plugins](core-api.md#events-to-plugins)).
 
 ## Calls and routing
 
@@ -211,6 +219,7 @@ Errors use JSON-RPC's `error` object: `code`, `message`, and for some codes
 | 2 | Plugin not running | `{"plugin": "<id>", "state": "<state>"}` |
 | 3 | Not allowed: an undeclared dependency or capability, or another plugin's annotation key | — |
 | 4 | Incompatible: refused at the handshake | — |
+| 5 | Unavailable: the method belongs to a feature that is off, because a plugin it needs is not available ([Features](manifest.md#features)). The plugin returns it; `message` says what is missing. | `{"plugin": "<id>"}`, the plugin it needs |
 
 The JSON-RPC codes and code 1 are the ones `internal/rpc` already uses. Codes 2
-to 4, and the optional `data` member, are new with this protocol.
+to 5, and the optional `data` member, are new with this protocol.

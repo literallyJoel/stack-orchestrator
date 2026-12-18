@@ -8,6 +8,7 @@ import { errorMessage } from "@/lib/format";
 import * as appHost from "@/lib/host";
 import { useActions } from "@/lib/actions";
 import { JobsContext, useJobOutput } from "@/lib/inlineJob";
+import { featureOn, PluginIdContext, PluginsContext } from "@/plugins/placements";
 
 export { openDialog } from "@/plugins/dialogs";
 export { navigate, useCanNavigate } from "@/plugins/navigation";
@@ -446,6 +447,22 @@ export type HostCapabilities = {
  */
 export function can(method: string): boolean {
   return appHost.can(method);
+}
+
+/**
+ * Whether one of the calling plugin's own features is available: every plugin
+ * it needs runs (manifest.md, "Features"). Redraws as it turns on or off.
+ */
+export function useFeature(id: string): boolean {
+  return featureOn(useContext(PluginsContext), useContext(PluginIdContext), id);
+}
+
+/**
+ * Whether a plugin the calling plugin lists in its dependencies is enabled and
+ * running on the server. Redraws as it starts and stops.
+ */
+export function usePluginAvailable(id: string): boolean {
+  return useContext(PluginsContext).some((p) => p.id === id && p.enabled && p.state === "running");
 }
 
 export const host: {

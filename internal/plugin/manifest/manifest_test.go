@@ -221,6 +221,26 @@ var _ = ginkgo.Describe("Plugin manifests", func() {
 					map[string]any{"id": "plugin", "slot": "settings.category", "label": "Mine"},
 				}}
 			}, `settings.category "plugin"`},
+			{"dependency range that is not semver", func(d map[string]any) {
+				d["dependencies"] = map[string]any{"optional": []any{map[string]any{"id": "mcp", "version": "soon"}}}
+			}, "dependency mcp"},
+			{"feature needing a plugin outside dependencies", func(d map[string]any) {
+				d["features"] = []any{map[string]any{"id": "agentAssist", "label": "A", "plugins": []any{"agents"}}}
+			}, `feature "agentAssist" needs "agents", which is not in dependencies`},
+			{"feature declared twice", func(d map[string]any) {
+				f := map[string]any{"id": "handoffs", "label": "H", "plugins": []any{"handoff"}}
+				d["features"] = []any{f, f}
+			}, `feature "handoffs" is declared twice`},
+			{"tool naming an undeclared feature", func(d map[string]any) {
+				d["mcp"].(map[string]any)["tools"].([]any)[0].(map[string]any)["feature"] = "missing"
+			}, `tool "t3.link_thread" names feature "missing"`},
+			{"placement naming an undeclared feature", func(d map[string]any) {
+				d["ui"].(map[string]any)["placements"].([]any)[0].(map[string]any)["feature"] = "missing"
+			}, `placement "connection" names feature "missing"`},
+			{"setting naming an undeclared feature", func(d map[string]any) {
+				d["settings"].(map[string]any)["properties"].(map[string]any)["alwaysValid"] = true
+				d["settings"].(map[string]any)["properties"].(map[string]any)["baseUrl"].(map[string]any)["feature"] = "missing"
+			}, `setting "baseUrl" names feature "missing"`},
 			{"own category named like an app category", func(d map[string]any) {
 				d["ui"] = map[string]any{"placements": []any{
 					map[string]any{"id": "agents", "slot": "settings.category", "label": "Mine"},
@@ -237,6 +257,19 @@ var _ = ginkgo.Describe("Plugin manifests", func() {
 				Expect(err.Error()).To(ContainSubstring(tt.want))
 			})
 		}
+	})
+
+	ginkgo.It("read dependency ranges and feature declarations", func() {
+		t := ginkgo.GinkgoTB()
+		m, err := Load(exampleDir(t))
+		Expect(err).NotTo(HaveOccurred())
+		if got := m.Dependencies.Optional; len(got) != 2 || got[0] != (Dependency{ID: "handoff"}) || got[1] != (Dependency{ID: "mcp", Version: "^0.1.0"}) {
+			ginkgo.Fail(fmt.Sprintf("optional dependencies = %+v, want a plain ID and one with a range", got))
+		}
+		Expect(m.Features).To(HaveLen(2))
+		Expect(m.Features[1].ID).To(Equal("agentLink"))
+		Expect(m.Features[1].Plugins[0].ID).To(Equal("mcp"))
+		Expect(m.MCP.Tools[0].Feature).To(Equal("agentLink"))
 	})
 
 	ginkgo.It("accept plugin and core UI slots and categories", func() {
@@ -308,14 +341,18 @@ var _ = ginkgo.Describe("Plugin manifests", func() {
 
 	ginkgo.Context("dependency graph validation", func() {
 		m := func(id string, required ...string) *Manifest {
-			return &Manifest{ID: id, Dependencies: Dependencies{Required: required}}
+			deps := make([]Dependency, len(required))
+			for i, r := range required {
+				deps[i] = Dependency{ID: r}
+			}
+			return &Manifest{ID: id, Dependencies: Dependencies{Required: deps}}
 		}
 		ginkgo.It("chain and missing dependency", func() {
 			Expect(CheckSet([]*Manifest{m("a", "b"), m("b", "c"), m("c", "absent")})).To(Succeed())
 		})
 		ginkgo.It("optional dependencies may loop", func() {
 			a := m("a")
-			a.Dependencies.Optional = []string{"b"}
+			a.Dependencies.Optional = []Dependency{{ID: "b"}}
 			b := m("b", "a")
 			Expect(CheckSet([]*Manifest{a, b})).To(Succeed())
 		})

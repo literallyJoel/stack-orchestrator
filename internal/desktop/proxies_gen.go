@@ -22,7 +22,7 @@ import (
 )
 
 // serverContract is the contract of the server these proxies were made for.
-const serverContract = "2555b871737d4497"
+const serverContract = "ebc10a3a70186592"
 
 // serviceProxies are the Wails services that call the server's services.
 func serviceProxies(c *Conn) []application.Service {

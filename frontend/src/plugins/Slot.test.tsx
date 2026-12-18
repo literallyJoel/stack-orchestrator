@@ -32,7 +32,7 @@ const placement = (p: Partial<PluginPlacement>): PluginPlacement => ({
 const plugin = (p: Partial<PluginInfo>): PluginInfo => ({
   id: "hello", name: "Hello", version: "0.1.0", description: "", enabled: true, state: "running", message: "",
   incompatible: [], canRollback: false, placements: [placement({})], tools: [], dependencies: { required: [], optional: [] },
-  settings: null, ...p,
+  settings: null, features: [], ...p,
 });
 
 const overlay: OverlayItem = { id: "login", active: false, repos: [{ repo: "web", branch: "feat/login" }], annotations: {} };
