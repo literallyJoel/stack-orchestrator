@@ -1,0 +1,41 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/v17.12.0/schemas/config.json",
+  "release-type": "node",
+  "initial-version": "0.1.0",
+  "tag-separator": "/",
+  "extra-files": [
+    {
+      "type": "json",
+      "path": "plugin.json",
+      "jsonpath": "$.version"
+    }
+  ],
+  "make-latest": false,
+  "plugins": [
+    "node-workspace"
+  ],
+  "packages": {
+    ".": {
+      "release-type": "go",
+      "include-component-in-tag": false,
+      "exclude-paths": [
+        "plugins"
+      ],
+      "extra-files": [],
+      "draft": true,
+      "force-tag-creation": true
+    },
+    "plugins/ui": {
+      "extra-files": []
+    },
+    "plugins/agents": {},
+    "plugins/deploy": {},
+    "plugins/deploy-migrations": {},
+    "plugins/git": {},
+    "plugins/handoff": {},
+    "plugins/mcp": {},
+    "plugins/ssh": {},
+    "plugins/t3": {},
+    "plugins/web": {}
+  }
+}

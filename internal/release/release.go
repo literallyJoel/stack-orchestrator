@@ -120,8 +120,8 @@ func readSmall(ctx context.Context, url string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(body, 1<<20))
 }
 
-// Latest returns the latest release of the app. Plugin releases are not marked
-// as the latest (build/plugin-release.sh).
+// Latest returns the latest release of the app. Plugin releases are never
+// marked as the latest ("make-latest" in release-please-config.json).
 func (c Client) Latest(ctx context.Context) (Release, error) {
 	url := c.API + "/repos/" + Repo + "/releases/latest"
 	data, err := readSmall(ctx, url)

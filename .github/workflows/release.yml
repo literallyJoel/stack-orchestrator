@@ -1,0 +1,356 @@
+# Release-please manages app and plugin versions on main. A manual run
+# rebuilds an existing release from its tag.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release to rebuild, such as v0.2.0 or plugin-git/v0.2.0
+        type: string
+        required: true
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      version: ${{ steps.plan.outputs.version }}
+      plugins: ${{ steps.plan.outputs.plugins }}
+    steps:
+      - name: Check the tested commit is still main's head
+        id: head
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          if [[ "$SHA" == "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" ]]; then
+            echo current=true >> "$GITHUB_OUTPUT"
+          else
+            printf 'A newer main commit has superseded %s.\n' "$SHA"
+          fi
+
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        if: steps.head.outputs.current == 'true'
+        with:
+          client-id: ${{ vars.RELEASE_PLEASE_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_PLEASE_PRIVATE_KEY }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+
+      - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
+        id: release
+        if: steps.head.outputs.current == 'true'
+        with:
+          token: ${{ steps.app.outputs.token }}
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: build
+
+      - name: Choose released components
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASED: ${{ toJSON(steps.release.outputs) }}
+          TAG: ${{ inputs.tag }}
+        run: bash build/release-plan.sh
+
+  mac-client:
+    needs: plan
+    if: needs.plan.outputs.tag != ''
+    name: macOS desktop client (universal)
+    runs-on: macos-15
+    timeout-minutes: 35
+    env:
+      APP: bin/release/Stack Orchestrator.app
+      APP_RELEASE: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.plan.outputs.tag }}
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+
+      - name: Install the Wails CLI
+        run: |
+          wails_version=$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)
+          go install "github.com/wailsapp/wails/v3/cmd/wails3@$wails_version"
+          go_bin=$(go env GOPATH)/bin
+          ln -sf "$go_bin/wails3" "$go_bin/wails"
+          printf '%s\n' "$go_bin" >> "$GITHUB_PATH"
+
+      - name: Build the universal app
+        run: wails task release:mac
+
+      - name: Archive the macOS desktop client
+        run: ditto -c -k --keepParent "$APP" bin/release/stack-orchestrator-client-darwin-universal.zip
+
+      - name: Build the drag-to-install disk image
+        run: wails task release:dmg
+
+      - name: Check the archived app and login service
+        timeout-minutes: 5
+        run: bash build/check-desktop.sh
+
+      - name: Check the login Keychain
+        timeout-minutes: 2
+        run: go test -v -count=1 -tags integration ./internal/keychain
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: client-darwin-universal
+          path: |
+            bin/release/stack-orchestrator-client-darwin-universal.zip
+            bin/release/stack-orchestrator-client-darwin-universal.dmg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  linux-client:
+    needs: plan
+    if: needs.plan.outputs.tag != ''
+    name: Linux desktop client (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    env:
+      APP_RELEASE: ${{ needs.plan.outputs.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.plan.outputs.tag }}
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+
+      - name: Install desktop build dependencies
+        run: bash build/install-desktop-deps.sh
+
+      - name: Install frontend dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+
+      - name: Build and archive Linux desktop client
+        run: bash build/release-assets.sh linux-client
+
+      - name: Check the archived desktop on a virtual display
+        timeout-minutes: 5
+        run: |
+          sudo apt-get install -y --no-install-recommends xvfb xauth imagemagick apparmor tesseract-ocr tesseract-ocr-eng
+          xvfb-run -a -s '-screen 0 1440x960x24' dbus-run-session -- bash build/check-desktop.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: client-linux-${{ matrix.arch }}
+          path: bin/release/stack-orchestrator-client-linux-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  server:
+    needs: plan
+    if: needs.plan.outputs.tag != ''
+    name: Standalone server (Linux and macOS)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.plan.outputs.tag }}
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Cross-build and archive server binaries
+        env:
+          APP_RELEASE: ${{ needs.plan.outputs.version }}
+        run: bash build/release-assets.sh server
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: standalone-server
+          path: |
+            bin/release/stack-orchestrator-server-*.tar.gz
+            bin/release/desktop-api.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  publish:
+    name: Publish release
+    if: needs.plan.outputs.tag != ''
+    needs: [plan, linux-client, server]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      # Only these builds: the macOS one may have finished already.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: client-linux-*
+          path: assets
+          merge-multiple: true
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: standalone-server
+          path: assets
+
+      - name: Publish archives and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+        shell: bash
+        run: |
+          cd assets
+          sha256sum ./*.tar.gz desktop-api.txt > SHA256SUMS
+          gh release upload "$RELEASE_TAG" ./*.tar.gz desktop-api.txt SHA256SUMS --clobber
+          # release-please creates the app's release as a draft, so the app's
+          # update check never sees it without its downloads.
+          if [[ "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" == true ]]; then
+            gh release edit "$RELEASE_TAG" --draft=false --latest
+          fi
+
+  publish-mac:
+    name: Add the macOS app to the release
+    if: needs.plan.outputs.tag != ''
+    needs: [plan, mac-client, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: client-darwin-universal
+          path: assets
+
+      - name: Upload the macOS archives and their checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+        shell: bash
+        run: |
+          cd assets
+          gh release download "$RELEASE_TAG" --pattern SHA256SUMS --output published
+          # A re-run replaces the macOS lines rather than adding them again.
+          awk '!/-client-darwin-/' published > SHA256SUMS
+          sha256sum ./*.zip ./*.dmg >> SHA256SUMS
+          gh release upload "$RELEASE_TAG" ./*.zip ./*.dmg SHA256SUMS --clobber
+
+  # Builds each plugin's archives into its release, and adds them to
+  # catalogue.json on the `plugins` release.
+  plugins:
+    name: Release ${{ matrix.tag }}
+    needs: plan
+    if: needs.plan.outputs.plugins && needs.plan.outputs.plugins != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      # Release runs are serialised. Within a run each plugin must fetch the
+      # catalogue after the previous plugin has finished writing it.
+      max-parallel: 1
+      matrix:
+        tag: ${{ fromJSON(needs.plan.outputs.plugins) }}
+    env:
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ matrix.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ matrix.tag }}
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+
+      - name: Fetch the current catalogue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p bin/plugin
+          # Only bootstrap the catalogue if we successfully listed releases
+          # and there is no catalogue release. Never drop entries on a failed download.
+          gh api --paginate 'repos/{owner}/{repo}/releases?per_page=100' --jq '.[].tag_name' > "$RUNNER_TEMP/releases"
+          if grep -Fxq plugins "$RUNNER_TEMP/releases"; then
+            gh release download plugins --pattern catalogue.json --dir bin/plugin
+            jq -e '.plugins | type == "object"' bin/plugin/catalogue.json >/dev/null
+          fi
+
+      - name: Build the plugin and update the catalogue
+        run: build/plugin-release.sh "$TAG" bin/plugin
+
+      - name: Publish the archives and catalogue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$TAG" bin/plugin/*.zip --clobber
+          if grep -Fxq plugins "$RUNNER_TEMP/releases"; then
+            gh release upload plugins bin/plugin/catalogue.json --clobber
+          else
+            gh release create plugins bin/plugin/catalogue.json --title plugins --notes "Plugin catalogue" --latest=false
+          fi

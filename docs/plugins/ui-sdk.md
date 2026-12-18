@@ -42,9 +42,11 @@ with `openDialog`.
 
 ### Building a bundle
 
-Build with Vite, with one entry per placement component, and then run
-`scripts/plugin-chunks.mjs <plugin id> dist` from the plugin's UI project,
-which turns the build into a bundle. The build must:
+Run `npm ci` at the repository root, then `npm run build -w plugins/hello`
+for the example plugin. Each plugin's workspace runs `vite build ui` with
+one entry per placement component, then `node ../../scripts/plugin-chunks.mjs`
+from the plugin folder. The script reads the ID from `plugin.json` and turns
+`ui/dist` into a bundle. Configure Vite to meet these requirements.
 
 - Leave the shared modules out (`build.rolldownOptions.external`, with any
   `/sdk/` URL the plugin imports) and map their package names to their URLs
