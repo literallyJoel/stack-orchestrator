@@ -6,6 +6,7 @@ package agentcli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -46,12 +47,6 @@ type runFunc func(ctx context.Context, args ...string) (string, error)
 // Agents are the agents the app can set up. Their install commands come from each
 // project's own install documentation.
 var Agents = []Agent{claude, codex, opencode}
-
-// InstallCommand supplies both the confirmation shown to the user and the
-// arguments the plugin runs after confirmation.
-func (a Agent) InstallCommand() []string {
-	return []string{"npm", "install", "-g", a.npmPackage}
-}
 
 func byMode[T any](mode string, settings map[string]T) (T, error) {
 	v, ok := settings[mode]
@@ -126,6 +121,26 @@ func (a Agent) ConfigDir() string {
 	return filepath.Join(home, a.userSubdir)
 }
 
+func (a Agent) installArgv() []string {
+	return []string{"npm", "install", "-g", a.npmPackage}
+}
+
+func (a Agent) InstallCommand() (jobs.Func, error) {
+	argv := a.installArgv()
+	npm, ok := sysenv.LookPath(argv[0])
+	if !ok {
+		return nil, errors.New("npm is not installed. Install Node.js first, then try again")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
+	}
+	// npm uses /usr/bin/env node. Prefer its companion Node over another
+	// version on the launcher's PATH, which can change the global install prefix.
+	path := filepath.Dir(npm) + string(os.PathListSeparator) + sysenv.Path()
+	return jobs.Command(home, []string{"PATH=" + path}, npm, argv[1:]...), nil
+}
+
 func (a Agent) PromptCommand(appDir, repo, mode, model, prompt string) (jobs.Func, error) {
 	args, err := a.headless(mode, model, prompt)
 	if err != nil {
@@ -174,7 +189,7 @@ type Status struct {
 }
 
 func Detect(ctx context.Context, a Agent, appDir string) Status {
-	install := a.InstallCommand()
+	install := a.installArgv()
 	st := Status{ID: a.ID, Name: a.Name, Install: strings.Join(install, " "), Docs: a.Docs, Home: Home(appDir, a.ID)}
 	_, st.NpmFound = sysenv.LookPath(install[0])
 	path, ok := sysenv.LookPath(a.Binary)

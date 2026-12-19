@@ -167,7 +167,7 @@ var _ = ginkgo.Describe("Agents plugin", func() {
 		}
 	})
 
-	ginkgo.It("installs with the npm and node found in the interactive shell", func(specCtx ginkgo.SpecContext) {
+	ginkgo.It("runs npm with its own Node even when the launcher has another version", func(specCtx ginkgo.SpecContext) {
 		t := ginkgo.GinkgoTB()
 		plugintest.Build(t, "../../plugins/agents")
 		dir := t.TempDir()
@@ -186,8 +186,10 @@ exec /bin/sh -c "$@"
 `
 		Expect(os.WriteFile(filepath.Join(dir, "sh"), []byte(script), 0o700)).To(Succeed())
 		Expect(os.WriteFile(filepath.Join(tools, "npm"), []byte("#!/usr/bin/env node\n"), 0o700)).To(Succeed())
-		node := "#!/bin/sh\nshift\necho npm \"$@\" > " + shell.Quote(ran) + "\n"
+		Expect(os.WriteFile(filepath.Join(dir, "node"), []byte("#!/bin/sh\nexit 42\n"), 0o700)).To(Succeed())
+		node := "#!/bin/sh\nprintf '%s\\n' \"$@\" > " + shell.Quote(ran) + "\n"
 		Expect(os.WriteFile(filepath.Join(tools, "node"), []byte(node), 0o700)).To(Succeed())
+		t.Setenv("HOME", dir)
 		t.Setenv("PATH", dir)
 		t.Setenv("SHELL", filepath.Join(dir, "sh"))
 		// Keep an accidental fallback to a real npm offline and read-only.
@@ -204,6 +206,8 @@ exec /bin/sh -c "$@"
 		if done, err := a.s.d.Jobs.Wait(ctx, job.ID); err != nil || done.Status != jobs.Succeeded {
 			ginkgo.Fail(fmt.Sprintf("install job: %+v, %v", done, err))
 		}
-		Expect(fileText(ran)).To(Equal("npm install -g @anthropic-ai/claude-code"))
+		Expect(strings.Split(fileText(ran), "\n")).To(Equal([]string{
+			filepath.Join(tools, "npm"), "install", "-g", "@anthropic-ai/claude-code",
+		}))
 	})
 })

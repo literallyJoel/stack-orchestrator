@@ -37,7 +37,8 @@ func toolDirs() []string {
 	}
 }
 
-func path() string {
+// Path is the executable search path shared by LookPath and child processes.
+func Path() string {
 	dirs := append([]string{os.Getenv("PATH"), loginPath()}, toolDirs()...)
 	return strings.Join(dirs, string(os.PathListSeparator))
 }
@@ -91,7 +92,7 @@ func env(extra ...string) []string {
 			env = append(env, kv)
 		}
 	}
-	env = append(env, "PATH="+path())
+	env = append(env, "PATH="+Path())
 	return append(env, extra...)
 }
 
@@ -100,7 +101,7 @@ func LookPath(name string) (string, bool) {
 	if strings.ContainsRune(name, filepath.Separator) {
 		return name, filepath.IsAbs(name) && isExecutable(name)
 	}
-	for _, dir := range filepath.SplitList(path()) {
+	for _, dir := range filepath.SplitList(Path()) {
 		if !filepath.IsAbs(dir) {
 			continue
 		}

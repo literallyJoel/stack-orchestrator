@@ -2,15 +2,12 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"strings"
 	"time"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/agentcli"
-	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
 	"github.com/literallyJoel/stack-orchestrator/internal/shell"
 	"github.com/literallyJoel/stack-orchestrator/internal/sysenv"
 	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk"
@@ -52,14 +49,11 @@ func (s *Service) Install(ctx context.Context, id string) (pluginsdk.Job, error)
 	if err != nil {
 		return pluginsdk.Job{}, err
 	}
-	install := a.InstallCommand()
-	npm, ok := sysenv.LookPath(install[0])
-	if !ok {
-		return pluginsdk.Job{}, errors.New("npm is not installed. Install Node.js first, then try again")
+	run, err := a.InstallCommand()
+	if err != nil {
+		return pluginsdk.Job{}, err
 	}
-	home, _ := os.UserHomeDir()
-	// A second, non-interactive login shell can drop the version manager's Node from PATH.
-	return s.p.RunJob(ctx, "install "+a.Name, jobs.Command(home, nil, npm, install[1:]...))
+	return s.p.RunJob(ctx, "install "+a.Name, run)
 }
 
 // RunPrompt runs the agent on a prompt in a folder, signed in with its managed

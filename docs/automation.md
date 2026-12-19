@@ -146,6 +146,10 @@ such as a shared release tag. Follow progress under **Deployments** and **Jobs**
   `@opencode/cli` for managed sign-in and select **Check again**. Sign
   in through **Settings → Agents**. These accounts are separate from the
   agents’ usual sign-ins.
+  Agent tools reads the login shell’s `PATH` and runs npm directly on the
+  server. For settings such as a custom registry, use the server user’s
+  [`~/.npmrc`](https://docs.npmjs.com/cli/v11/configuring-npm/npmrc/).
+  Variables exported only by shell startup scripts won’t reach npm.
 - **Agent connection** (`mcp`) requires Agent tools. For agents on the
   server, enable the server plugin and configure **Agents on the server**.
   This is where you review tool confirmations and activity.
