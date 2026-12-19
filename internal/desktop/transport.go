@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -19,6 +18,7 @@ import (
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/host"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
 	"github.com/literallyJoel/stack-orchestrator/internal/rpc"
+	"github.com/literallyJoel/stack-orchestrator/internal/sysenv"
 )
 
 // transport reaches the host of a saved server (docs/plugins/desktop-api.md,
@@ -84,8 +84,8 @@ func (p pluginTransport) Connect(ctx context.Context, settings json.RawMessage, 
 	if len(c.Command) == 0 {
 		return nil, fmt.Errorf("the %s plugin gave no command to connect with", p.id)
 	}
-	cmd := exec.Command(c.Command[0], c.Command[1:]...) // #nosec G204 -- The command comes from a transport plugin the user installed and enabled.
-	cmd.Env = os.Environ()
+	// The connection outlives the dial request. processConn owns the child.
+	cmd := sysenv.Command(context.Background(), "", nil, c.Command[0], c.Command[1:]...)
 	for name, value := range c.Env {
 		cmd.Env = append(cmd.Env, name+"="+value)
 	}

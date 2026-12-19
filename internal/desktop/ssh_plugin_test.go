@@ -41,7 +41,7 @@ unset STACK_ORCHESTRATOR_ASKPASS_SOCKET
 
 // fakeSSH puts an ssh that runs body on PATH, with stand-ins for the system
 // keychain tools the server it reaches uses.
-func fakeSSH(t testing.TB, body string) {
+func fakeSSH(t testing.TB, body string) string {
 	t.Helper()
 	bin := t.TempDir()
 	for name, script := range map[string]string{
@@ -54,6 +54,7 @@ func fakeSSH(t testing.TB, body string) {
 		}
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return filepath.Join(bin, "ssh")
 }
 
 // sshServer is a server reached with the ssh plugin.
@@ -131,10 +132,17 @@ func newAnswers(reply map[string]string) *answers {
 var _ = ginkgo.Describe("Desktop SSH plugin", func() {
 	ginkgo.It("connects to a server over SSH", func(ctx ginkgo.SpecContext) {
 		t := ginkgo.GinkgoTB()
-		fakeSSH(t, greeting)
+		fakeSSH(t, "test-ssh-proxy || exit 255\n"+greeting)
 		command, remoteDir := remoteServer(t)
 		conn, _ := withSSHPlugin(t, desktopapi.NewPrompts(nil))
 		stopServer(t, conn.appDir)
+
+		// The desktop starts the dial command. Only its tool PATH has this helper.
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		helpers := filepath.Join(home, ".local", "bin")
+		Expect(os.MkdirAll(helpers, 0o700)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(helpers, "test-ssh-proxy"), []byte("#!/bin/sh\nexit 0\n"), 0o700)).To(Succeed())
 
 		Expect(conn.Use(sshServer("", "you@vps", command))).To(Succeed())
 		startConnection(t, conn)
@@ -223,7 +231,7 @@ echo 'ssh carried on' >&2
 
 	ginkgo.It("runs commands and supplies terminal and editor addresses", func(ctx ginkgo.SpecContext) {
 		t := ginkgo.GinkgoTB()
-		fakeSSH(t, runRemote)
+		ssh := fakeSSH(t, runRemote)
 		_, tr := withSSHPlugin(t, desktopapi.NewPrompts(nil))
 		settings := sshServer("", "you@vps", "").Settings
 
@@ -232,7 +240,7 @@ echo 'ssh carried on' >&2
 			ginkgo.Fail(fmt.Sprintf("Run = %+v, %v; want %+v", r, err, want))
 		}
 		argv, err := tr.TerminalCommand(ctx, settings, "sign in")
-		if want := []string{"ssh", "-t", "--", "you@vps", "sign in"}; err != nil || !slices.Equal(argv, want) {
+		if want := []string{ssh, "-t", "--", "you@vps", "sign in"}; err != nil || !slices.Equal(argv, want) {
 			ginkgo.Fail(fmt.Sprintf("TerminalCommand = %q, %v; want %q", argv, err, want))
 		}
 		for id, want := range map[string]string{editor.VSCode: "ssh-remote+you@vps", editor.Zed: "ssh://you@vps", "other": ""} {
