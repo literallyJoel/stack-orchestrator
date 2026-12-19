@@ -45,7 +45,7 @@ Each record needs the Compose project name in `project`, the service name in
 `service`, the timestamp in `_time` and the message in `_msg`. For full filtering,
 supply `container`, lowercase `level` and structured values as `fields.<key>`.
 For example, filter by `request_id` to match `fields.request_id`. See the
-[Vector transform](managed/normalize.vrl) for the managed format.
+[Vector transform](server/managed/normalize.vrl) for the managed format.
 
 ## Investigate an incident
 
@@ -90,18 +90,18 @@ Set `marker` to a short display label such as `"Cache flush"` to put an
 event on the chart. Ordinary plugin records remain searchable even when
 their source’s events are hidden. A reader for another platform can use the same host API and `service.logs`
 placement. This viewer keeps storage-specific code behind `logStore` in
-[query.go](query.go). A new adapter implements search and bucket counts
+[query.go](server/query.go). A new adapter implements search and bucket counts
 without changing sources, saved views or UI filters.
 
 Use the unmodified upstream images. Change the tag and multi-platform
-manifest digest together in [compose.yaml](managed/compose.yaml). Dependabot
+manifest digest together in [compose.yaml](server/managed/compose.yaml). Dependabot
 checks this directory weekly. Keep the `deps(logs):` prefix when squashing
 image updates so Release Please publishes a plugin patch under **Dependencies**.
 Review the upstream release notes and run the integration test on a disposable
 Docker host with socket access.
 
 ```sh
-go test -tags=integration -count=1 ./plugins/logs
+go test -tags=integration -count=1 ./plugins/logs/server
 ```
 
 The test validates the Vector configuration, writes synthetic logs, checks

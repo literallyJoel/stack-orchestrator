@@ -11,7 +11,7 @@ To contribute, list `tailscale` as an optional dependency and declare
 
 - Before reporting ready, listen for HTTP at `http.sock` in your private
   plugin data directory. Keep the directory at mode 0700 and the socket at
-  0600. First-party plugins can use [authhttp.Listen](../../internal/authhttp/http.go).
+  0600. Go plugins can use [authhttp.Listen](../../../pkg/pluginsdk/authhttp/http.go).
 - The proxy preserves the browser’s Host and WebSocket upgrades. It replaces
   `X-Stack-Orchestrator-User` with the tailnet login returned by WhoIs. An
   empty value means there is no verified user, including on tagged devices.

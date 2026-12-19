@@ -5,7 +5,7 @@ tool, an overlay badge and a desktop method. Most plugins need only a
 subset of these.
 
 - Put work that needs the workspace, Git or Docker in the **server** part.
-  [Hello’s server](../../plugins/hello/main.go) registers `hello.Greet` and
+  [Hello’s server](../../plugins/hello/server/main.go) registers `hello.Greet` and
   reuses it for the `hello.greet` tool. [The Go SDK](../../pkg/pluginsdk)
   handles the handshake, requests, settings and events.
 - Put work that needs the user’s computer, such as an SSH connection, in
@@ -53,11 +53,51 @@ in effect when the example finishes.
 If startup fails, set `STACK_ORCHESTRATOR_DIR` to the printed path and run
 `./bin/stack-orchestrator-server plugins logs hello`. Check the manifest’s
 command path and the version reported by the executable.
-For an in-tree plugin, embed its manifest in [plugins/plugin.go](../../plugins/plugin.go)
-and call its constructor from both entry points, as Hello does with
-`plugins.Hello.New()`. In a separate project use `pluginsdk.New(id, version)`.
 The [handshake](protocol.md#starting) uses a Unix socket. The host captures
 [logs](protocol.md#logs) from both stdout and stderr.
+
+## Build outside this repository
+
+The host discovers plugins from installed archives. You can keep the entire
+plugin in your own repository. For Go, put [plugin.go](../../plugins/hello/plugin.go)
+next to `plugin.json`. Its embedded manifest gives both commands the same
+ID and version. Each command calls `plugin.Manifest.New()`, registers its
+handlers and calls `p.Main()`. Other languages can use the [wire protocol](protocol.md)
+directly.
+
+To try this with Hello, set `host` to an absolute path to a checkout containing
+the SDK. Run the following from an empty directory outside the checkout.
+The local Go replacement and npm tarball let you use a development SDK without
+publishing either package.
+
+```sh
+cp -R "$host/plugins/hello/." .
+go mod init example.org/hello
+for file in server/main.go desktop/main.go; do
+  sed 's|github.com/literallyJoel/stack-orchestrator/plugins/hello|example.org/hello|g' "$file" > "$file.tmp"
+  mv "$file.tmp" "$file"
+done
+go mod edit -replace "github.com/literallyJoel/stack-orchestrator=$host"
+go mod tidy
+go build -o bin/hello ./server
+go build -o bin/hello-desktop ./desktop
+tools=$(npm pack "$host/plugins/ui" --silent)
+npm install --save-dev "./$tools"
+npm run build
+mkdir -p package/ui
+cp plugin.json package/
+cp -R bin package/
+cp -R ui/dist/. package/ui/
+(cd package && zip -qr ../hello.zip plugin.json bin ui)
+```
+
+Install the absolute path to `hello.zip` with the server CLI as above. The
+archive root contains `plugin.json`, the declared commands under `bin/`, and
+`ui/chunks.json` alongside the hashed files. Omit parts your plugin doesn't use.
+When distributing a Go plugin, depend on a tagged SDK revision containing
+the APIs you use and remove the local replacement. Keep imports of the host
+under `github.com/literallyJoel/stack-orchestrator/pkg/`. Integrate with other
+plugins through manifest declarations, events and RPC.
 
 ## Find the right contract
 
@@ -92,4 +132,4 @@ UPDATE_GOLDEN=1 npm test -w frontend -- ui-sdk.golden
 ```
 
 For a manifest change, check the schema, the worked example and the in-tree
-manifests together with `go test ./internal/plugin/manifest ./plugins`.
+manifests together with `go test ./pkg/pluginsdk/manifest ./plugins`.

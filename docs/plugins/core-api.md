@@ -444,7 +444,7 @@ another way, such as the web plugin serving the app to a browser.
   allowed. A user with no role still may call nothing. `ServerService.Permissions` lists exactly these, so a card's
   `can()` hides its actions. The plugin sends the browser only the
   `stats.sample`, `job:update`, `deploy.phase` and `activity.item` events. The
-  list is in `internal/webaccess/dashboard.go`, shared by the plugin and the
+  list is in `pkg/pluginsdk/webaccess/dashboard.go`, shared by the plugin and the
   core. The setting applies to the next call, with no restart, and the desktop
   app, which does not go through the web plugin, is not affected. The dashboard
   excludes logs and job output. The [dashboard access specs](../../internal/server/dashboard_only_test.go)

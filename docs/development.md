@@ -100,7 +100,7 @@ For a stack operation, follow **Stack → Start** from the button to Compose.
    [StackService](../internal/server/services_stack.go) selects the running
    configuration and starts jobs. Enforce permissions in the
    [server policy](../internal/server/roles.go). Browser dashboard access
-   also has a [restricted set of calls](../internal/webaccess).
+   also has a [restricted set of calls](../pkg/pluginsdk/webaccess).
 4. [Compose](../internal/compose) runs the project. [Overlay](../internal/overlay)
    builds the overrides from [repository worktrees](../internal/workspace).
    [Job reservations](../internal/server/overlay_switch.go) keep the selected
@@ -113,6 +113,12 @@ After changing an exposed Go method, type or event, run
 For a change to the browser app embedded in Web access, run
 `bash plugins/web/prepare.sh` before building that plugin’s Go binary.
 [Plugin packaging](plugins/README.md#run-hello) does this automatically.
+
+Plugin Go code and tests can import their own module and the public helpers
+under [pkg](../pkg). Host implementation details stay in `internal/`.
+The [standalone Hello build](plugins/README.md#build-outside-this-repository)
+exercises this boundary. For a standalone Web build, pass the matching
+browser bundle directory to `bash prepare.sh` from the plugin root.
 
 ## Change the UI
 

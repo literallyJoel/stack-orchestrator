@@ -47,13 +47,16 @@ with `openDialog`.
 
 Run `npm ci` at the repository root and `npm run build -w plugins/hello`
 to build the example. Copy the [Hello Vite config](../../plugins/hello/ui/vite.config.js)
-for a new in-tree plugin. It passes `manifest.ui.placements` to
-[pluginBuild](../../scripts/plugin-vite.mjs), which uses `src/<component>.jsx`
+for a new plugin. It passes `manifest.ui.placements` to
+[pluginBuild](../../plugins/ui/plugin-vite.mjs) from `@stack-orchestrator/plugin-ui/vite`,
+which uses `src/<component>.jsx`
 for each named component, keeps exports and filenames stable, and resolves
 shared modules to the host's URLs.
 
-The workspace build runs `vite build ui` and then
-[plugin-chunks.mjs](../../scripts/plugin-chunks.mjs) from the plugin directory.
+The plugin's build runs `vite build ui && plugin-chunks` from the plugin directory.
+The [plugin-chunks command](../../plugins/ui/plugin-chunks.mjs) and Vite helper
+ship in the same package. [Standalone builds](README.md#build-outside-this-repository)
+can install it from an npm tarball.
 It reads the plugin ID from `plugin.json`, scopes the CSS and writes the hashed
 bundle and `chunks.json` to `ui/dist`. Running Vite alone leaves the bundle
 unpackaged.
@@ -61,8 +64,8 @@ unpackaged.
 ## Styles
 
 Each placement renders inside a container with `data-plugin="<id>"`, and so do
-the plugin's dialogs; the bundle's CSS applies only inside its own containers.
-`plugin-chunks.mjs` joins the build's CSS into `style.css` and prefixes every
+the plugin's dialogs. The bundle's CSS applies only inside its own containers.
+`plugin-chunks` joins the build's CSS into `style.css` and prefixes every
 selector with `:where([data-plugin="<id>"])`, which adds no specificity, so the
 plugin's utilities rank with the app's own. Content a plugin passes to other
 popups, such as a Bandstand combobox's list, renders outside its containers and
@@ -178,7 +181,7 @@ events, but not read job output or any log, call other plugins' methods or the
 server's other services. Hide an action behind `can("<id>.<Method>")`, which is false
 there. Only a plugin with a `dashboard.card` placement gets its `readOnly`
 methods allowed. Mark page-only reads `excludeFromDashboard: true` to keep them out of that allow list. A card that shows what may be confidential is listed in
-`internal/webaccess/dashboard.go` as private: dashboard-only mode leaves it
+`pkg/pluginsdk/webaccess/dashboard.go` as private: dashboard-only mode leaves it
 out until an admin allows it in the web plugin's settings, and then allows
 only the methods listed there.
 
