@@ -8,10 +8,10 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/fspath"
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
 	"github.com/literallyJoel/stack-orchestrator/internal/overlay"
 	"github.com/literallyJoel/stack-orchestrator/internal/workspace"
+	"github.com/literallyJoel/stack-orchestrator/pkg/fspath"
 )
 
 type WorkspaceService struct{ d *Deps }

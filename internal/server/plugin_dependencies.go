@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/catalogue"
-	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/manifest"
 )
 
 func (s *PluginService) download(ctx context.Context, c catalogue.Catalogue, id, version string, prepare func(*manifest.Manifest) error) error {

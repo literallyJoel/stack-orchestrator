@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/handoffprovider"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/handoffprovider"
 
 	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk"
 )

@@ -9,8 +9,8 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/store"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/manifest"
 )
 
 // Install installs the plugin whose manifest is manifestJSON, with no other
@@ -55,7 +55,7 @@ func InstallFiles(t testing.TB, st *store.Store, files map[string][]byte) string
 }
 
 // InstallBuilt builds the plugin whose plugin.json is in dir, as
-// build/plugin-release.sh does: its server part from dir's Go main package and
+// build/plugin-release.sh does: its server part from dir/server and
 // its desktop part from dir/desktop, each at the path its command names. It
 // installs the plugin into st and enables it, so a server or app started over
 // the store runs it.
@@ -70,9 +70,9 @@ func InstallBuilt(t testing.TB, st *store.Store, id, dir string) {
 		t.Fatal(err)
 	}
 	files := map[string][]byte{"plugin.json": data}
-	for pkg, part := range map[string]*manifest.Part{dir: m.Server, filepath.Join(dir, "desktop"): m.Desktop} {
+	for pkg, part := range map[string]*manifest.Part{"server": m.Server, "desktop": m.Desktop} {
 		if part != nil {
-			files[part.Command[0]] = Build(t, pkg)
+			files[part.Command[0]] = buildPart(t, dir, pkg)
 		}
 	}
 	InstallFiles(t, st, files)

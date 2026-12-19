@@ -8,10 +8,11 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/agentcli"
 	"github.com/literallyJoel/stack-orchestrator/internal/approvals"
 	"github.com/literallyJoel/stack-orchestrator/internal/desktopapi"
 	"github.com/literallyJoel/stack-orchestrator/internal/server"
+	"github.com/literallyJoel/stack-orchestrator/pkg/agentcli"
+	"github.com/literallyJoel/stack-orchestrator/pkg/review"
 )
 
 func addMenuBar(app *application.App, window *application.WebviewWindow, conn *Conn, plugins *desktopapi.API) {
@@ -99,7 +100,7 @@ func populateMenu(app *application.App, connection *Conn, menu *application.Menu
 			if request.Client != "" {
 				label += " · " + request.Client
 			}
-			submenu.Add(approvals.Abbreviate(label)).OnClick(func(_ *application.Context) {
+			submenu.Add(review.Abbreviate(label)).OnClick(func(_ *application.Context) {
 				if needsWindow(request) {
 					window.Show()
 					window.Focus()

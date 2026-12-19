@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/desktopapi"
-	"github.com/literallyJoel/stack-orchestrator/internal/serverinstall"
-	"github.com/literallyJoel/stack-orchestrator/internal/shell"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/desktopapi"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/serverinstall"
+	"github.com/literallyJoel/stack-orchestrator/pkg/shell"
 )
 
 const defaultInstallDir = "~/.local/bin"

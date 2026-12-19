@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/fspath"
-	"github.com/literallyJoel/stack-orchestrator/internal/runmode"
+	"github.com/literallyJoel/stack-orchestrator/pkg/fspath"
+	"github.com/literallyJoel/stack-orchestrator/pkg/runmode"
 )
 
 type Project struct {

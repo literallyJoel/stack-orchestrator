@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/desktopapi"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/desktopapi"
 	"github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/host"
-	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/manifest"
 	"github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

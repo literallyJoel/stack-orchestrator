@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/slug"
+	"github.com/literallyJoel/stack-orchestrator/pkg/naming"
 )
 
 // Check is a local diagnostic with optional noninteractive repairs.
@@ -35,7 +35,7 @@ func EqualChecks(a, b []Check) bool {
 func ValidateChecks(checks []Check) error {
 	seen := make(map[string]bool, len(checks))
 	for _, check := range checks {
-		if check.ID == "" || slug.Slug(check.ID) != check.ID {
+		if check.ID == "" || naming.Slug(check.ID) != check.ID {
 			return fmt.Errorf("check ID %q must use lowercase letters, numbers, or hyphens", check.ID)
 		}
 		if seen[check.ID] {
@@ -46,7 +46,7 @@ func ValidateChecks(checks []Check) error {
 		}
 		fixIDs := make(map[string]bool, len(check.Fixes))
 		for _, fix := range check.Fixes {
-			if fix.ID == "" || slug.Slug(fix.ID) != fix.ID {
+			if fix.ID == "" || naming.Slug(fix.ID) != fix.ID {
 				return fmt.Errorf("check %q fix ID %q must use lowercase letters, numbers, or hyphens", check.ID, fix.ID)
 			}
 			if fixIDs[fix.ID] {

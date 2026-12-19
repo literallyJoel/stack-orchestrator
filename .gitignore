@@ -4,6 +4,6 @@ bin
 frontend/dist
 frontend/dist-web
 plugins/*/ui/dist
-plugins/web/app/*
-!plugins/web/app/.gitkeep
+plugins/web/server/app/*
+!plugins/web/server/app/.gitkeep
 node_modules

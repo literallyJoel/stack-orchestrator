@@ -10,10 +10,10 @@ import (
 	"github.com/Masterminds/semver/v3"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/identity"
-	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/protocol"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/store"
 	"github.com/literallyJoel/stack-orchestrator/internal/rpc"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/manifest"
 )
 
 const FeaturesEvent = protocol.FeaturesEvent

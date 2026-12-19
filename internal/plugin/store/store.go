@@ -23,8 +23,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
-	appstore "github.com/literallyJoel/stack-orchestrator/internal/store"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/manifest"
+	appstore "github.com/literallyJoel/stack-orchestrator/pkg/store"
 )
 
 // File is one file of an installed version.

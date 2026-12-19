@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/identity"
-	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/manifest"
 )
 
 // Tool is a tool offered to agents, in the shape of a plugin's mcp.tools in

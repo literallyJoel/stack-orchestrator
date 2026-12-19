@@ -13,8 +13,8 @@ import (
 
 	"github.com/literallyJoel/stack-orchestrator/internal/compose"
 	"github.com/literallyJoel/stack-orchestrator/internal/config"
-	"github.com/literallyJoel/stack-orchestrator/internal/store"
 	"github.com/literallyJoel/stack-orchestrator/internal/workspace"
+	"github.com/literallyJoel/stack-orchestrator/pkg/store"
 )
 
 func BaseProject(st config.Stack) compose.Project {

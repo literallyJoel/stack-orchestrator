@@ -14,8 +14,8 @@ import (
 	"github.com/literallyJoel/stack-orchestrator/internal/identity"
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
 	"github.com/literallyJoel/stack-orchestrator/internal/overlay"
-	"github.com/literallyJoel/stack-orchestrator/internal/slug"
 	"github.com/literallyJoel/stack-orchestrator/internal/workspace"
+	"github.com/literallyJoel/stack-orchestrator/pkg/naming"
 )
 
 // A temporary overlay is an ordinary overlay marked Temporary: made to look at
@@ -131,7 +131,7 @@ func temporaryID(root string, set config.Settings, name string, repos []config.O
 	if strings.TrimSpace(name) != "" {
 		return freeName(root, set, name)
 	}
-	branch := slug.Slug(repos[0].Branch)
+	branch := naming.Slug(repos[0].Branch)
 	if len(branch) > maxTemporaryBranch {
 		branch = strings.Trim(branch[:maxTemporaryBranch], "-")
 	}

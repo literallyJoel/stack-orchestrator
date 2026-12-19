@@ -11,6 +11,7 @@ import (
 	"github.com/literallyJoel/stack-orchestrator/internal/overlay"
 	"github.com/literallyJoel/stack-orchestrator/internal/plural"
 	"github.com/literallyJoel/stack-orchestrator/internal/workspace"
+	"github.com/literallyJoel/stack-orchestrator/pkg/naming"
 )
 
 // The Git methods the git plugin builds on (core-api.md, "Tools"), so that
@@ -236,7 +237,7 @@ func (t *coreTools) repoFetchPullRequest(_ context.Context, args map[string]any)
 		return nil, errors.New("number must be a pull request number")
 	}
 	n := int(number)
-	title := fmt.Sprintf("fetch pull request #%d of %s into %s", n, repo.Name, workspace.PullRequestBranch(n))
+	title := fmt.Sprintf("fetch pull request #%d of %s into %s", n, repo.Name, naming.PullRequestBranch(n))
 	return t.jobResult(t.d.Jobs.Start(title, workspace.FetchPullRequest(repo.Path, n)), nil)
 }
 

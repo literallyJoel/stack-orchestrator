@@ -5,6 +5,14 @@
   "type": "module",
   "exports": {
     "./format.js": "./format.js",
-    "./useCall.js": "./useCall.js"
+    "./useCall.js": "./useCall.js",
+    "./vite": "./plugin-vite.mjs",
+    "./chunks": "./plugin-chunks.mjs"
+  },
+  "bin": {
+    "plugin-chunks": "./plugin-chunks.mjs"
+  },
+  "dependencies": {
+    "postcss": "^8.5.33"
   }
 }

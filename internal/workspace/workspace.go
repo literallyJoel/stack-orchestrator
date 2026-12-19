@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
-	"github.com/literallyJoel/stack-orchestrator/internal/sysenv"
+	"github.com/literallyJoel/stack-orchestrator/pkg/sysenv"
 )
 
 // Repo is a git checkout directly under the workspace root.

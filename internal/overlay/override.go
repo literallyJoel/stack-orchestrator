@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/config"
-	"github.com/literallyJoel/stack-orchestrator/internal/fspath"
 	"github.com/literallyJoel/stack-orchestrator/internal/workspace"
+	"github.com/literallyJoel/stack-orchestrator/pkg/fspath"
 )
 
 // Override builds the compose override for an overlay from the stack's resolved

@@ -10,8 +10,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/desktopapi"
-	"github.com/literallyJoel/stack-orchestrator/internal/shell"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/desktopapi"
+	"github.com/literallyJoel/stack-orchestrator/pkg/shell"
 )
 
 type target struct {

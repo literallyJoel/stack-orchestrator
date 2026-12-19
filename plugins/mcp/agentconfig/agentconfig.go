@@ -13,8 +13,8 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/agentcli"
-	"github.com/literallyJoel/stack-orchestrator/internal/store"
+	"github.com/literallyJoel/stack-orchestrator/pkg/agentcli"
+	"github.com/literallyJoel/stack-orchestrator/pkg/store"
 )
 
 const ServerName = "stack-orchestrator"

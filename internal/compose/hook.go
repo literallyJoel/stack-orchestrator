@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/sysenv"
+	"github.com/literallyJoel/stack-orchestrator/pkg/sysenv"
 )
 
 // Hook is a user-configured command and the workspace context it receives.

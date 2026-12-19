@@ -16,8 +16,8 @@ import (
 	"github.com/literallyJoel/stack-orchestrator/internal/config"
 	"github.com/literallyJoel/stack-orchestrator/internal/gates"
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
-	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
 	"github.com/literallyJoel/stack-orchestrator/internal/rpc"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/manifest"
 )
 
 // Point is the core's exclusive extension point that strategy plugins

@@ -26,10 +26,10 @@ import (
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/catalogue"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/host"
-	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/plugintest"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/settings"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/store"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/manifest"
 	"github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
@@ -49,7 +49,7 @@ func pluginRelease(t testing.TB, tag string) (cmd *exec.Cmd, outDir, chunksSHA s
 	repo := t.TempDir()
 	files := map[string]string{
 		"go.mod":                            "module example.test/plugins\n\ngo 1.21\n",
-		"plugins/hello/main.go":             "package main\n\nfunc main() {}\n",
+		"plugins/hello/server/main.go":      "package main\n\nfunc main() {}\n",
 		"plugins/hello/desktop/main.go":     "package main\n\nfunc main() {}\n",
 		"plugins/hello/ui/dist/chunks.json": `{"badge":"abc"}`,
 		"plugins/hello/plugin.json": `{"id":"hello","name":"Hello","version":"0.2.0","description":"Says hello.",
@@ -217,11 +217,18 @@ func installPluginFrom(t testing.TB, s *PluginService, dir string) *PluginServic
 	return startPlugin(t, s, manifest, exe)
 }
 
-func startPlugin(t testing.TB, s *PluginService, data, exe []byte) *PluginService {
+func writeServerPluginArchive(t testing.TB, data, exe []byte) (string, *manifest.Manifest) {
 	t.Helper()
 	m, err := manifest.Parse(data)
 	Expect(err).NotTo(HaveOccurred())
-	Expect(s.InstallFile(writePluginArchive(t, string(data), map[string][]byte{m.Server.Command[0]: exe}))).To(Succeed())
+	path := writePluginArchive(t, string(data), map[string][]byte{m.Server.Command[0]: exe})
+	return path, m
+}
+
+func startPlugin(t testing.TB, s *PluginService, data, exe []byte) *PluginService {
+	t.Helper()
+	archive, m := writeServerPluginArchive(t, data, exe)
+	Expect(s.InstallFile(archive)).To(Succeed())
 	Expect(s.Enable(m.ID)).To(Succeed())
 	waitForState(s, m.ID, host.Running)
 	return s

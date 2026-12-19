@@ -4,11 +4,14 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "build": "vite build ui && node ../../scripts/plugin-chunks.mjs"
+    "build": "vite build ui && plugin-chunks"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "tailwindcss": "^4.3.5",
     "vite": "^8.2.4"
+  },
+  "dependencies": {
+    "@stack-orchestrator/plugin-ui": "^0.1.0"
   }
 }

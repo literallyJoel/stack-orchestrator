@@ -14,7 +14,7 @@ import (
 	"github.com/literallyJoel/stack-orchestrator/internal/editor"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/plugintest"
 	"github.com/literallyJoel/stack-orchestrator/internal/secret"
-	"github.com/literallyJoel/stack-orchestrator/internal/shell"
+	"github.com/literallyJoel/stack-orchestrator/pkg/shell"
 	"github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

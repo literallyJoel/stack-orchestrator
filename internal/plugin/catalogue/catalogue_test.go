@@ -3,7 +3,7 @@ package catalogue
 import (
 	"fmt"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/manifest"
 	"github.com/onsi/ginkgo/v2"
 )
 

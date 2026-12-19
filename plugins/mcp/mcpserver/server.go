@@ -15,7 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/approvals"
+	"github.com/literallyJoel/stack-orchestrator/pkg/review"
+	plugin "github.com/literallyJoel/stack-orchestrator/plugins/mcp"
 )
 
 const ProtocolVersion = "2025-06-18"
@@ -175,7 +176,7 @@ func (s *Server) Dispatch(ctx context.Context, input Request) (Response, error) 
 		resp.Result = map[string]any{
 			"protocolVersion": version,
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": input.notifications}},
-			"serverInfo":      map[string]any{"name": "stack-orchestrator", "version": "1"},
+			"serverInfo":      map[string]any{"name": "stack-orchestrator", "version": plugin.Manifest.Version()},
 		}
 	case "ping":
 		resp.Result = map[string]any{}
@@ -222,7 +223,7 @@ func (s *Server) call(ctx context.Context, client string, raw json.RawMessage) m
 	if t.Name == "" {
 		return toolError("there is no tool called " + p.Name)
 	}
-	if t.Badge != Read && s.asks(t) && !s.Approve(ctx, client, t, approvals.ReviewDetails(p.Arguments)) {
+	if t.Badge != Read && s.asks(t) && !s.Approve(ctx, client, t, review.ReviewDetails(p.Arguments)) {
 		return toolError(fmt.Sprintf("%s was not approved. Ask the user in the thread before trying again.", t.Name))
 	}
 	result, err := s.Call(ctx, client, t.Name, p.Arguments)
@@ -290,7 +291,7 @@ func (s *Server) newSession(name string) string {
 	if name == "" {
 		name = "agent"
 	}
-	id := approvals.NewID()
+	id := review.NewID()
 	s.sessions[id] = &session{name: name, done: make(chan struct{}), lastUsed: time.Now()}
 	return id
 }

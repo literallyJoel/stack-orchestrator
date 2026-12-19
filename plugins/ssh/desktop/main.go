@@ -12,8 +12,8 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/sysenv"
-	"github.com/literallyJoel/stack-orchestrator/plugins"
+	"github.com/literallyJoel/stack-orchestrator/pkg/sysenv"
+	plugin "github.com/literallyJoel/stack-orchestrator/plugins/ssh"
 )
 
 func main() {
@@ -21,17 +21,13 @@ func main() {
 		os.Exit(runAskpass(socket, os.Args[1:]))
 	}
 	sysenv.Warm()
-	os.Exit(run())
-}
 
-func run() int {
-	p := plugins.SSH.New()
+	p := plugin.Manifest.New()
 	socket, stopAskpass, err := startAskpass(context.Background(), p.Core)
 	if err != nil {
 		slog.Error("The SSH prompts could not be opened", "err", err)
-		return 1
+		os.Exit(1)
 	}
-	defer stopAskpass()
 	t := sshTransport{askpass: socket, app: p.Core, progress: func(line string) {
 		if err := p.Emit("installProgress", line); err != nil {
 			slog.Warn("Could not report SSH installation progress", "err", err)
@@ -43,9 +39,5 @@ func run() int {
 	p.Handle("core.transport.EditorAddress", t.EditorAddress)
 	p.Handle("core.transport.IsLocal", t.IsLocal)
 	p.Handle("ssh.InstallServer", t.InstallServer)
-	if err := p.Run(context.Background()); err != nil {
-		slog.Error("The plugin stopped", "err", err)
-		return 1
-	}
-	return 0
+	p.Main(stopAskpass)
 }

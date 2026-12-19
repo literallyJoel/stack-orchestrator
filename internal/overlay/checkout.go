@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/fspath"
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
 	"github.com/literallyJoel/stack-orchestrator/internal/workspace"
+	"github.com/literallyJoel/stack-orchestrator/pkg/fspath"
 )
 
 func prepareExisting(ctx context.Context, repo, target, branch string, log func(string)) error {

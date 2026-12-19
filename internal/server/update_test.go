@@ -20,7 +20,7 @@ import (
 
 	"github.com/literallyJoel/stack-orchestrator/internal/release"
 	"github.com/literallyJoel/stack-orchestrator/internal/rpc"
-	"github.com/literallyJoel/stack-orchestrator/internal/serverinstall/protocol"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/serverinstall/protocol"
 	"github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

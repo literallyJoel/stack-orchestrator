@@ -13,7 +13,6 @@ import (
 	"log/slog"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -21,10 +20,11 @@ import (
 	"time"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/identity"
-	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
+	"github.com/literallyJoel/stack-orchestrator/internal/plugin/plugintest"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/settings"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/store"
 	"github.com/literallyJoel/stack-orchestrator/internal/rpc"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/manifest"
 	"github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
@@ -32,11 +32,7 @@ import (
 var fakePlugin []byte
 
 var _ = ginkgo.BeforeSuite(func() {
-	bin := filepath.Join(ginkgo.GinkgoT().TempDir(), "fake")
-	out, err := exec.Command("go", "build", "-o", bin, "./testdata/fakeplugin").CombinedOutput()
-	Expect(err).NotTo(HaveOccurred(), "build the fake plugin: %s", out)
-	fakePlugin, err = os.ReadFile(bin)
-	Expect(err).NotTo(HaveOccurred())
+	fakePlugin = plugintest.Build(ginkgo.GinkgoTB(), "testdata/fakeplugin")
 })
 
 // fastTiming keeps the protocol's order of events with shorter waits.

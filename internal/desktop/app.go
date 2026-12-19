@@ -19,7 +19,7 @@ import (
 	"github.com/literallyJoel/stack-orchestrator/internal/approvals"
 	"github.com/literallyJoel/stack-orchestrator/internal/desktopapi"
 	"github.com/literallyJoel/stack-orchestrator/internal/server"
-	"github.com/literallyJoel/stack-orchestrator/internal/sysenv"
+	"github.com/literallyJoel/stack-orchestrator/pkg/sysenv"
 )
 
 // Run serves the embedded frontend until the desktop app exits.

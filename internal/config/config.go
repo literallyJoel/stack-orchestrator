@@ -11,8 +11,8 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/fspath"
-	"github.com/literallyJoel/stack-orchestrator/internal/store"
+	"github.com/literallyJoel/stack-orchestrator/pkg/fspath"
+	"github.com/literallyJoel/stack-orchestrator/pkg/store"
 )
 
 const (

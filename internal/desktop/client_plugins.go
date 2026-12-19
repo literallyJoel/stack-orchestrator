@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/plugin/chunk"
-	"github.com/literallyJoel/stack-orchestrator/internal/store"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/chunk"
+	"github.com/literallyJoel/stack-orchestrator/pkg/store"
 )
 
 // Call calls a plugin method, <id>.<Method>, for the UI SDK's call: on this

@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/endpoints"
-	"github.com/literallyJoel/stack-orchestrator/internal/slug"
+	"github.com/literallyJoel/stack-orchestrator/pkg/naming"
 )
 
 type Stack struct {
@@ -124,13 +124,13 @@ func DefaultProjectName(files []string) string {
 	if len(files) == 0 {
 		return ""
 	}
-	return slug.Slug(filepath.Base(filepath.Dir(files[0])))
+	return naming.Slug(filepath.Base(filepath.Dir(files[0])))
 }
 
 // NewStackID keeps names that share a slug distinct. The empty ID is
 // reserved for a workspace with no selection.
 func (s Settings) NewStackID(name string) string {
-	base := slug.Slug(name)
+	base := naming.Slug(name)
 	if base == "" || base == "." || base == ".." {
 		base = "stack"
 	}

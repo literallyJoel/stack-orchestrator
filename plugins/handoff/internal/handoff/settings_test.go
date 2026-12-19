@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/runmode"
+	"github.com/literallyJoel/stack-orchestrator/pkg/runmode"
 	"github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

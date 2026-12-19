@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bundle, packageUI, scopeCSS } from "../../../scripts/plugin-chunks.mjs";
+import { bundle, packageUI, scopeCSS } from "@stack-orchestrator/plugin-ui/chunks";
 
 async function sha256(text: string) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));

@@ -50,20 +50,28 @@ func JobID(ctx context.Context) string {
 	return id
 }
 
+// JobFunc receives the lifetime and output of one background job.
+type JobFunc = func(ctx context.Context, log func(line string)) error
+
 // RunJob starts a job in the jobs panel titled title, and runs fn in the
 // background with a log that adds lines to the job's output. The job ends when
 // fn returns, failed with its error unless that is nil. fn's context ends when
-// the user cancels the job.
-func (p *Plugin) RunJob(ctx context.Context, title string, fn func(ctx context.Context, log func(line string)) error) (Job, error) {
+// the user cancels the job or the plugin stops. Run waits for fn to return.
+func (p *Plugin) RunJob(ctx context.Context, title string, fn JobFunc) (Job, error) {
 	job, err := p.Core.StartJob(ctx, title)
 	if err != nil {
 		return Job{}, err
 	}
-	jobCtx, cancel := context.WithCancel(context.WithValue(context.Background(), jobKey{}, job.ID))
 	p.mu.Lock()
+	defer p.mu.Unlock()
+	// A jobs.start reply can race with shutdown. Check under the same
+	// lock stopJobs takes before waiting for the last worker.
+	if p.Core.peer.Load() == nil {
+		return Job{}, errNotConnected
+	}
+	jobCtx, cancel := context.WithCancel(context.WithValue(context.Background(), jobKey{}, job.ID))
 	p.jobs[job.ID] = cancel
-	p.mu.Unlock()
-	go func() { // #nosec G118 -- The job outlives the call that started it, and ends when the user cancels it.
+	p.jobWG.Go(func() {
 		defer func() {
 			cancel()
 			p.mu.Lock()
@@ -78,6 +86,15 @@ func (p *Plugin) RunJob(ctx context.Context, title string, fn func(ctx context.C
 		if _, err := p.Core.FinishJob(context.Background(), job.ID, msg); err != nil && jobCtx.Err() == nil {
 			slog.Warn("A job could not be finished", "err", err)
 		}
-	}()
+	})
 	return job, nil
+}
+
+func (p *Plugin) stopJobs() {
+	p.mu.Lock()
+	for _, cancel := range p.jobs {
+		cancel()
+	}
+	p.mu.Unlock()
+	p.jobWG.Wait()
 }

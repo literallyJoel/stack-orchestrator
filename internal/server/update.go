@@ -20,7 +20,7 @@ import (
 
 	"github.com/literallyJoel/stack-orchestrator/internal/release"
 	"github.com/literallyJoel/stack-orchestrator/internal/rpc"
-	"github.com/literallyJoel/stack-orchestrator/internal/serverinstall/protocol"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/serverinstall/protocol"
 )
 
 // Program is the name of the standalone server, which is the only program

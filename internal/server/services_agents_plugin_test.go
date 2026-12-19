@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/agentcli"
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/plugintest"
-	"github.com/literallyJoel/stack-orchestrator/internal/shell"
+	"github.com/literallyJoel/stack-orchestrator/pkg/agentcli"
+	"github.com/literallyJoel/stack-orchestrator/pkg/shell"
 	"github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

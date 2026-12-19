@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/sysenv"
+	"github.com/literallyJoel/stack-orchestrator/pkg/sysenv"
 )
 
 // terminals are the terminal emulators tried in turn, with the arguments that

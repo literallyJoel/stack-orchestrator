@@ -1,10 +1,18 @@
 #!/usr/bin/env bash
-# Builds the app for the browser and puts it where the plugin embeds it. The
-# release (build/plugin-release.sh) runs it before `go build`; run it from the
-# repository root after `npm ci`.
+# The release builds the browser app in this workspace. A standalone Web
+# checkout can supply the matching prebuilt browser bundle instead.
 set -euo pipefail
 
-npm run build:web -w frontend
-# Keep .gitkeep, which lets the plugin build before the app has been built.
-find plugins/web/app -mindepth 1 ! -name .gitkeep -delete
-cp -R frontend/dist-web/. plugins/web/app/
+bundle=${1:-}
+if [[ -z $bundle ]]; then
+    npm run build:web -w frontend
+    bundle=frontend/dist-web
+fi
+if [[ ! -f $bundle/index.html ]]; then
+    echo "Missing browser bundle at $bundle" >&2
+    exit 1
+fi
+
+app=$(dirname "$0")/server/app
+find "$app" -mindepth 1 ! -name .gitkeep -delete
+cp -R "$bundle"/. "$app"/

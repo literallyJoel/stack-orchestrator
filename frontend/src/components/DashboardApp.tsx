@@ -17,7 +17,7 @@ const dashboard = "web.dashboard";
  * What a browser shows when the web plugin serves only the dashboard: a
  * header and the dashboard page, with the cards of the plugins that add one. It
  * has no workspace, navigation or settings, and makes only the calls the
- * dashboard needs (internal/webaccess/dashboard.go), which are all the web
+ * dashboard needs (pkg/pluginsdk/webaccess/dashboard.go), which are all the web
  * plugin and the server allow.
  *
  * A browser that has the full app gets it too for a display-mode address

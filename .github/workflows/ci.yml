@@ -82,8 +82,8 @@ jobs:
         env:
           DOCKER_CONFIG: ${{ runner.temp }}/test-docker
         run: |
-          if ! git diff --quiet HEAD^ HEAD -- plugins/logs/managed 'plugins/logs/*.go' pkg/pluginsdk/logging; then
-            go test -tags=integration -count=1 ./plugins/logs
+          if ! git diff --quiet HEAD^ HEAD -- plugins/logs/server plugins/logs/plugin.go pkg/pluginsdk/logging; then
+            go test -tags=integration -count=1 ./plugins/logs/server
           fi
 
   desktop:

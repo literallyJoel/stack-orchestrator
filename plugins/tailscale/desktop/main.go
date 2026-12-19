@@ -3,11 +3,10 @@ package main
 
 import (
 	"context"
-	"log/slog"
 	"os"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/sysenv"
-	"github.com/literallyJoel/stack-orchestrator/plugins"
+	"github.com/literallyJoel/stack-orchestrator/pkg/sysenv"
+	plugin "github.com/literallyJoel/stack-orchestrator/plugins/tailscale"
 )
 
 func main() {
@@ -17,7 +16,7 @@ func main() {
 		os.Exit(ssh(context.Background(), os.Args[2], os.Args[3], os.Args[1], os.Stdin, os.Stdout, os.Stderr))
 	}
 	sysenv.Warm()
-	p := plugins.Tailscale.New()
+	p := plugin.Manifest.New()
 	p.Handle("tailscale.Devices", devices)
 	p.Handle("core.transport.Connect", connect)
 	p.Handle("core.transport.Run", run)
@@ -25,8 +24,5 @@ func main() {
 	p.Handle("core.transport.IsLocal", isLocal)
 	// External editors cannot be instructed to use Tailscale's SSH wrapper.
 	p.Handle("core.transport.EditorAddress", func(target, string) *string { return nil })
-	if err := p.Run(context.Background()); err != nil {
-		slog.Error("The plugin stopped", "err", err)
-		os.Exit(1)
-	}
+	p.Main()
 }

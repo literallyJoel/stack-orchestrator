@@ -5,7 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/fspath"
+	"github.com/literallyJoel/stack-orchestrator/pkg/fspath"
 )
 
 // These types allowlist the fields shared outside the app. Keep them separate

@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/sysenv"
+	"github.com/literallyJoel/stack-orchestrator/pkg/sysenv"
 )
 
 const Timeout = 10 * time.Minute
@@ -63,6 +63,8 @@ type Manager struct {
 	Emit func(Snapshot)
 
 	mu       sync.Mutex
+	closed   bool
+	running  sync.WaitGroup
 	sessions map[string]*session
 	events   []loginEvent
 	emitting bool
@@ -80,19 +82,36 @@ var (
 	pastePrompt = regexp.MustCompile(`(?i)paste (the )?code`)
 )
 
+// Close stops all sign-ins and waits for their CLI processes to exit.
+func (m *Manager) Close() {
+	m.mu.Lock()
+	m.closed = true
+	for _, s := range m.sessions {
+		s.cancel()
+	}
+	m.mu.Unlock()
+	m.running.Wait()
+}
+
 // Start runs the sign-in and returns its first snapshot. A sign-in already running
 // for the agent is cancelled first.
 func (m *Manager) Start(parent context.Context, spec Spec) (Snapshot, error) {
 	ctx, cancel := context.WithTimeout(parent, Timeout)
 	cmd := sysenv.Command(ctx, "", spec.Env, spec.Binary, spec.Args...)
+	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		cancel()
+		return Snapshot{}, context.Canceled
+	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
+		m.mu.Unlock()
 		cancel()
 		return Snapshot{}, err
 	}
 	context.AfterFunc(ctx, func() { _ = stdin.Close() })
 	s := &session{manager: m, stdin: stdin, cancel: cancel, snap: Snapshot{Agent: spec.Agent, State: Starting}}
-	m.mu.Lock()
 	if m.sessions == nil {
 		m.sessions = map[string]*session{}
 	}
@@ -101,10 +120,12 @@ func (m *Manager) Start(parent context.Context, spec Spec) (Snapshot, error) {
 	}
 	m.sessions[spec.Agent] = s
 	m.enqueue(s)
+	m.running.Add(1)
 	m.mu.Unlock()
 
 	wait, err := sysenv.StartOutput(cmd, scanLoginOutput, s.readLine)
 	if err != nil {
+		defer m.running.Done()
 		cancel()
 		s.set(func(snap *Snapshot) {
 			snap.State = Failed
@@ -113,6 +134,7 @@ func (m *Manager) Start(parent context.Context, spec Spec) (Snapshot, error) {
 		return s.get(), nil
 	}
 	go func() {
+		defer m.running.Done()
 		err := wait()
 		cancel()
 		s.set(func(snap *Snapshot) {

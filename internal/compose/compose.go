@@ -17,7 +17,7 @@ import (
 	"strings"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
-	"github.com/literallyJoel/stack-orchestrator/internal/sysenv"
+	"github.com/literallyJoel/stack-orchestrator/pkg/sysenv"
 )
 
 // Project is what compose runs: a project name, its files and profiles, and
