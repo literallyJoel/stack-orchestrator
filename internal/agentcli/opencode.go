@@ -16,7 +16,7 @@ var opencode = Agent{
 	ID:            "opencode",
 	Name:          "OpenCode",
 	Binary:        "opencode",
-	Install:       "npm install -g @opencode/cli",
+	npmPackage:    "@opencode/cli",
 	Docs:          "https://opencode.ai/docs/",
 	managedSubdir: "config",
 	extraDirs:     map[string]string{"XDG_DATA_HOME": "data"},

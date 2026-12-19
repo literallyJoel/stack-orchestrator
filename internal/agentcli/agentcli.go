@@ -18,13 +18,11 @@ import (
 )
 
 type Agent struct {
-	ID     string
-	Name   string
-	Binary string
-	// Install is the shell command that installs the agent. It runs in a login
-	// shell, and only after the user confirms it.
-	Install string
-	Docs    string
+	ID         string
+	Name       string
+	Binary     string
+	npmPackage string
+	Docs       string
 	// LoginArgs run the tool's sign-in inside the app. They print a link, and
 	// often a one-time code, for the user to approve.
 	LoginArgs []string
@@ -48,6 +46,12 @@ type runFunc func(ctx context.Context, args ...string) (string, error)
 // Agents are the agents the app can set up. Their install commands come from each
 // project's own install documentation.
 var Agents = []Agent{claude, codex, opencode}
+
+// InstallCommand supplies both the confirmation shown to the user and the
+// arguments the plugin runs after confirmation.
+func (a Agent) InstallCommand() []string {
+	return []string{"npm", "install", "-g", a.npmPackage}
+}
 
 func byMode[T any](mode string, settings map[string]T) (T, error) {
 	v, ok := settings[mode]
@@ -170,8 +174,9 @@ type Status struct {
 }
 
 func Detect(ctx context.Context, a Agent, appDir string) Status {
-	st := Status{ID: a.ID, Name: a.Name, Install: a.Install, Docs: a.Docs, Home: Home(appDir, a.ID)}
-	_, st.NpmFound = sysenv.LookPath("npm")
+	install := a.InstallCommand()
+	st := Status{ID: a.ID, Name: a.Name, Install: strings.Join(install, " "), Docs: a.Docs, Home: Home(appDir, a.ID)}
+	_, st.NpmFound = sysenv.LookPath(install[0])
 	path, ok := sysenv.LookPath(a.Binary)
 	if !ok {
 		return st

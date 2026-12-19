@@ -10,11 +10,11 @@ import (
 )
 
 var codex = Agent{
-	ID:      "codex",
-	Name:    "Codex",
-	Binary:  "codex",
-	Install: "npm install -g @openai/codex",
-	Docs:    "https://github.com/openai/codex",
+	ID:         "codex",
+	Name:       "Codex",
+	Binary:     "codex",
+	npmPackage: "@openai/codex",
+	Docs:       "https://github.com/openai/codex",
 
 	authArgs:     []string{"login", "status"},
 	signedIn:     codexSignedIn,

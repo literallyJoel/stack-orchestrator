@@ -8,11 +8,11 @@ import (
 )
 
 var claude = Agent{
-	ID:      "claude",
-	Name:    "Claude Code",
-	Binary:  "claude",
-	Install: "npm install -g @anthropic-ai/claude-code",
-	Docs:    "https://docs.claude.com/en/docs/claude-code/setup",
+	ID:         "claude",
+	Name:       "Claude Code",
+	Binary:     "claude",
+	npmPackage: "@anthropic-ai/claude-code",
+	Docs:       "https://docs.claude.com/en/docs/claude-code/setup",
 
 	authArgs:     []string{"auth", "status"},
 	signedIn:     claudeSignedIn,

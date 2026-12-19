@@ -45,11 +45,11 @@ func path() string {
 // loginPath is the PATH the user's login shell sets up, which covers tools
 // installed through version managers such as nvm. It is read once; Warm reads
 // it early so the first command does not wait for the shell.
-var loginPath = sync.OnceValue(func() string { return shellPath(LoginShell()) })
+var loginPath = sync.OnceValue(func() string { return shellPath(loginShell()) })
 
-// LoginShell is the user's shell, or the system's default one when SHELL is
+// loginShell is the user's shell, or the system's default one when SHELL is
 // unset or does not run.
-func LoginShell() string {
+func loginShell() string {
 	if shell := os.Getenv("SHELL"); filepath.IsAbs(shell) && isExecutable(shell) {
 		return shell
 	}

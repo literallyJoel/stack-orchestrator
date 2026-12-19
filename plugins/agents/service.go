@@ -47,18 +47,19 @@ func (s *Service) Status(ctx context.Context) []agentcli.Status {
 	return agentcli.DetectAll(ctx, s.appDir)
 }
 
-// Install runs an agent's install command as a job, in the user's login shell so
-// npm is on the path. The UI asks the user to confirm the exact command first.
 func (s *Service) Install(ctx context.Context, id string) (pluginsdk.Job, error) {
 	a, err := lookupAgent(id)
 	if err != nil {
 		return pluginsdk.Job{}, err
 	}
-	if _, ok := sysenv.LookPath("npm"); !ok {
+	install := a.InstallCommand()
+	npm, ok := sysenv.LookPath(install[0])
+	if !ok {
 		return pluginsdk.Job{}, errors.New("npm is not installed. Install Node.js first, then try again")
 	}
 	home, _ := os.UserHomeDir()
-	return s.p.RunJob(ctx, "install "+a.Name, jobs.Command(home, nil, sysenv.LoginShell(), "-l", "-c", a.Install))
+	// A second, non-interactive login shell can drop the version manager's Node from PATH.
+	return s.p.RunJob(ctx, "install "+a.Name, jobs.Command(home, nil, npm, install[1:]...))
 }
 
 // RunPrompt runs the agent on a prompt in a folder, signed in with its managed
