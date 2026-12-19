@@ -10,5 +10,8 @@
     "@tailwindcss/vite": "^4.3.5",
     "tailwindcss": "^4.3.5",
     "vite": "^8.2.4"
+  },
+  "dependencies": {
+    "@stack-orchestrator/plugin-ui": "^0.1.0"
   }
 }

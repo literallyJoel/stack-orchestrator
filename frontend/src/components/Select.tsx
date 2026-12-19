@@ -5,7 +5,7 @@ export function Select({
   onChange,
   children,
   ...props
-}: Pick<ComponentProps<"select">, "id" | "title" | "aria-describedby" | "children"> & {
+}: Pick<ComponentProps<"select">, "id" | "title" | "aria-describedby" | "children" | "disabled"> & {
   value: string;
   onChange: (value: string) => void;
 }) {

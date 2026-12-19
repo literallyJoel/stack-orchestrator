@@ -93,3 +93,20 @@ it("explains unavailable provider access and lets the user switch to an availabl
   expect(screen.getByLabelText("Run mode")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Run with Codex" }).matches(":disabled")).toBe(false);
 });
+
+it("keeps manual model entry available if suggestions fail and retries on focus", async () => {
+  call.mockRejectedValueOnce(new Error("Offline")).mockResolvedValueOnce(["fast"]);
+  render(
+    <HandoffForm repo={{ name: "web", path: "/repos/web" }} initialPrompt="Run." label={(name: string) => `Run with ${name}`}
+      overview={{ ...overview, default: "codex" }} onStarted={vi.fn()} />,
+  );
+  const model = screen.getByPlaceholderText<HTMLInputElement>("Agent default");
+  await userEvent.type(model, "custom");
+  expect(await screen.findByText(/Model suggestions unavailable/)).toBeTruthy();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Run with Codex" }).disabled).toBe(false);
+  await userEvent.tab();
+  await userEvent.click(model);
+  await waitFor(() => expect(model.list?.options[0]?.value).toBe("fast"));
+  expect(model.value).toBe("custom");
+  expect(screen.queryByText(/Model suggestions unavailable/)).toBeNull();
+});
