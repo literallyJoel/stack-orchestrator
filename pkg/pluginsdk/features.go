@@ -51,7 +51,7 @@ func (f Feature) Err() error {
 }
 
 // OnFeatureChange calls fn as the plugin becomes ready and each time one of
-// its features turns on or off, after Feature reports the change.
+// its features changes availability or the reason it is unavailable.
 func (p *Plugin) OnFeatureChange(fn func()) {
 	p.OnEvent(featuresEvent, func(json.RawMessage) { fn() })
 }
