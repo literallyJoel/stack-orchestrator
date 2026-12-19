@@ -153,25 +153,22 @@ var _ = ginkgo.Describe("Handoff service", func() {
 	// then change the dependency through the same service the UI uses.
 	ginkgo.It("follows the required Agents plugin", func(ctx ginkgo.SpecContext) {
 		t := ginkgo.GinkgoTB()
-		s := newPluginService(t)
-		agents, err := os.ReadFile("../../plugins/agents/plugin.json")
+		manifest, err := os.ReadFile("../../plugins/agents/plugin.json")
 		Expect(err).NotTo(HaveOccurred())
-		archive := writePluginArchive(t, string(agents), map[string][]byte{
-			"bin/agents": plugintest.Build(t, "../../plugins/agents"),
-		})
+		archive, agents := writeServerPluginArchive(t, manifest, plugintest.Build(t, "../../plugins/agents"))
 		data, err := os.ReadFile(archive)
 		Expect(err).NotTo(HaveOccurred())
 		sum := sha256.Sum256(data)
 		dir := filepath.Dir(archive)
 		c := catalogue.Catalogue{Plugins: map[string][]catalogue.Version{
-			"agents": {{Version: "0.1.0", Archives: map[string]catalogue.Archive{
+			agents.ID: {{Version: agents.Version, Archives: map[string]catalogue.Archive{
 				catalogue.Platform: {URL: filepath.Base(archive), SHA256: hex.EncodeToString(sum[:])},
 			}}},
 		}}
 		index, err := json.Marshal(c)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(os.WriteFile(filepath.Join(dir, "catalogue.json"), index, 0o600)).To(Succeed())
-		s.catalogueURL = serveRelease(t, dir).catalogueURL
+		s := serveRelease(t, dir)
 		installBuiltPluginOn(t, s, "handoff")
 		waitForState(s, "agents", host.Running)
 
