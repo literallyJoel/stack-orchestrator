@@ -8,6 +8,15 @@ import { CallError, ConfirmButton, call, can, openDialog } from "./index";
 
 vi.mock("@/lib/api", () => ({ api: {}, pluginApi: { call: vi.fn() } }));
 
+it.each([
+  [null, "The request failed."],
+  [{ message: "Disconnected" }, "Disconnected"],
+  ["Server stopped", "Server stopped"],
+])("preserves a failed transport call as a CallError for %j", async (failure, message) => {
+  vi.mocked(pluginApi.call).mockRejectedValueOnce(failure);
+  await expect(call("hello.Greet")).rejects.toMatchObject({ name: "CallError", code: 1, message });
+});
+
 it("passes on the server's error code and data when a call fails", async () => {
   const notRunning = Object.assign(new Error("hello is not running"), {
     cause: { code: 2, message: "hello is not running", data: { plugin: "hello", state: "crashed" } },

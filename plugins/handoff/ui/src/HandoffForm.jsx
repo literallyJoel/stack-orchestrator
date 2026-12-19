@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { call, PluginSlot, Select } from "@stack-orchestrator/ui-sdk";
+import { PluginSlot, Select } from "@stack-orchestrator/ui-sdk";
 import { Button } from "/sdk/bandstand/button.js";
 import { Textarea } from "/sdk/bandstand/textarea.js";
 import { useCall } from "@stack-orchestrator/plugin-ui/useCall.js";
@@ -14,8 +14,8 @@ import { providerLabel } from "./parts.jsx";
 export function HandoffForm({ repo, initialPrompt, label, overview, onStarted }) {
   const [provider, setProvider] = useState(overview.default);
   const [cliModel, setCliModel] = useState(overview.settings.cliModels[overview.default]?.model ?? "");
-  const [suggestionsByProvider, setSuggestionsByProvider] = useState(new Map());
-  const cliSuggestions = suggestionsByProvider.get(provider) ?? [];
+  const [modelProvider, setModelProvider] = useState("");
+  const models = useCall(modelProvider && modelProvider === provider ? "agents.Models" : "", provider);
   const [mode, setMode] = useState(overview.settings.runtimeMode);
   // A provider plugin's choice, set by its handoff.providerOptions fields.
   const [choice, setChoice] = useState();
@@ -90,23 +90,28 @@ export function HandoffForm({ repo, initialPrompt, label, overview, onStarted })
             value={cliModel}
             placeholder="Agent default"
             onChange={(e) => setCliModel(e.target.value)}
-            onFocus={() => {
-              if (suggestionsByProvider.has(provider)) return;
-              void call("agents.Models", provider).then((models) => {
-                setSuggestionsByProvider((previous) => new Map(previous).set(provider, models));
-              }, console.error);
-            }}
+            onFocus={() => models.error ? models.reload() : setModelProvider(provider)}
           />
           <datalist id="cli-models">
-            {cliSuggestions.map((m) => (
+            {models.data?.map((m) => (
               <option key={m} value={m} />
             ))}
           </datalist>
+          {models.error && !models.loading && (
+            <span role="status" className="text-xs text-muted-foreground">
+              Model suggestions unavailable. You can still enter a model or use the agent default.
+            </span>
+          )}
         </label>
       )}
 
       {!chosen?.ready && chosen && <p className="text-sm text-muted-foreground">{chosen.note || `${chosen.name} is unavailable`}.</p>}
-      {loadOptions && pluginOptions.error && <p className="text-sm text-destructive">{pluginOptions.error}</p>}
+      {loadOptions && pluginOptions.error && (
+        <div className="flex items-center justify-between gap-2">
+          <p role="alert" className="text-sm text-destructive">{pluginOptions.error}</p>
+          <Button type="button" variant="outline" disabled={pluginOptions.loading} onClick={pluginOptions.reload}>Retry</Button>
+        </div>
+      )}
 
       {fieldProps && <PluginSlot name="handoff.providerOptions" plugin={provider} props={fieldProps} />}
 

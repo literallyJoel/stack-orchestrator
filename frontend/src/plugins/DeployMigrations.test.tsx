@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { deferred } from "@/test/events";
 import MigrationsAction from "../../../plugins/deploy-migrations/ui/src/MigrationsAction.jsx";
 import { joinCommand, splitCommand } from "../../../plugins/deploy-migrations/ui/src/command.js";
 
@@ -119,6 +120,36 @@ describe("Migrations action", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText('the stack has no service "api"')).toBeTruthy();
     expect(sdk.toast).not.toHaveBeenCalled();
+  });
+
+  it("retries a failed read and respects a separate clear permission", async () => {
+    plugin({ service: "api", command: ["migrate"] });
+    sdk.can.mockImplementation((method) => method !== "deploy-migrations.Clear");
+    sdk.call.mockRejectedValueOnce(new Error("Stack unavailable"));
+    await open();
+    expect((await screen.findByRole("alert")).textContent).toBe("Stack unavailable");
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect((await screen.findByLabelText<HTMLTextAreaElement>("Command")).value).toBe("migrate");
+    expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+    expect(mutations()).toHaveLength(0);
+  });
+
+  it("prevents conflicting edits while a save is pending and restores the form on failure", async () => {
+    plugin({ service: "api", command: ["migrate"] });
+    await open();
+    const save = await screen.findByRole<HTMLButtonElement>("button", { name: "Save" });
+    const clear = screen.getByRole<HTMLButtonElement>("button", { name: "Clear" });
+    const pending = deferred<void>();
+    sdk.call.mockReturnValueOnce(pending.promise);
+    await userEvent.click(save);
+    expect(save.disabled).toBe(true);
+    expect(clear.disabled).toBe(true);
+    await userEvent.click(clear);
+    expect(mutations()).toHaveLength(1);
+    pending.reject(new Error("Save refused"));
+    expect((await screen.findByRole("alert")).textContent).toBe("Save refused");
+    expect(save.disabled).toBe(false);
+    expect(clear.disabled).toBe(false);
   });
 
   it("is hidden from a role that may not save", () => {

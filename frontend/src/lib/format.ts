@@ -1,5 +1,6 @@
 export function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  if (e && typeof e === "object" && "message" in e && typeof e.message === "string") return e.message;
+  return e == null ? "The request failed." : String(e);
 }
 
 export function basename(path: string): string {

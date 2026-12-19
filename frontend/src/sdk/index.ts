@@ -89,7 +89,7 @@ export async function call<T = unknown>(method: string, ...args: unknown[]): Pro
     return await pluginApi.call(method, args);
   } catch (error) {
     // The app passes the server's error object on as the cause.
-    const cause = (error as { cause?: { code?: number; message?: string; data?: unknown } }).cause;
+    const cause = (error as { cause?: { code?: number; message?: string; data?: unknown } } | null)?.cause;
     throw new CallError(cause?.message ?? errorMessage(error), cause?.code ?? 1, cause?.data);
   }
 }
