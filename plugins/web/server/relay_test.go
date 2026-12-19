@@ -75,7 +75,7 @@ var _ = ginkgo.Describe("Authenticated HTTP socket", func() {
 		Expect(os.WriteFile(path, []byte("keep"), 0o600)).To(Succeed())
 		w := newWeb(&fakeCore{}, fstest.MapFS{}, ownerSettings)
 		var warning string
-		Expect(w.listen(ctx, dir, func(s string) error { warning = s; return nil })).To(Succeed())
+		Expect(w.listen(ctx, dir, func(s string) { warning = s })).To(Succeed())
 		Expect(warning).To(ContainSubstring("Local access"))
 		Expect(os.ReadFile(path)).To(Equal([]byte("keep")))
 		_, err := authhttp.Proxy(ctx, dir, func(*http.Request) string { return user })

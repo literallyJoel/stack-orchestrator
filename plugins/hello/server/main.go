@@ -1,16 +1,14 @@
 // Command hello is the example plugin's server part and the template for new
 // ones: one method, one MCP tool, one setting, one event and a badge on each
 // overlay (ui/). Its desktop part is in desktop/. Build it with
-// `go build -o bin/hello .`.
+// `go build -o bin/hello ./server`.
 package main
 
 import (
-	"context"
 	"log/slog"
-	"os"
 
 	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk"
-	"github.com/literallyJoel/stack-orchestrator/plugins"
+	plugin "github.com/literallyJoel/stack-orchestrator/plugins/hello"
 )
 
 // Hello serves the plugin's methods.
@@ -30,13 +28,10 @@ func (h *Hello) Greet(name string) (string, error) {
 }
 
 func main() {
-	p := plugins.Hello.New()
+	p := plugin.Manifest.New()
 	h := &Hello{p}
 	p.Register(h)
 	// An MCP tool is called with its input object as the one argument.
 	p.Handle("hello.greet", func(input struct{ Name string }) (string, error) { return h.Greet(input.Name) })
-	if err := p.Run(context.Background()); err != nil {
-		slog.Error("The plugin stopped", "err", err)
-		os.Exit(1)
-	}
+	p.Main()
 }

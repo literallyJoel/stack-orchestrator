@@ -17,7 +17,7 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/rpc"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk"
 	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/chunk"
 	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/webaccess"
 )
@@ -33,6 +33,7 @@ type web struct {
 	core     forwarder
 	static   fs.FS // the app shell, built with `npm run build:web`
 	settings func() settings
+	servers  sync.WaitGroup
 
 	mu    sync.Mutex
 	conns map[*websocket.Conn]session
@@ -115,7 +116,7 @@ func (w *web) permit(method string) error {
 	if !w.settings().DashboardOnly || webaccess.DashboardMethod(method) || webaccess.IsPluginMethod(method) {
 		return nil
 	}
-	return &rpc.Error{Code: rpc.CodeNotAllowed, Message: "Browsers get only the dashboard, so " + method + " may not be called"}
+	return &pluginsdk.RPCError{Code: pluginsdk.CodeNotAllowed, Message: "Browsers get only the dashboard, so " + method + " may not be called"}
 }
 
 // serveChunk serves a plugin's UI chunk as the desktop app does: the server
@@ -124,7 +125,7 @@ func (w *web) permit(method string) error {
 func (w *web) serveChunk(rw http.ResponseWriter, r *http.Request, user identity) {
 	id, name := r.PathValue("id"), r.PathValue("name")
 	data, err := w.chunk(r.Context(), user.name, id, name)
-	if e, ok := errors.AsType[*rpc.Error](err); ok && e.Code == rpc.CodeNotAllowed {
+	if e, ok := errors.AsType[*pluginsdk.RPCError](err); ok && e.Code == pluginsdk.CodeNotAllowed {
 		http.Error(rw, e.Message, http.StatusForbidden)
 		return
 	}
@@ -186,10 +187,10 @@ type request struct {
 }
 
 type reply struct {
-	JSONRPC string          `json:"jsonrpc"`
-	ID      uint64          `json:"id"`
-	Result  json.RawMessage `json:"result,omitempty"`
-	Error   *rpc.Error      `json:"error,omitempty"`
+	JSONRPC string              `json:"jsonrpc"`
+	ID      uint64              `json:"id"`
+	Result  json.RawMessage     `json:"result,omitempty"`
+	Error   *pluginsdk.RPCError `json:"error,omitempty"`
 }
 
 // serveRPC carries one browser's calls and the core's events over a
@@ -248,8 +249,8 @@ func (w *web) answer(ctx context.Context, conn *websocket.Conn, user string, req
 	resp := reply{JSONRPC: "2.0", ID: *req.ID}
 	result, err := w.forward(ctx, conn, user, req)
 	if err != nil {
-		resp.Error = &rpc.Error{Code: 1, Message: err.Error()}
-		if e, ok := errors.AsType[*rpc.Error](err); ok {
+		resp.Error = &pluginsdk.RPCError{Code: 1, Message: err.Error()}
+		if e, ok := errors.AsType[*pluginsdk.RPCError](err); ok {
 			resp.Error = e
 		}
 	} else {

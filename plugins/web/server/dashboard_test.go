@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket/wsjson"
-	"github.com/literallyJoel/stack-orchestrator/internal/rpc"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk"
 	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/webaccess"
 	"github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -75,7 +75,7 @@ var _ = ginkgo.Describe("Dashboard-only web access", func() {
 		} {
 			got := callOver(t, srv, 1, method)
 			Expect(got.Error).NotTo(BeNil())
-			Expect(got.Error.Code).To(Equal(rpc.CodeNotAllowed))
+			Expect(got.Error.Code).To(Equal(pluginsdk.CodeNotAllowed))
 		}
 		Expect(core.called()).To(BeEmpty())
 	})

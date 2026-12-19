@@ -5,11 +5,10 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"os"
 	"sync"
 
 	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/logging"
-	"github.com/literallyJoel/stack-orchestrator/plugins"
+	plugin "github.com/literallyJoel/stack-orchestrator/plugins/logs"
 )
 
 type settings struct {
@@ -20,7 +19,7 @@ type settings struct {
 }
 
 func main() {
-	p := plugins.Logs.New()
+	p := plugin.Manifest.New()
 	svc := &service{core: p.Core}
 	p.Register(svc)
 	var wg sync.WaitGroup
@@ -40,16 +39,11 @@ func main() {
 		}
 		// Image pulls can outlast the plugin handshake.
 		wg.Go(func() {
-			svc.connect(ctx, cfg, func(message string) { _ = p.SetWarning(message) }, p.DataDir())
+			svc.connect(ctx, cfg, p.ReportWarning, p.DataDir())
 		})
 		return nil
 	})
-	err := p.Run(context.Background())
-	wg.Wait()
-	if err != nil && !errors.Is(err, context.Canceled) {
-		slog.Error("The Logs plugin stopped", "err", err)
-		os.Exit(1)
-	}
+	p.Main(wg.Wait)
 }
 
 func (s *service) connect(ctx context.Context, cfg settings, warn func(string), dir string) {

@@ -7,14 +7,14 @@ import (
 
 	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/plugintest"
 	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/stackstate"
-	plugin "github.com/literallyJoel/stack-orchestrator/plugins"
+	plugin "github.com/literallyJoel/stack-orchestrator/plugins/deploy"
 	"github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
 
 func testService(t testing.TB) (*Service, func(string)) {
 	t.Helper()
-	p := plugin.Deploy.New()
+	p := plugin.Manifest.New()
 	setWorkspace := plugintest.Isolate(t, p)
 	setWorkspace("/first")
 	return &Service{

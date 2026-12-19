@@ -1,18 +1,16 @@
 // Command deploy-migrations is the deploy migrations plugin: a gate that runs
 // a service's migration command with its newly built image before a rollout
 // sends it traffic, and refuses the rollout if the command fails.
-// Build it with `go build -o bin/deploy-migrations .`.
+// Build it with `go build -o bin/deploy-migrations ./server`.
 package main
 
 import (
 	"context"
-	"log/slog"
-	"os"
 	"slices"
 	"sync"
 
 	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk"
-	"github.com/literallyJoel/stack-orchestrator/plugins"
+	plugin "github.com/literallyJoel/stack-orchestrator/plugins/deploy-migrations"
 )
 
 // migration is what a stack's settings say to run.
@@ -65,7 +63,7 @@ func (s *Service) run(ctx context.Context, req gateRequest) (gateResult, error) 
 }
 
 func main() {
-	p := plugins.DeployMigrations.New()
+	p := plugin.Manifest.New()
 	svc := &Service{p: p}
 	p.OnConnect(func(ctx context.Context) error {
 		_, err := svc.load(ctx)
@@ -73,8 +71,5 @@ func main() {
 	})
 	p.Register(svc)
 	p.Handle("core.gate.Run", svc.run)
-	if err := p.Run(context.Background()); err != nil {
-		slog.Error("The plugin stopped", "err", err)
-		os.Exit(1)
-	}
+	p.Main()
 }

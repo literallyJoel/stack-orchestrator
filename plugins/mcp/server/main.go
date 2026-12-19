@@ -1,19 +1,17 @@
 // Command mcp is the agent connection plugin: it serves the MCP server agents
 // connect to, with the core's tools and those of the plugins that declare
 // some, and writes the server into the agents' configs. Build it with
-// `go build -o bin/mcp .`.
+// `go build -o bin/mcp ./server`.
 package main
 
 import (
 	"context"
-	"log/slog"
-	"os"
 
-	"github.com/literallyJoel/stack-orchestrator/plugins"
+	plugin "github.com/literallyJoel/stack-orchestrator/plugins/mcp"
 )
 
 func main() {
-	p := plugins.MCP.New()
+	p := plugin.Manifest.New()
 	svc := newService(p)
 	p.Register(svc)
 	svc.watchCore()
@@ -24,8 +22,5 @@ func main() {
 		svc.resume()
 		return nil
 	})
-	if err := p.Run(context.Background()); err != nil {
-		slog.Error("The plugin stopped", "err", err)
-		os.Exit(1)
-	}
+	p.Main(svc.stop)
 }

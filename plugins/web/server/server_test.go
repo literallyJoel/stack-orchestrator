@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -17,7 +18,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
-	"github.com/literallyJoel/stack-orchestrator/internal/rpc"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk"
 	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/webaccess"
 	"github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -75,6 +76,24 @@ func (s statsCore) Forward(_ context.Context, _, method string, args []json.RawM
 }
 
 var _ = ginkgo.Describe("Web server", func() {
+	ginkgo.It("closes active browser connections when the host disconnects", func(ctx ginkgo.SpecContext) {
+		w := newWeb(&fakeCore{}, fstest.MapFS{}, ownerSettings)
+		host, stop := context.WithCancel(ctx)
+		defer stop()
+		listener, err := (&net.ListenConfig{}).Listen(host, "tcp", "127.0.0.1:0")
+		Expect(err).NotTo(HaveOccurred())
+		w.serve(host, listener, w.handler(w.localUser))
+		conn, _, err := websocket.Dial(ctx, "ws://"+listener.Addr().String()+"/rpc", nil)
+		Expect(err).NotTo(HaveOccurred())
+		defer func() { _ = conn.CloseNow() }()
+
+		stop()
+		w.servers.Wait()
+		_, _, err = conn.Read(ctx)
+		Expect(err).To(HaveOccurred())
+		Expect(ctx.Err()).NotTo(HaveOccurred())
+	}, ginkgo.SpecTimeout(5*time.Second))
+
 	ginkgo.It("rejects remote requests without an identity", func() {
 		w := newWeb(&fakeCore{}, fstest.MapFS{}, ownerSettings)
 		r := httptest.NewRequest("GET", "/", nil)
@@ -158,13 +177,13 @@ var _ = ginkgo.Describe("Web server", func() {
 		Expect(core.users).To(HaveLen(1))
 		Expect(core.users[0]).To(Equal(owner))
 
-		core.err = &rpc.Error{Code: rpc.CodeNotAllowed, Message: "no"}
+		core.err = &pluginsdk.RPCError{Code: pluginsdk.CodeNotAllowed, Message: "no"}
 		_ = wsjson.Write(ctx, conn, map[string]any{"jsonrpc": "2.0", "id": 8, "method": "StackService.Up", "params": []any{}})
 		var failed struct {
 			ID    uint64
-			Error rpc.Error
+			Error pluginsdk.RPCError
 		}
-		if err := wsjson.Read(ctx, conn, &failed); err != nil || failed.ID != 8 || failed.Error.Code != rpc.CodeNotAllowed || failed.Error.Message != "no" {
+		if err := wsjson.Read(ctx, conn, &failed); err != nil || failed.ID != 8 || failed.Error.Code != pluginsdk.CodeNotAllowed || failed.Error.Message != "no" {
 			ginkgo.Fail(fmt.Sprintf("error reply %+v, %v", failed, err))
 		}
 
@@ -323,7 +342,7 @@ var _ = ginkgo.Describe("Web server", func() {
 	})
 
 	ginkgo.It("returns forbidden for denied chunks", func() {
-		srv := testWeb(&fakeCore{err: &rpc.Error{Code: rpc.CodeNotAllowed, Message: "dashboard only"}})
+		srv := testWeb(&fakeCore{err: &pluginsdk.RPCError{Code: pluginsdk.CodeNotAllowed, Message: "dashboard only"}})
 		defer srv.Close()
 		resp, err := http.Get(srv.URL + "/plugins/hello/0.1.0/Badge.js")
 		Expect(err).NotTo(HaveOccurred())

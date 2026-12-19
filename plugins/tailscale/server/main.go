@@ -4,12 +4,10 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"log/slog"
-	"os"
 	"sync"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/plugin/protocol"
-	"github.com/literallyJoel/stack-orchestrator/plugins"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/authhttp"
+	plugin "github.com/literallyJoel/stack-orchestrator/plugins/tailscale"
 )
 
 type settings struct {
@@ -18,7 +16,7 @@ type settings struct {
 }
 
 func main() {
-	p := plugins.Tailscale.New()
+	p := plugin.Manifest.New()
 	// The host broadcasts our own transition to running after it registers
 	// our extension point. The first lookup must wait for that registration.
 	changes := make(chan struct{}, 1)
@@ -34,26 +32,17 @@ func main() {
 		if err := p.Settings(&cfg); err != nil {
 			return err
 		}
-		report := func(message string) {
-			if err := p.SetWarning(message); err != nil {
-				slog.Warn("Could not report tailnet status", "err", err)
-			}
-		}
+		report := p.ReportWarning
 		wg.Go(func() {
 			watchServices(ctx, changes, func() ([]string, error) {
 				return p.Core.Contributors(ctx, "tailscale.https")
 			}, func(ctx context.Context, id string) {
-				serveTailnet(ctx, cfg, p.DataDir(), protocol.DataDir(p.AppDir(), id), report)
+				serveTailnet(ctx, cfg, p.DataDir(), authhttp.ServiceDir(p.AppDir(), id), report)
 			}, report)
 		})
 		return nil
 	})
-	err := p.Run(context.Background())
-	wg.Wait()
-	if err != nil {
-		slog.Error("The plugin stopped", "err", err)
-		os.Exit(1)
-	}
+	p.Main(wg.Wait)
 }
 
 // Only one service may own the HTTPS origin. Stop its node before reusing

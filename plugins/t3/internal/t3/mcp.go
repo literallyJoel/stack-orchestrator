@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	plugin "github.com/literallyJoel/stack-orchestrator/plugins/t3"
 )
 
 const protocolVersion = "2025-06-18"
@@ -65,7 +67,7 @@ func (c *Client) initialise(ctx context.Context) error {
 	if err := c.request(ctx, "initialize", map[string]any{
 		"protocolVersion": protocolVersion,
 		"capabilities":    map[string]any{},
-		"clientInfo":      map[string]any{"name": "stack-orchestrator", "version": "0.1.0"},
+		"clientInfo":      map[string]any{"name": "stack-orchestrator", "version": plugin.Manifest.Version()},
 	}, &res); err != nil {
 		return err
 	}

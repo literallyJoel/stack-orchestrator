@@ -1,7 +1,7 @@
 version: 2
 updates:
   - package-ecosystem: docker-compose
-    directory: /plugins/logs/managed
+    directory: /plugins/logs/server/managed
     schedule:
       interval: weekly
     commit-message:

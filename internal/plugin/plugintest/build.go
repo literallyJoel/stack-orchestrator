@@ -14,10 +14,17 @@ var (
 	programs = map[string][]byte{}
 )
 
-// Build compiles a fixture once per test process. Some integration tests
-// isolate PATH after building, so the cache must work without access to Go.
+// Build compiles the server command from a plugin root.
 func Build(t testing.TB, dir string) []byte {
 	t.Helper()
+	return buildPart(t, dir, "server")
+}
+
+// Some integration tests isolate PATH after building, so the cache must
+// work without access to Go.
+func buildPart(t testing.TB, root, part string) []byte {
+	t.Helper()
+	dir := filepath.Join(root, part)
 	key, err := filepath.Abs(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -55,7 +62,7 @@ func BuildRelease(t testing.TB, dir, version string) (manifest, program []byte) 
 	if err := os.WriteFile(overlay, marshal(t, mapping), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return manifest, compile(t, dir, "-overlay="+overlay)
+	return manifest, compile(t, filepath.Join(dir, "server"), "-overlay="+overlay)
 }
 
 func marshal(t testing.TB, v any) []byte {

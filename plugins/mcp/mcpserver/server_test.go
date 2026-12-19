@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/manifest"
 	"github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
@@ -100,7 +101,9 @@ var _ = ginkgo.Describe("MCP server", func() {
 		_, out, hdr := rpc(t, ts.URL, "good-token", `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","clientInfo":{"name":"claude-code"}}}`, "")
 		sid := hdr.Get("Mcp-Session-Id")
 		Expect(sid).NotTo(BeEmpty())
-		Expect(out["result"]).NotTo(BeNil())
+		m, err := manifest.Load("..")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(out["result"]).To(HaveKeyWithValue("serverInfo", HaveKeyWithValue("version", m.Version)))
 		_, out, _ = rpc(t, ts.URL, "good-token", `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read_thing","arguments":{}}}`, sid)
 		result := out["result"].(map[string]any)
 		Expect(result["isError"]).To(BeNil())

@@ -6,14 +6,12 @@ package main
 
 import (
 	"context"
-	"log/slog"
-	"os"
 
-	"github.com/literallyJoel/stack-orchestrator/plugins"
+	plugin "github.com/literallyJoel/stack-orchestrator/plugins/mcp"
 )
 
 func main() {
-	p := plugins.MCP.New()
+	p := plugin.Manifest.New()
 	svc := &Service{
 		app:     p.Core,
 		emit:    p.Emit,
@@ -24,10 +22,5 @@ func main() {
 		svc.resume(ctx)
 		return nil
 	})
-	err := p.Run(context.Background())
-	svc.stop()
-	if err != nil {
-		slog.Error("The plugin stopped", "err", err)
-		os.Exit(1)
-	}
+	p.Main(svc.stop)
 }

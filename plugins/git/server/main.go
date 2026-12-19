@@ -2,16 +2,10 @@
 // the forge API is called directly by the plugin.
 package main
 
-import (
-	"context"
-	"log/slog"
-	"os"
-
-	"github.com/literallyJoel/stack-orchestrator/plugins"
-)
+import plugin "github.com/literallyJoel/stack-orchestrator/plugins/git"
 
 func main() {
-	p := plugins.Git.New()
+	p := plugin.Manifest.New()
 	readSettings := func() (settings, error) {
 		var s settings
 		return s, p.Settings(&s)
@@ -23,10 +17,7 @@ func main() {
 	}
 	p.Handle("core.gate.Run", svc.gate)
 	p.Handle("deploy.step.Run", svc.deployStep)
-	if err := p.Run(context.Background()); err != nil {
-		slog.Error("The plugin stopped", "err", err)
-		os.Exit(1)
-	}
+	p.Main()
 }
 
 type settings struct {

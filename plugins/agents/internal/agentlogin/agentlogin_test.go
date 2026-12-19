@@ -25,6 +25,7 @@ func observedLogin(t testing.TB) (*Manager, func(func(Snapshot) bool) Snapshot) 
 	t.Helper()
 	events := make(chan Snapshot, 32)
 	m := &Manager{Emit: func(s Snapshot) { events <- s }}
+	t.Cleanup(m.Close)
 	return m, func(matches func(Snapshot) bool) Snapshot {
 		t.Helper()
 		timer := time.NewTimer(5 * time.Second)
@@ -43,6 +44,16 @@ func observedLogin(t testing.TB) (*Manager, func(func(Snapshot) bool) Snapshot) 
 }
 
 var _ = ginkgo.Describe("Agent sign-in", func() {
+	ginkgo.It("stops active sign-ins when the plugin shuts down", func(ctx ginkgo.SpecContext) {
+		t := ginkgo.GinkgoTB()
+		m, waitFor := observedLogin(t)
+		spec := Spec{Agent: "codex", Binary: script(t, "echo 'Open https://auth.example.com/device'\nexec sleep 30\n")}
+		Expect(m.Start(ctx, spec)).Error().NotTo(HaveOccurred())
+		waitFor(func(s Snapshot) bool { return s.State == Waiting })
+		m.Close()
+		Expect(m.Start(ctx, spec)).Error().To(MatchError(context.Canceled))
+	}, ginkgo.SpecTimeout(5*time.Second))
+
 	ginkgo.It("reports the device link and code before completing", func() {
 		t := ginkgo.GinkgoTB()
 		bin := script(t, "echo 'Open https://auth.example.com/device'\necho 'Enter code: ABCD-EFGH'\necho done\n")

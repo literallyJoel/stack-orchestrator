@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/literallyJoel/stack-orchestrator/pkg/review"
+	plugin "github.com/literallyJoel/stack-orchestrator/plugins/mcp"
 )
 
 const ProtocolVersion = "2025-06-18"
@@ -175,7 +176,7 @@ func (s *Server) Dispatch(ctx context.Context, input Request) (Response, error) 
 		resp.Result = map[string]any{
 			"protocolVersion": version,
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": input.notifications}},
-			"serverInfo":      map[string]any{"name": "stack-orchestrator", "version": "1"},
+			"serverInfo":      map[string]any{"name": "stack-orchestrator", "version": plugin.Manifest.Version()},
 		}
 	case "ping":
 		resp.Result = map[string]any{}

@@ -9,7 +9,7 @@
 # directory, the new version is merged into it. CI uses a fresh directory
 # per tag so builds can run independently.
 #
-# A plugin lives in plugins/<id>: plugin.json, a Go main package when the
+# A plugin lives in plugins/<id>: plugin.json, a Go main package in server/ when the
 # manifest has a server part, another in desktop/ when it has a desktop part,
 # optionally prepare.sh (run before the Go builds), and optionally a
 # package.json, an npm workspace whose build writes ui/dist (it ships as ui/ in
@@ -86,7 +86,7 @@ for target in $targets; do
     root=$stage/$os-$arch
     mkdir -p "$root"
     cp "$manifest" "$root/plugin.json"
-    build "$server" "./$dir"
+    build "$server" "./$dir/server"
     build "$desktop" "./$dir/desktop"
     if [[ -n $chunks ]]; then
         cp -R "$dir/ui/dist" "$root/ui"

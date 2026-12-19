@@ -16,15 +16,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/manifest"
 	"github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
 
 type fakeT3 struct {
-	sessions  atomic.Int32
-	srv       *httptest.Server
-	sse       bool
-	challenge string
+	sessions      atomic.Int32
+	clientVersion atomic.Value
+	srv           *httptest.Server
+	sse           bool
+	challenge     string
 }
 
 func newFakeT3(t testing.TB, sse bool) *fakeT3 {
@@ -92,6 +94,11 @@ func (f *fakeT3) handleMCP(w http.ResponseWriter, r *http.Request) {
 	var result any
 	switch req.Method {
 	case "initialize":
+		var params struct {
+			ClientInfo struct{ Version string }
+		}
+		_ = json.Unmarshal(req.Params, &params)
+		f.clientVersion.Store(params.ClientInfo.Version)
 		f.sessions.Add(1)
 		w.Header().Set("Mcp-Session-Id", "session")
 		result = map[string]any{"protocolVersion": protocolVersion}
@@ -181,6 +188,9 @@ var _ = ginkgo.Describe("T3 client", func() {
 				Expect(caps.Ceiling).To(Equal("approval-required"))
 				Expect(caps.HandoffProblem).To(ContainSubstring("No models"))
 				Expect(f.sessions.Load()).To(BeNumerically("==", 1))
+				m, err := manifest.Load("../..")
+				Expect(err).NotTo(HaveOccurred())
+				Expect(f.clientVersion.Load()).To(Equal(m.Version))
 			})
 		}
 	})

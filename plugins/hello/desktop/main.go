@@ -8,13 +8,12 @@ package main
 import (
 	"context"
 	"log/slog"
-	"os"
 
-	"github.com/literallyJoel/stack-orchestrator/plugins"
+	plugin "github.com/literallyJoel/stack-orchestrator/plugins/hello"
 )
 
 func main() {
-	p := plugins.Hello.New()
+	p := plugin.Manifest.New()
 	p.OnConnect(func(context.Context) error {
 		slog.Info("Hello from this computer")
 		return nil
@@ -27,8 +26,5 @@ func main() {
 		}
 		return settings.Greeting + " from this computer, " + name + "!", nil
 	})
-	if err := p.Run(context.Background()); err != nil {
-		slog.Error("The plugin stopped", "err", err)
-		os.Exit(1)
-	}
+	p.Main()
 }

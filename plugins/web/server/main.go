@@ -14,13 +14,12 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"os"
 	"strconv"
 	"time"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/plugin/protocol"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk"
 	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/authhttp"
-	"github.com/literallyJoel/stack-orchestrator/plugins"
+	plugin "github.com/literallyJoel/stack-orchestrator/plugins/web"
 )
 
 // app is the app shell: prepare.sh copies frontend/dist-web here for the build.
@@ -29,7 +28,7 @@ import (
 var appFiles embed.FS
 
 func main() {
-	p := plugins.Web.New()
+	p := plugin.Manifest.New()
 	static, err := fs.Sub(appFiles, "app")
 	if err != nil {
 		panic(err)
@@ -42,43 +41,46 @@ func main() {
 		return s
 	})
 	p.WatchEvents(w.broadcast)
-	p.OnEvent(protocol.SettingsChangedEvent, func(json.RawMessage) { w.refreshAccess() })
-	p.OnConnect(func(ctx context.Context) error { return w.listen(ctx, p.DataDir(), p.SetWarning) })
-	if err := p.Run(context.Background()); err != nil {
-		slog.Error("The plugin stopped", "err", err)
-		os.Exit(1)
-	}
+	p.OnEvent(pluginsdk.SettingsChangedEvent, func(json.RawMessage) { w.refreshAccess() })
+	p.OnConnect(func(ctx context.Context) error { return w.listen(ctx, p.DataDir(), p.ReportWarning) })
+	p.Main(w.servers.Wait)
 }
 
 // Only the private socket accepts identities verified by another plugin.
-func (w *web) listen(ctx context.Context, dataDir string, setWarning func(string) error) error {
+func (w *web) listen(ctx context.Context, dataDir string, setWarning func(string)) error {
 	cfg := w.settings()
 	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(cfg.Port))
 	l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", addr)
 	if err != nil {
 		return fmt.Errorf("the web server could not listen: %w", err)
 	}
-	serve(ctx, l, w.handler(w.localUser))
+	w.serve(ctx, l, w.handler(w.localUser))
 	slog.Info("Serving the app", "address", addr)
 	relay, err := authhttp.Listen(dataDir)
 	if err != nil {
 		slog.Error("Could not open the private Web socket", "err", err)
-		return setWarning("Local access is available. Check permissions on the Web access data folder and restart Web access to accept connections from other plugins.")
+		setWarning("Local access is available. Check permissions on the Web access data folder and restart Web access to accept connections from other plugins.")
+		return nil
 	}
-	serve(ctx, relay, w.handler(relayUser))
+	w.serve(ctx, relay, w.handler(relayUser))
 	return nil
 }
 
-// serve serves handler on l until ctx ends.
-func serve(ctx context.Context, l net.Listener, handler http.Handler) {
-	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
-	go func() {
+func (w *web) serve(ctx context.Context, l net.Listener, handler http.Handler) {
+	srv := &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		// Server.Close leaves upgraded WebSockets open. Their reads must
+		// also end when the plugin loses its connection to the host.
+		BaseContext: func(net.Listener) context.Context { return ctx },
+	}
+	w.servers.Go(func() {
 		<-ctx.Done()
 		_ = srv.Close()
-	}()
-	go func() {
+	})
+	w.servers.Go(func() {
 		if err := srv.Serve(l); !errors.Is(err, http.ErrServerClosed) {
 			slog.Error("The web server stopped", "err", err)
 		}
-	}()
+	})
 }
