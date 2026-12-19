@@ -135,9 +135,9 @@ func (c Client) Latest(ctx context.Context) (Release, error) {
 	if err := json.Unmarshal(data, &r); err != nil {
 		return Release{}, fmt.Errorf("%s: %w", url, err)
 	}
-	version := strings.TrimPrefix(r.Tag, "v")
-	if _, err := semver.StrictNewVersion(version); err != nil {
-		return Release{}, fmt.Errorf("%s: the latest release's tag %q is not a version", url, r.Tag)
+	version := AppVersion(r.Tag)
+	if version == "" {
+		return Release{}, fmt.Errorf("%s: the latest release's tag %q is not a stable app release", url, r.Tag)
 	}
 	return Release{Tag: r.Tag, Version: version, URL: r.URL}, nil
 }
@@ -163,8 +163,8 @@ func (c Client) DesktopAPI(ctx context.Context, tag string) (string, error) {
 		return "", err
 	}
 	fields := strings.Fields(string(data))
-	if len(fields) != 2 {
-		return "", fmt.Errorf("%s: expected a version and a desktop API version", url)
+	if len(fields) != 2 || fields[0] != AppVersion(tag) || stableTag(fields[1], "") == nil {
+		return "", fmt.Errorf("%s: expected the release version for %s and a desktop API version", url, tag)
 	}
 	return fields[1], nil
 }

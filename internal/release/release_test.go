@@ -50,17 +50,26 @@ var _ = ginkgo.Describe("Release downloads", func() {
 		Expect(got).To(Equal((Release{Tag: "v0.4.0", Version: "0.4.0", URL: "https://github.com/o/r/releases/tag/v0.4.0"})))
 	})
 
-	ginkgo.It("reject tags without a version", func(ctx ginkgo.SpecContext) {
+	ginkgo.It("reject tags outside the stable app release channel", func(ctx ginkgo.SpecContext) {
 		t := ginkgo.GinkgoTB()
-		c := githubStub(t, `{"tag_name": "plugins", "html_url": "x"}`, nil)
-		Expect(c.Latest(ctx)).Error().To(HaveOccurred(), "accepted a tag that is not a version")
+		for _, tag := range []string{"plugins", "plugin-ssh/v1.0.0", "1.0.0", "v1.0.0-rc.1", "v1.0.0+dev"} {
+			c := githubStub(t, fmt.Sprintf(`{"tag_name": %q}`, tag), nil)
+			Expect(c.Latest(ctx)).Error().To(HaveOccurred(), "accepted %s", tag)
+		}
 	})
 
 	ginkgo.It("read the desktop API from the release file", func(ctx ginkgo.SpecContext) {
 		t := ginkgo.GinkgoTB()
-		c := githubStub(t, "", map[string]string{"v0.4.0/desktop-api.txt": "0.4.0 0.1.5\n", "v0.3.0/desktop-api.txt": "0.3.0"})
+		c := githubStub(t, "", map[string]string{
+			"v0.4.0/desktop-api.txt": "0.4.0 0.1.5\n",
+			"v0.3.0/desktop-api.txt": "0.3.0",
+			"v0.2.0/desktop-api.txt": "0.1.0 0.1.5",
+			"v0.1.0/desktop-api.txt": "0.1.0 broken",
+		})
 		Expect(c.DesktopAPI(ctx, "v0.4.0")).To(Equal("0.1.5"))
 		Expect(c.DesktopAPI(ctx, "v0.3.0")).Error().To(HaveOccurred(), "accepted a file without a desktop API")
+		Expect(c.DesktopAPI(ctx, "v0.2.0")).Error().To(HaveOccurred(), "accepted another release's contract")
+		Expect(c.DesktopAPI(ctx, "v0.1.0")).Error().To(HaveOccurred(), "accepted a malformed desktop API")
 		Expect(c.DesktopAPI(ctx, "v9.9.9")).Error().To(HaveOccurred(), "read a release that does not exist")
 	})
 
