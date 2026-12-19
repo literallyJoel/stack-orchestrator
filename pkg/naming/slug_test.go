@@ -1,4 +1,4 @@
-package slug
+package naming
 
 import (
 	"github.com/onsi/ginkgo/v2"

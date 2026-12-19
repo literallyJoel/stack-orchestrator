@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk"
-	"github.com/literallyJoel/stack-orchestrator/plugins/internal/stackstate"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/stackstate"
 )
 
 const (

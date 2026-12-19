@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/manifest"
 	"github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
@@ -15,7 +15,7 @@ var _ = ginkgo.Describe("Git plugin manifest", func() {
 	// needs the Agents plugin and only optionally, so the app and agents see none
 	// of it without Agents, and the rest of the plugin is unchanged.
 	ginkgo.It("marks agent placements and settings as optional", func() {
-		m, err := manifest.Load(".")
+		m, err := manifest.Load("..")
 		Expect(err).NotTo(HaveOccurred())
 		i := slices.IndexFunc(m.Features, func(f manifest.Feature) bool { return f.ID == "agentAssist" })
 		Expect(i).To(BeNumerically(">=", 0))

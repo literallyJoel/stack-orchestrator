@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/identity"
-	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
 	"github.com/literallyJoel/stack-orchestrator/internal/rpc"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/manifest"
 )
 
 // live is a running plugin: its manifest and the stream to call it on.

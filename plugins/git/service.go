@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/slug"
+	"github.com/literallyJoel/stack-orchestrator/pkg/naming"
 	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk"
 )
 
@@ -118,7 +118,7 @@ func (s *Service) CreateBranchSet(ctx context.Context, set BranchSet) (Started, 
 		}
 		return Started{Overlay: started.ID, Job: &started.Job}, nil
 	}
-	id := slug.Slug(set.Branch)
+	id := naming.Slug(set.Branch)
 	if err := s.core.Call(ctx, "overlays.create", nil, map[string]any{"id": id, "name": set.Branch, "repos": repos}); err != nil {
 		return Started{}, fmt.Errorf("created the branches, but could not create an overlay of them: %w", err)
 	}

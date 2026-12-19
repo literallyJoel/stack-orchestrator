@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/runmode"
+	"github.com/literallyJoel/stack-orchestrator/pkg/runmode"
 )
 
 var openCodeListArgs = []string{"--standalone", "auth", "list", "--format", "json"}

@@ -8,8 +8,8 @@ import (
 	"sync"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/config"
-	"github.com/literallyJoel/stack-orchestrator/internal/fspath"
-	"github.com/literallyJoel/stack-orchestrator/internal/store"
+	"github.com/literallyJoel/stack-orchestrator/pkg/fspath"
+	"github.com/literallyJoel/stack-orchestrator/pkg/store"
 )
 
 // RecordName is the file, beside an overlay's worktrees, that holds the

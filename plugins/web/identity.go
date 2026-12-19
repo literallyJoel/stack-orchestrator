@@ -7,8 +7,8 @@ import (
 	"net/netip"
 	"strings"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/webaccess"
-	"github.com/literallyJoel/stack-orchestrator/plugins/internal/authhttp"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/authhttp"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/webaccess"
 )
 
 // settings are the plugin's settings (plugin.json).
@@ -16,7 +16,7 @@ type settings struct {
 	webaccess.Roles
 	Port int
 	// DashboardOnly limits every browser, an admin's too, to the dashboard
-	// (internal/webaccess/dashboard.go). It is read for each request, and the
+	// (pkg/pluginsdk/webaccess/dashboard.go). It is read for each request, and the
 	// core reads its own copy for each call.
 	DashboardOnly         bool
 	DashboardPullRequests bool

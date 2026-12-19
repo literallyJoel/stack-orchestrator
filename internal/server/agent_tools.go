@@ -10,7 +10,8 @@ import (
 	"github.com/literallyJoel/stack-orchestrator/internal/coreapi"
 	"github.com/literallyJoel/stack-orchestrator/internal/identity"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/host"
-	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/manifest"
+	"github.com/literallyJoel/stack-orchestrator/pkg/review"
 )
 
 // pluginTools is the plugin host as the agents' tools use it.
@@ -66,7 +67,7 @@ func (a *agentTools) run(ctx context.Context, client, name string, input map[str
 		return nil, fmt.Errorf("there is no tool called %s", name)
 	}
 	result, err := run(ctx, input)
-	entry := approvals.AuditEntry{Time: time.Now(), Client: client, Caller: string(relay), Tool: name, Tier: badge, Result: approvals.ResultOK, Outcome: "ok", Summary: approvals.Summarise(input)}
+	entry := approvals.AuditEntry{Time: time.Now(), Client: client, Caller: string(relay), Tool: name, Tier: badge, Result: approvals.ResultOK, Outcome: "ok", Summary: review.Summarise(input)}
 	if err != nil {
 		entry.Result, entry.Outcome = approvals.ResultFailed, "failed: "+err.Error()
 	}

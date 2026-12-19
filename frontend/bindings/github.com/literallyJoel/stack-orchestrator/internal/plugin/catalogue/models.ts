@@ -3,7 +3,7 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as manifest$0 from "../manifest/models.js";
+import * as manifest$0 from "../../../pkg/pluginsdk/manifest/models.js";
 
 /**
  * Archive is a plugin zip and the SHA-256 (hex) it must have.

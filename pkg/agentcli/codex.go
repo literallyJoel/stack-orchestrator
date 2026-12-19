@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/runmode"
+	"github.com/literallyJoel/stack-orchestrator/pkg/runmode"
 )
 
 var codex = Agent{

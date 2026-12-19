@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/handoffprovider"
-	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/handoffprovider"
 )
 
 // Request is a handoff to start. Empty fields take the saved defaults.
@@ -33,7 +33,7 @@ type Request struct {
 // runs them. The chain is the chosen provider, then the saved backups. A
 // provider that cannot take the handoff is refused here when it is the only
 // one, and skipped otherwise.
-func Start(ctx context.Context, dir string, core Core, req Request) (jobs.Func, error) {
+func Start(ctx context.Context, dir string, core Core, req Request) (pluginsdk.JobFunc, error) {
 	if strings.TrimSpace(req.Prompt) == "" {
 		return nil, errors.New("the handoff needs a prompt")
 	}

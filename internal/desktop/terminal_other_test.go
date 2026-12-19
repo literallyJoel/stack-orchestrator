@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/shell"
+	"github.com/literallyJoel/stack-orchestrator/pkg/shell"
 	"github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

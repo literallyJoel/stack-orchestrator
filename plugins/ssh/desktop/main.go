@@ -12,7 +12,7 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/sysenv"
+	"github.com/literallyJoel/stack-orchestrator/pkg/sysenv"
 	"github.com/literallyJoel/stack-orchestrator/plugins"
 )
 

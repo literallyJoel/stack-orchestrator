@@ -13,8 +13,8 @@ import (
 	"github.com/literallyJoel/stack-orchestrator/internal/identity"
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
 	"github.com/literallyJoel/stack-orchestrator/internal/overlay"
-	"github.com/literallyJoel/stack-orchestrator/internal/sysenv"
 	"github.com/literallyJoel/stack-orchestrator/internal/workspace"
+	"github.com/literallyJoel/stack-orchestrator/pkg/sysenv"
 )
 
 // Review waits for every probe, including remotes that never answer.

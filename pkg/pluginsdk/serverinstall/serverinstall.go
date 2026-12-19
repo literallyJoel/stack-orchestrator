@@ -16,11 +16,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/desktopapi"
 	"github.com/literallyJoel/stack-orchestrator/internal/release"
-	"github.com/literallyJoel/stack-orchestrator/internal/serverinstall/protocol"
-	"github.com/literallyJoel/stack-orchestrator/internal/shell"
-	"github.com/literallyJoel/stack-orchestrator/internal/sysenv"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/desktopapi"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/serverinstall/protocol"
+	"github.com/literallyJoel/stack-orchestrator/pkg/shell"
+	"github.com/literallyJoel/stack-orchestrator/pkg/sysenv"
 )
 
 // Runner runs a shell command line on the host, feeding it stdin, as a

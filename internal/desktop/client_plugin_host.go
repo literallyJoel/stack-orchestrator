@@ -13,11 +13,11 @@ import (
 	"github.com/literallyJoel/stack-orchestrator/internal/desktopapi"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/catalogue"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/host"
-	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/settings"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/store"
 	"github.com/literallyJoel/stack-orchestrator/internal/server"
-	"github.com/literallyJoel/stack-orchestrator/internal/shell"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/manifest"
+	"github.com/literallyJoel/stack-orchestrator/pkg/shell"
 )
 
 // clientDir is the app's own folder for the plugins installed on this

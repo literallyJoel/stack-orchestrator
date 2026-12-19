@@ -6,8 +6,8 @@ import (
 	"slices"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/identity"
-	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
 	"github.com/literallyJoel/stack-orchestrator/internal/rpc"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/manifest"
 )
 
 func (a *API) setSettings(ctx context.Context, values map[string]any) error {

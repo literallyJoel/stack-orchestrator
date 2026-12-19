@@ -18,7 +18,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 	"github.com/literallyJoel/stack-orchestrator/internal/rpc"
-	"github.com/literallyJoel/stack-orchestrator/internal/webaccess"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/webaccess"
 	"github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

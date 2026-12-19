@@ -17,6 +17,7 @@ import (
 	"github.com/literallyJoel/stack-orchestrator/internal/desktopapi"
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
 	"github.com/literallyJoel/stack-orchestrator/internal/server"
+	"github.com/literallyJoel/stack-orchestrator/pkg/review"
 )
 
 const (
@@ -106,7 +107,7 @@ func (d *desktopNotifications) sendApproval(request approvals.Request, isPending
 
 func needsWindow(request approvals.Request) bool {
 	text := request.Client + request.Tool + request.Summary
-	return strings.ContainsAny(text, "\r\n") || approvals.Abbreviate(text) != text
+	return strings.ContainsAny(text, "\r\n") || review.Abbreviate(text) != text
 }
 
 func (d *desktopNotifications) post(options notifications.NotificationOptions, isPending func() bool) {

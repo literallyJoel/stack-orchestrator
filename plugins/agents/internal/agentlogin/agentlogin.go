@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/sysenv"
+	"github.com/literallyJoel/stack-orchestrator/pkg/sysenv"
 )
 
 const Timeout = 10 * time.Minute

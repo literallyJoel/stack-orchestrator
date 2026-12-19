@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/sysenv"
+	"github.com/literallyJoel/stack-orchestrator/pkg/sysenv"
 )
 
 func FindCLI() (string, bool) { return sysenv.LookPath("t3") }

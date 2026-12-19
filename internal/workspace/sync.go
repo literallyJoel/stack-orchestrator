@@ -3,10 +3,10 @@ package workspace
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
+	"github.com/literallyJoel/stack-orchestrator/pkg/naming"
 )
 
 // SyncStrategy is how a branch is brought up to date with its base.
@@ -91,14 +91,10 @@ func Push(repoPath, branch, expectedTip string, lease bool) jobs.Func {
 	}
 }
 
-// PullRequestBranch is the local branch FetchPullRequest fetches a pull
-// request into.
-func PullRequestBranch(number int) string { return "pr/" + strconv.Itoa(number) }
-
 // FetchPullRequest lets Git fast-forward an earlier review. A forced refspec
 // would overwrite unrelated local work when the branch name is already in use.
 func FetchPullRequest(repoPath string, number int) jobs.Func {
-	branch := PullRequestBranch(number)
+	branch := naming.PullRequestBranch(number)
 	fetch := GitJob(repoPath, "fetch", "origin", fmt.Sprintf("refs/pull/%d/head:refs/heads/%s", number, branch))
 	return func(ctx context.Context, log func(string)) error {
 		if err := fetch(ctx, log); err != nil {

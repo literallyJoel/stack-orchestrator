@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/runmode"
 	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk"
+	"github.com/literallyJoel/stack-orchestrator/pkg/runmode"
 	"github.com/literallyJoel/stack-orchestrator/plugins/t3/internal/t3"
 )
 

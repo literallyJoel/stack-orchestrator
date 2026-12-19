@@ -18,8 +18,8 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/sysenv"
-	"github.com/literallyJoel/stack-orchestrator/internal/workspace"
+	"github.com/literallyJoel/stack-orchestrator/pkg/naming"
+	"github.com/literallyJoel/stack-orchestrator/pkg/sysenv"
 )
 
 // github is the GitHub forge, over its REST API.
@@ -102,7 +102,7 @@ func (g *github) PullRequests(ctx context.Context, token, repo string) ([]PullRe
 			Branch: p.Head.Ref, Base: p.Base.Ref, Fork: fork, LocalBranch: p.Head.Ref, Updated: p.UpdatedAt,
 		}
 		if fork {
-			out[i].LocalBranch = workspace.PullRequestBranch(p.Number)
+			out[i].LocalBranch = naming.PullRequestBranch(p.Number)
 		}
 		group.Go(func() (err error) {
 			out[i].CI, err = g.ci(ctx, token, repo, p.Head.SHA)

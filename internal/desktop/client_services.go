@@ -9,8 +9,8 @@ import (
 
 	"github.com/literallyJoel/stack-orchestrator/internal/config"
 	"github.com/literallyJoel/stack-orchestrator/internal/editor"
-	"github.com/literallyJoel/stack-orchestrator/internal/shell"
-	"github.com/literallyJoel/stack-orchestrator/internal/store"
+	"github.com/literallyJoel/stack-orchestrator/pkg/shell"
+	"github.com/literallyJoel/stack-orchestrator/pkg/store"
 )
 
 // These methods run in the app rather than on the server: they show the

@@ -3,8 +3,8 @@ package main
 import (
 	"maps"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/store"
-	"github.com/literallyJoel/stack-orchestrator/plugins/internal/stackstate"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/stackstate"
+	"github.com/literallyJoel/stack-orchestrator/pkg/store"
 )
 
 const maxHistory = 50

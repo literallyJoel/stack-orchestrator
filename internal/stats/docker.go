@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/sysenv"
+	"github.com/literallyJoel/stack-orchestrator/pkg/sysenv"
 )
 
 // Docker runs the docker CLI with args and returns what it printed. The

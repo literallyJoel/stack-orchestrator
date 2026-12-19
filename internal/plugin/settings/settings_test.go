@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/keychain"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/plugintest"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/store"
 	"github.com/literallyJoel/stack-orchestrator/internal/secret"
+	"github.com/literallyJoel/stack-orchestrator/pkg/keychain"
 	"github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

@@ -4,7 +4,7 @@ import (
 	"log"
 	"path/filepath"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/store"
+	"github.com/literallyJoel/stack-orchestrator/pkg/store"
 )
 
 func clientSettingsPath(appDir string) string { return filepath.Join(appDir, "client.json") }

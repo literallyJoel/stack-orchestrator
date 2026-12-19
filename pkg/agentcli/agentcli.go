@@ -15,7 +15,8 @@ import (
 	"time"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
-	"github.com/literallyJoel/stack-orchestrator/internal/sysenv"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk"
+	"github.com/literallyJoel/stack-orchestrator/pkg/sysenv"
 )
 
 type Agent struct {
@@ -125,7 +126,7 @@ func (a Agent) installArgv() []string {
 	return []string{"npm", "install", "-g", a.npmPackage}
 }
 
-func (a Agent) InstallCommand() (jobs.Func, error) {
+func (a Agent) InstallCommand() (pluginsdk.JobFunc, error) {
 	argv := a.installArgv()
 	npm, ok := sysenv.LookPath(argv[0])
 	if !ok {
@@ -141,7 +142,7 @@ func (a Agent) InstallCommand() (jobs.Func, error) {
 	return jobs.Command(home, []string{"PATH=" + path}, npm, argv[1:]...), nil
 }
 
-func (a Agent) PromptCommand(appDir, repo, mode, model, prompt string) (jobs.Func, error) {
+func (a Agent) PromptCommand(appDir, repo, mode, model, prompt string) (pluginsdk.JobFunc, error) {
 	args, err := a.headless(mode, model, prompt)
 	if err != nil {
 		return nil, err

@@ -19,8 +19,8 @@ import (
 	"time"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/protocol"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/authhttp"
 	"github.com/literallyJoel/stack-orchestrator/plugins"
-	"github.com/literallyJoel/stack-orchestrator/plugins/internal/authhttp"
 )
 
 // app is the app shell: prepare.sh copies frontend/dist-web here for the build.

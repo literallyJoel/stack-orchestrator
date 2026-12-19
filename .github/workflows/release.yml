@@ -125,7 +125,7 @@ jobs:
 
       - name: Check the login Keychain
         timeout-minutes: 2
-        run: go test -v -count=1 -tags integration ./internal/keychain
+        run: go test -v -count=1 -tags integration ./pkg/keychain
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

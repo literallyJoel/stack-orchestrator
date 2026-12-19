@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/literallyJoel/stack-orchestrator/plugins/internal/authhttp"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/authhttp"
 	"tailscale.com/client/tailscale/apitype"
 )
 

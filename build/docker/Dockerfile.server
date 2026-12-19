@@ -27,6 +27,7 @@ RUN if command -v apk >/dev/null 2>&1; then \
 COPY go.mod go.sum ./
 COPY cmd/ cmd/
 COPY internal/ internal/
+COPY pkg/ pkg/
 COPY docs/plugins/schema.go docs/plugins/manifest.schema.json docs/plugins/
 COPY build/release-stamp.sh build/
 

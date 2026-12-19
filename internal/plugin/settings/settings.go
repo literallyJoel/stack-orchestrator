@@ -16,11 +16,11 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/keychain"
-	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/store"
 	"github.com/literallyJoel/stack-orchestrator/internal/secret"
-	appstore "github.com/literallyJoel/stack-orchestrator/internal/store"
+	"github.com/literallyJoel/stack-orchestrator/pkg/keychain"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/manifest"
+	appstore "github.com/literallyJoel/stack-orchestrator/pkg/store"
 )
 
 // Target names the installation that owns a plugin's settings and secrets.

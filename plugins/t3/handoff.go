@@ -8,8 +8,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/handoffprovider"
-	"github.com/literallyJoel/stack-orchestrator/internal/runmode"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/handoffprovider"
+	"github.com/literallyJoel/stack-orchestrator/pkg/runmode"
 	"github.com/literallyJoel/stack-orchestrator/plugins/t3/internal/t3"
 )
 

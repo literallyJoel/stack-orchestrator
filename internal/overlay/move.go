@@ -8,10 +8,10 @@ import (
 	"slices"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/config"
-	"github.com/literallyJoel/stack-orchestrator/internal/fspath"
 	"github.com/literallyJoel/stack-orchestrator/internal/gates"
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
 	"github.com/literallyJoel/stack-orchestrator/internal/workspace"
+	"github.com/literallyJoel/stack-orchestrator/pkg/fspath"
 )
 
 // CheckPark reports why the listed repos' main checkouts cannot move into a

@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/agentcli"
-	"github.com/literallyJoel/stack-orchestrator/internal/shell"
-	"github.com/literallyJoel/stack-orchestrator/internal/sysenv"
+	"github.com/literallyJoel/stack-orchestrator/pkg/agentcli"
 	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk"
+	"github.com/literallyJoel/stack-orchestrator/pkg/shell"
+	"github.com/literallyJoel/stack-orchestrator/pkg/sysenv"
 	"github.com/literallyJoel/stack-orchestrator/plugins/agents/internal/agentlogin"
 )
 

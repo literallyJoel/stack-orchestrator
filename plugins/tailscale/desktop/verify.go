@@ -12,8 +12,8 @@ import (
 	"runtime"
 	"syscall"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/shell"
-	"github.com/literallyJoel/stack-orchestrator/internal/sysenv"
+	"github.com/literallyJoel/stack-orchestrator/pkg/shell"
+	"github.com/literallyJoel/stack-orchestrator/pkg/sysenv"
 )
 
 // Tailscale SSH check mode emits a single-use link on stderr, then waits

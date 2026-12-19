@@ -14,10 +14,10 @@ import (
 	"time"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
-	"github.com/literallyJoel/stack-orchestrator/internal/keychain"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/plugintest"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/settings"
-	"github.com/literallyJoel/stack-orchestrator/internal/runmode"
+	"github.com/literallyJoel/stack-orchestrator/pkg/keychain"
+	"github.com/literallyJoel/stack-orchestrator/pkg/runmode"
 	"github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

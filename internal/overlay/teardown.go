@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/fspath"
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
 	"github.com/literallyJoel/stack-orchestrator/internal/workspace"
+	"github.com/literallyJoel/stack-orchestrator/pkg/fspath"
 )
 
 // PreviewTeardown finds the worktrees still on disk and inspects their files.

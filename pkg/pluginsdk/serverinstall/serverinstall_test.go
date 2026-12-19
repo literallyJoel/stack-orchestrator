@@ -16,8 +16,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/desktopapi"
-	"github.com/literallyJoel/stack-orchestrator/internal/shell"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/desktopapi"
+	"github.com/literallyJoel/stack-orchestrator/pkg/shell"
 	"github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

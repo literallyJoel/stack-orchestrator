@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/literallyJoel/stack-orchestrator/internal/plugin/protocol"
 )
 
 const userHeader = "X-Stack-Orchestrator-User"
@@ -87,3 +89,6 @@ func Proxy(ctx context.Context, dataDir string, identify func(*http.Request) str
 		},
 	}, nil
 }
+
+// ServiceDir is the data directory of the plugin contributing the service.
+func ServiceDir(appDir, id string) string { return protocol.DataDir(appDir, id) }

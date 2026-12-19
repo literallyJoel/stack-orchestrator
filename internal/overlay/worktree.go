@@ -9,17 +9,17 @@ import (
 	"strings"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/config"
-	"github.com/literallyJoel/stack-orchestrator/internal/fspath"
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
 	"github.com/literallyJoel/stack-orchestrator/internal/plural"
-	"github.com/literallyJoel/stack-orchestrator/internal/slug"
 	"github.com/literallyJoel/stack-orchestrator/internal/workspace"
+	"github.com/literallyJoel/stack-orchestrator/pkg/fspath"
+	"github.com/literallyJoel/stack-orchestrator/pkg/naming"
 )
 
 // ID returns the overlay identifier for a name, or an error when the name has
 // no usable characters.
 func ID(name string) (string, error) {
-	id := slug.Slug(name)
+	id := naming.Slug(name)
 	if id == "" {
 		return "", errors.New("overlay name needs at least one letter or number")
 	}

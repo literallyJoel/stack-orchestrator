@@ -12,10 +12,9 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/desktopapi"
-	"github.com/literallyJoel/stack-orchestrator/internal/editor"
-	"github.com/literallyJoel/stack-orchestrator/internal/shell"
-	"github.com/literallyJoel/stack-orchestrator/internal/sysenv"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/desktopapi"
+	"github.com/literallyJoel/stack-orchestrator/pkg/shell"
+	"github.com/literallyJoel/stack-orchestrator/pkg/sysenv"
 )
 
 // defaultServerCommand runs the server on the host, found on the login
@@ -152,9 +151,9 @@ func (sshTransport) EditorAddress(raw json.RawMessage, id string) (*string, erro
 	}
 	var address string
 	switch id {
-	case editor.VSCode:
+	case desktopapi.VSCode:
 		address = "ssh-remote+" + s.Host
-	case editor.Zed:
+	case desktopapi.Zed:
 		address = "ssh://" + s.Host
 	default:
 		return nil, nil

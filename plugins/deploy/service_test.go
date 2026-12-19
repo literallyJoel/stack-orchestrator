@@ -5,29 +5,29 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/config"
-	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk"
-	"github.com/literallyJoel/stack-orchestrator/plugins/internal/stackstate"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/plugintest"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/stackstate"
+	plugin "github.com/literallyJoel/stack-orchestrator/plugins"
 	"github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
 
-func testService(t testing.TB) *Service {
+func testService(t testing.TB) (*Service, func(string)) {
 	t.Helper()
-	app := t.TempDir()
-	t.Setenv("STACK_ORCHESTRATOR_PLUGIN_DATA", filepath.Join(app, "plugin-data", "deploy"))
-	Expect(config.WriteWorkspace(app, "/first")).To(Succeed())
+	p := plugin.Deploy.New()
+	setWorkspace := plugintest.Isolate(t, p)
+	setWorkspace("/first")
 	return &Service{
-		p:       pluginsdk.New("deploy", "0.1.0"),
-		history: &history{path: filepath.Join(app, "history.json")},
+		p:       p,
+		history: &history{path: filepath.Join(p.DataDir(), "history.json")},
 		running: map[string]Rollout{},
-	}
+	}, setWorkspace
 }
 
 var _ = ginkgo.Describe("Deployment state", func() {
 	ginkgo.It("keeps the last success visible during retry", func() {
 		t := ginkgo.GinkgoTB()
-		s := testService(t)
+		s, _ := testService(t)
 		s.running[stackstate.Key("/first", "api")] = Rollout{Job: "retry", Status: running}
 		for _, r := range []Rollout{
 			{Stack: "api", Job: "old", Status: succeeded},
@@ -51,7 +51,7 @@ var _ = ginkgo.Describe("Deployment state", func() {
 
 	ginkgo.It("prevents rollback to images from an older success", func(ctx ginkgo.SpecContext) {
 		t := ginkgo.GinkgoTB()
-		s := testService(t)
+		s, _ := testService(t)
 		for _, r := range []Rollout{
 			{Stack: "api", Status: succeeded, Previous: map[string]string{"api": "old"}},
 			{Stack: "api", Status: succeeded},
@@ -64,12 +64,12 @@ var _ = ginkgo.Describe("Deployment state", func() {
 
 	ginkgo.It("scopes history and rollback to the original workspace", func() {
 		t := ginkgo.GinkgoTB()
-		s := testService(t)
+		s, setWorkspace := testService(t)
 		r := Rollout{Stack: "api", Status: succeeded, Ref: "v2", Previous: map[string]string{"api": "old"}}
 		Expect(s.history.add("api", record{Rollout: r})).To(Succeed())
 		Expect(s.history.upgrade(s.p.AppDir())).To(Succeed())
 		for _, root := range []string{"/second", "/first"} {
-			Expect(config.WriteWorkspace(s.p.AppDir(), root)).To(Succeed())
+			setWorkspace(root)
 			Expect(s.history.upgrade(s.p.AppDir())).To(Succeed())
 			st, err := s.Status("api")
 			Expect(err).NotTo(HaveOccurred())

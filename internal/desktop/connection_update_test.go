@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/rpc"
-	"github.com/literallyJoel/stack-orchestrator/internal/serverinstall"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/serverinstall"
 	"github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

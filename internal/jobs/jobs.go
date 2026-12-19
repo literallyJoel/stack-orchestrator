@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/sysenv"
+	"github.com/literallyJoel/stack-orchestrator/pkg/sysenv"
 )
 
 type Status string

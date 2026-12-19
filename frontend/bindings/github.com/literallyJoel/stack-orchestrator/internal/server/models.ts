@@ -24,10 +24,10 @@ import * as overlay$0 from "../overlay/models.js";
 import * as host$0 from "../plugin/host/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as manifest$0 from "../plugin/manifest/models.js";
+import * as strategy$0 from "../strategy/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as strategy$0 from "../strategy/models.js";
+import * as manifest$0 from "../../pkg/pluginsdk/manifest/models.js";
 
 export interface DirEntry {
     "name": string;

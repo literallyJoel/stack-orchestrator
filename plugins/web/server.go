@@ -17,9 +17,9 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/plugin/chunk"
 	"github.com/literallyJoel/stack-orchestrator/internal/rpc"
-	"github.com/literallyJoel/stack-orchestrator/internal/webaccess"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/chunk"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/webaccess"
 )
 
 // forwarder makes calls to the core as a web user or as the plugin itself.

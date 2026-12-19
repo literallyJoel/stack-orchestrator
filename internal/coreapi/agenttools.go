@@ -7,8 +7,8 @@ import (
 	"fmt"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/approvals"
-	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
 	"github.com/literallyJoel/stack-orchestrator/internal/rpc"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/manifest"
 )
 
 // AgentTools serves the methods of a plugin that offers agents the tools, as

@@ -17,7 +17,7 @@ import (
 	"github.com/literallyJoel/stack-orchestrator/internal/config"
 	"github.com/literallyJoel/stack-orchestrator/internal/gates"
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
-	"github.com/literallyJoel/stack-orchestrator/internal/store"
+	"github.com/literallyJoel/stack-orchestrator/pkg/store"
 )
 
 // Activate runs the overlay in place of previous, which may be nil. It runs

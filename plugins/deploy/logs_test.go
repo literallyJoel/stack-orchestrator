@@ -4,14 +4,14 @@ import (
 	"time"
 
 	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/logging"
-	"github.com/literallyJoel/stack-orchestrator/plugins/internal/stackstate"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/stackstate"
 	"github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
 
 var _ = ginkgo.Describe("Deployment log context", func() {
 	ginkgo.It("reports only the requested stack's transitions and keeps failure output private", func() {
-		s := testService(ginkgo.GinkgoTB())
+		s, _ := testService(ginkgo.GinkgoTB())
 		now := time.Now().UTC()
 		q := logging.Request{Stack: "shop", Start: now.Add(-time.Minute), End: now, Limit: 5}
 		r := Rollout{Stack: "shop", Kind: "rollout", Ref: "v2", Status: failed, Job: "j1", Error: "private build output",

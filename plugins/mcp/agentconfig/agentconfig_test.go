@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/agentcli"
+	"github.com/literallyJoel/stack-orchestrator/pkg/agentcli"
 	"github.com/literallyJoel/stack-orchestrator/plugins/mcp/agentconfig"
 	"github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"

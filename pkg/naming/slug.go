@@ -1,9 +1,10 @@
-// Package slug turns free text into identifiers that are safe for paths and
+// Package naming turns free text into identifiers that are safe for paths and
 // compose project names.
-package slug
+package naming
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -15,3 +16,7 @@ func Slug(s string) string {
 	s = strings.ToLower(strings.ReplaceAll(s, "/", "--"))
 	return strings.Trim(unsafe.ReplaceAllString(s, "-"), "-")
 }
+
+// PullRequestBranch is the local branch the host fetches a pull
+// request into.
+func PullRequestBranch(number int) string { return "pr/" + strconv.Itoa(number) }

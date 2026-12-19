@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/sysenv"
 	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/logging"
+	"github.com/literallyJoel/stack-orchestrator/pkg/sysenv"
 )
 
 //go:embed managed/compose.yaml

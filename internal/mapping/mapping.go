@@ -4,8 +4,8 @@ package mapping
 
 import (
 	"github.com/literallyJoel/stack-orchestrator/internal/compose"
-	"github.com/literallyJoel/stack-orchestrator/internal/fspath"
 	"github.com/literallyJoel/stack-orchestrator/internal/workspace"
+	"github.com/literallyJoel/stack-orchestrator/pkg/fspath"
 )
 
 // Candidate prefers the working directory's mount, then the build context.

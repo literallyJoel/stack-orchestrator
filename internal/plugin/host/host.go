@@ -19,11 +19,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/protocol"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/settings"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/store"
 	"github.com/literallyJoel/stack-orchestrator/internal/rpc"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/manifest"
 )
 
 // StateEvent is broadcast to apps whenever a plugin's state changes, with a

@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/store"
+	"github.com/literallyJoel/stack-orchestrator/pkg/store"
 	"github.com/literallyJoel/stack-orchestrator/plugins/mcp/agentconfig"
 	"github.com/literallyJoel/stack-orchestrator/plugins/mcp/mcpserver"
 )

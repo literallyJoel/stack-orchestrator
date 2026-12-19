@@ -6,6 +6,7 @@ import (
 
 	"github.com/literallyJoel/stack-orchestrator/internal/approvals"
 	"github.com/literallyJoel/stack-orchestrator/internal/identity"
+	"github.com/literallyJoel/stack-orchestrator/pkg/review"
 )
 
 // ApprovalService holds the requests waiting for the user, whether an agent's
@@ -27,9 +28,9 @@ func (a *ApprovalService) request(ctx context.Context, action, badge, summary st
 	caller := identity.CallerFrom(ctx)
 	plugin := caller.PluginID()
 	approved := a.d.approvals.Approve(ctx, approvals.Request{
-		ID: approvals.NewID(), Tool: action, Client: plugin, Caller: string(caller), Plugin: plugin, Badge: badge, Summary: summary, Asked: time.Now(),
+		ID: review.NewID(), Tool: action, Client: plugin, Caller: string(caller), Plugin: plugin, Badge: badge, Summary: summary, Asked: time.Now(),
 	})
-	entry := approvals.AuditEntry{Time: time.Now(), Client: plugin, Caller: string(caller), Tool: action, Tier: badge, Summary: approvals.Abbreviate(summary), Result: approvals.ResultOK, Outcome: "approved by you"}
+	entry := approvals.AuditEntry{Time: time.Now(), Client: plugin, Caller: string(caller), Tool: action, Tier: badge, Summary: review.Abbreviate(summary), Result: approvals.ResultOK, Outcome: "approved by you"}
 	if !approved {
 		entry.Result, entry.Outcome = approvals.ResultDeclined, "declined by you"
 	}
@@ -43,10 +44,10 @@ func (a *ApprovalService) request(ctx context.Context, action, badge, summary st
 func (a *ApprovalService) forAgent(ctx context.Context, client, tool, badge, summary string) bool {
 	caller := identity.CallerFrom(ctx)
 	approved := a.d.approvals.Approve(ctx, approvals.Request{
-		ID: approvals.NewID(), Tool: tool, Client: client, Caller: string(caller), Plugin: caller.PluginID(), Badge: badge, Summary: summary, Asked: time.Now(),
+		ID: review.NewID(), Tool: tool, Client: client, Caller: string(caller), Plugin: caller.PluginID(), Badge: badge, Summary: summary, Asked: time.Now(),
 	})
 	if !approved {
-		a.d.audit(approvals.AuditEntry{Time: time.Now(), Client: client, Caller: string(caller), Tool: tool, Tier: badge, Result: approvals.ResultDeclined, Outcome: "declined by you", Summary: approvals.Abbreviate(summary)})
+		a.d.audit(approvals.AuditEntry{Time: time.Now(), Client: client, Caller: string(caller), Tool: tool, Tier: badge, Result: approvals.ResultDeclined, Outcome: "declined by you", Summary: review.Abbreviate(summary)})
 	}
 	return approved
 }

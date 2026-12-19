@@ -22,7 +22,7 @@ import type * as config from "../../bindings/github.com/literallyJoel/stack-orch
 import type * as desktopapi from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/desktopapi/models";
 import type * as jobs from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/jobs/models";
 import type * as overlay from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/overlay/models";
-import type * as manifest from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest/models";
+import type * as manifest from "../../bindings/github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/manifest/models";
 import type * as server from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/server/models";
 import type * as workspace from "../../bindings/github.com/literallyJoel/stack-orchestrator/internal/workspace/models";
 

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/fspath"
+	"github.com/literallyJoel/stack-orchestrator/pkg/fspath"
 )
 
 // Step is one named command an overlay runs in a repo's worktree. A step that

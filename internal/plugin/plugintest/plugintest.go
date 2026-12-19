@@ -9,8 +9,8 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/store"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/manifest"
 )
 
 // Install installs the plugin whose manifest is manifestJSON, with no other

@@ -3,7 +3,7 @@ package main
 import (
 	"maps"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/manifest"
 	"github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
@@ -12,7 +12,7 @@ var _ = ginkgo.Describe("Git tools", func() {
 	// The tiers are the policy: reads need no asking, creating a local branch can
 	// be undone, and what others see, or an agent could not take back, asks first.
 	ginkgo.It("use permissions appropriate for each operation", func() {
-		m, err := manifest.Load(".")
+		m, err := manifest.Load("..")
 		Expect(err).NotTo(HaveOccurred())
 		tiers := map[string]string{}
 		for _, tool := range m.MCP.Tools {

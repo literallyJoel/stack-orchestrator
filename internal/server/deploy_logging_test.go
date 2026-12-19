@@ -10,8 +10,8 @@ import (
 	"github.com/literallyJoel/stack-orchestrator/internal/identity"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/plugintest"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/protocol"
-	"github.com/literallyJoel/stack-orchestrator/internal/store"
 	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/logging"
+	"github.com/literallyJoel/stack-orchestrator/pkg/store"
 	"github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

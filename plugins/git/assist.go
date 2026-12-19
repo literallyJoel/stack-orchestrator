@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/runmode"
 	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk"
+	"github.com/literallyJoel/stack-orchestrator/pkg/runmode"
 )
 
 // Agent-assisted actions, the feature agentAssist, which needs the Agents

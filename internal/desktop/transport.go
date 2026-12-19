@@ -16,9 +16,9 @@ import (
 
 	"github.com/literallyJoel/stack-orchestrator/internal/desktopapi"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/host"
-	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
 	"github.com/literallyJoel/stack-orchestrator/internal/rpc"
-	"github.com/literallyJoel/stack-orchestrator/internal/sysenv"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/manifest"
+	"github.com/literallyJoel/stack-orchestrator/pkg/sysenv"
 )
 
 // transport reaches the host of a saved server (docs/plugins/desktop-api.md,

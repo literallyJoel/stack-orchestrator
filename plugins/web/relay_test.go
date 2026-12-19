@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing/fstest"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/webaccess"
-	"github.com/literallyJoel/stack-orchestrator/plugins/internal/authhttp"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/authhttp"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/webaccess"
 	"github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )

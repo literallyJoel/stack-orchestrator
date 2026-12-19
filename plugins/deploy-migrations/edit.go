@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/literallyJoel/stack-orchestrator/plugins/internal/stackstate"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/stackstate"
 )
 
 // The methods below are what the plugin's UI calls to show and change a

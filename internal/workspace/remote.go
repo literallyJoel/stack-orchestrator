@@ -9,8 +9,8 @@ import (
 	"path"
 	"strings"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/fspath"
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
+	"github.com/literallyJoel/stack-orchestrator/pkg/fspath"
 )
 
 // OriginURLs reads the origin of each repo, a few at a time. Each name has

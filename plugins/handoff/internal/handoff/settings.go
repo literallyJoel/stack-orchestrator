@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/handoffprovider"
-	"github.com/literallyJoel/stack-orchestrator/internal/runmode"
-	"github.com/literallyJoel/stack-orchestrator/internal/store"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/handoffprovider"
+	"github.com/literallyJoel/stack-orchestrator/pkg/runmode"
+	"github.com/literallyJoel/stack-orchestrator/pkg/store"
 )
 
 // MaxBackups is how many backups a handoff falls back to: providers, and the

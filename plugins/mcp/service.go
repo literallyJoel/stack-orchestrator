@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"sync"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/keychain"
+	"github.com/literallyJoel/stack-orchestrator/pkg/keychain"
 	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk"
 	"github.com/literallyJoel/stack-orchestrator/plugins/mcp/agentconfig"
 	"github.com/literallyJoel/stack-orchestrator/plugins/mcp/mcpserver"

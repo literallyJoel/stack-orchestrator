@@ -7,9 +7,9 @@ import (
 	"slices"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/identity"
-	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
 	"github.com/literallyJoel/stack-orchestrator/internal/rpc"
-	"github.com/literallyJoel/stack-orchestrator/internal/webaccess"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/manifest"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/webaccess"
 )
 
 // Roles limit what a web user may call (design.md, "Web access and

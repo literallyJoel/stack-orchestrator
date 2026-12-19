@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/catalogue"
-	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
 	"github.com/literallyJoel/stack-orchestrator/internal/release"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/manifest"
 )
 
 // AppUpdate is an app release whose desktop API would stop plugins that run

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/literallyJoel/stack-orchestrator/internal/desktopapi"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/desktopapi"
 )
 
 const (

@@ -14,9 +14,9 @@ import (
 	"github.com/literallyJoel/stack-orchestrator/internal/release"
 	"github.com/literallyJoel/stack-orchestrator/internal/rpc"
 	"github.com/literallyJoel/stack-orchestrator/internal/server"
-	"github.com/literallyJoel/stack-orchestrator/internal/serverinstall"
-	"github.com/literallyJoel/stack-orchestrator/internal/shell"
-	"github.com/literallyJoel/stack-orchestrator/internal/sysenv"
+	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk/serverinstall"
+	"github.com/literallyJoel/stack-orchestrator/pkg/shell"
+	"github.com/literallyJoel/stack-orchestrator/pkg/sysenv"
 )
 
 const (
