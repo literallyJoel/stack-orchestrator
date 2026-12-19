@@ -217,11 +217,18 @@ func installPluginFrom(t testing.TB, s *PluginService, dir string) *PluginServic
 	return startPlugin(t, s, manifest, exe)
 }
 
-func startPlugin(t testing.TB, s *PluginService, data, exe []byte) *PluginService {
+func writeServerPluginArchive(t testing.TB, data, exe []byte) (string, *manifest.Manifest) {
 	t.Helper()
 	m, err := manifest.Parse(data)
 	Expect(err).NotTo(HaveOccurred())
-	Expect(s.InstallFile(writePluginArchive(t, string(data), map[string][]byte{m.Server.Command[0]: exe}))).To(Succeed())
+	path := writePluginArchive(t, string(data), map[string][]byte{m.Server.Command[0]: exe})
+	return path, m
+}
+
+func startPlugin(t testing.TB, s *PluginService, data, exe []byte) *PluginService {
+	t.Helper()
+	archive, m := writeServerPluginArchive(t, data, exe)
+	Expect(s.InstallFile(archive)).To(Succeed())
 	Expect(s.Enable(m.ID)).To(Succeed())
 	waitForState(s, m.ID, host.Running)
 	return s

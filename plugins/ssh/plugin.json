@@ -1,7 +1,7 @@
 {
   "id": "ssh",
   "name": "SSH",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Reaches servers on other computers with the system's OpenSSH, asking for passphrases and host keys in the app.",
   "contracts": {
     "protocol": "^0.1.0",

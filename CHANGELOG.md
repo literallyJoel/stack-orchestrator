@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.1](https://github.com/literallyJoel/stack-orchestrator/compare/v0.1.0...v0.1.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **agents:** keep version-managed Node on PATH during installs ([#43](https://github.com/literallyJoel/stack-orchestrator/issues/43)) ([53c5b34](https://github.com/literallyJoel/stack-orchestrator/commit/53c5b347728cd43ceced221d7a27f827a55edb1e))
+* **ssh:** find local SSH helpers after desktop launch ([#42](https://github.com/literallyJoel/stack-orchestrator/issues/42)) ([a5cdce9](https://github.com/literallyJoel/stack-orchestrator/commit/a5cdce9a21534d5679af58522468217d90e9f692))
+
 ## 0.1.0 (2026-12-18)
 
 

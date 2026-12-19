@@ -1,14 +1,14 @@
 {
-  ".": "0.1.0",
+  ".": "0.1.1",
   "plugins/ui": "0.1.0",
-  "plugins/agents": "0.1.0",
+  "plugins/agents": "0.1.1",
   "plugins/deploy": "0.1.0",
   "plugins/deploy-migrations": "0.1.0",
   "plugins/git": "0.1.1",
   "plugins/handoff": "0.1.0",
   "plugins/logs": "0.1.1",
   "plugins/mcp": "0.1.0",
-  "plugins/ssh": "0.1.0",
+  "plugins/ssh": "0.1.1",
   "plugins/t3": "0.1.0",
   "plugins/tailscale": "0.1.0",
   "plugins/web": "0.1.0"
