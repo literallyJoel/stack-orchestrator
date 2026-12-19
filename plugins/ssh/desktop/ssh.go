@@ -118,7 +118,7 @@ func (sshTransport) Run(ctx context.Context, raw json.RawMessage, command string
 
 func (s destination) run(ctx context.Context, command string, stdin []byte) (desktopapi.RunResult, error) {
 	args := s.command(command, false)
-	cmd := exec.CommandContext(ctx, s.bin, args[1:]...) // #nosec G204 -- Resolves OpenSSH on the local tool PATH and passes the endpoint as separate arguments.
+	cmd := sysenv.Command(ctx, "", nil, args[0], args[1:]...)
 	cmd.Stdin = bytes.NewReader(stdin)
 	var stdout, stderr strings.Builder
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -136,11 +136,11 @@ func (s destination) run(ctx context.Context, command string, stdin []byte) (des
 }
 
 func (sshTransport) TerminalCommand(raw json.RawMessage, command string) ([]string, error) {
-	s, err := parseSSH(raw)
+	s, err := resolve(raw)
 	if err != nil {
 		return nil, err
 	}
-	return []string{"ssh", "-t", "--", s.Host, command}, nil
+	return []string{s.bin, "-t", "--", s.Host, command}, nil
 }
 
 // EditorAddress gives each editor's SSH remote, which signs in with the same
