@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/identity"
 	"github.com/literallyJoel/stack-orchestrator/internal/plugin/manifest"
@@ -85,13 +87,23 @@ var _ = ginkgo.Describe("Optional features", func() {
 		Expect(got[0]).To(Equal("git needs agents version ^0.2.0 needed, 0.1.0 installed"))
 	})
 
-	ginkgo.It("notify running plugins when availability changes", func() {
+	ginkgo.It("updates running plugins when availability or its reason changes", func() {
 		t := ginkgo.GinkgoTB()
 		h := newHarness(t, "ok")
 		h.Start()
 		h.expect(t, Starting, Running)
+		expectFeature := func(change string) {
+			Eventually(func() string {
+				for _, line := range slices.Backward(h.Logs("fake", LogLimit)) {
+					if strings.Contains(line, "plugin.features") {
+						return line
+					}
+				}
+				return ""
+			}, 10*time.Second).Should(ContainSubstring(change))
+		}
 		// Told as it becomes ready, before any call can reach it.
-		h.expectLog(t, "plugin.features", `\"available\":false`, `\"reason\":\"not installed\"`)
+		expectFeature(`\"reason\":\"not installed\"`)
 
 		archive := filepath.Join(t.TempDir(), "owner.zip")
 		sum := writeArchive(t, archive, map[string][]byte{
@@ -102,10 +114,14 @@ var _ = ginkgo.Describe("Optional features", func() {
 		if _, _, err := h.store.Install(archive, sum, nil); err != nil {
 			ginkgo.Fail(fmt.Sprint(err))
 		}
+		Expect(h.Restart("owner")).To(Succeed())
+		expectFeature(`\"reason\":\"disabled\"`)
 		Expect(h.Enable("owner")).To(Succeed())
-		h.expectLog(t, "plugin.features", `\"available\":true`)
+		expectFeature(`\"available\":true`)
 		Expect(h.Disable("owner")).To(Succeed())
-		h.expectLog(t, "plugin.features", `\"available\":false`, `\"reason\":\"disabled\"`)
+		expectFeature(`\"reason\":\"disabled\"`)
+		Expect(h.Remove("owner")).To(Succeed())
+		expectFeature(`\"reason\":\"not installed\"`)
 	})
 
 	ginkgo.It("expose the state of declared dependencies only", func(specCtx ginkgo.SpecContext) {

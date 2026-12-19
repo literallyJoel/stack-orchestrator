@@ -162,7 +162,7 @@ example above has two: `handoffs`, which needs the Handoff plugin, and
 
 Methods are always routed. A method whose feature is off returns error 5,
 unavailable ([Errors](protocol.md#errors)); the plugin reads its features with
-`plugins.features` and is sent `plugin.features` when one turns on or off
+`plugins.features` and is sent `plugin.features` when availability or a missing dependency changes
 ([Plugins](core-api.md#plugins)).
 
 ### Desktop part

@@ -258,20 +258,31 @@ func (s *Supervisor) Disable(id string) error {
 // leaving it enabled throughout. A disabled plugin stays off.
 func (s *Supervisor) Restart(id string) error {
 	st, err := s.store.State()
-	if err != nil || !st[id].Enabled {
+	if err != nil {
 		return err
+	}
+	if !st[id].Enabled {
+		// A new installation changes the reason a feature is off.
+		s.sendFeatures()
+		return nil
 	}
 	s.stop(id)
 	s.start(id, st[id].Version)
 	return nil
 }
 
-// Remove stops the plugin and deletes the folder it ran in, which would
-// otherwise keep the files of a version the store is about to drop, and its
-// data folder.
+// Remove stops the plugin and removes its working directory, data and
+// installed versions before notifying plugins that depend on it.
 func (s *Supervisor) Remove(id string) error {
 	s.stop(id)
-	return errors.Join(os.RemoveAll(filepath.Join(s.runDir(), id)), os.RemoveAll(protocol.DataDir(s.appDir, id)))
+	if err := errors.Join(os.RemoveAll(filepath.Join(s.runDir(), id)), os.RemoveAll(protocol.DataDir(s.appDir, id))); err != nil {
+		return err
+	}
+	if err := s.store.Remove(id); err != nil {
+		return err
+	}
+	s.sendFeatures()
+	return nil
 }
 
 // States returns the latest state of every plugin that has been started since

@@ -375,8 +375,8 @@ optional dependencies. Both answer once the plugin is ready.
   feature is available while every plugin it needs is installed, enabled and
   running, at a version in each range it and the dependency give; otherwise
   `missing` says which are not, and why. The core also sends them as
-  `plugin.features` when the plugin becomes ready and whenever one turns on or
-  off, so a plugin rarely needs to ask.
+  `plugin.features` when the plugin becomes ready and whenever availability
+  or the reasons for a missing dependency change.
 - A method of a feature that is off still reaches the plugin, which returns
   error 5, unavailable, with `data.plugin` the plugin it is missing
   ([Errors](protocol.md#errors)).
@@ -1074,7 +1074,7 @@ the stats and forwarded events it watches, and the broadcasts it names with
 | `forward.event` | `{name: string, data: any}` | Each plugin watching with `forward.watch` |
 | `overlay.created` | `{id: string, caller: string}` | Each plugin watching it with `events.watch` |
 | `plugin.state` | `{plugin: string, state: string, message?: string}` | Each plugin watching it with `events.watch` |
-| `plugin.features` | `Feature[]` (see "Plugins") | A plugin with features, as it becomes ready and whenever one of them turns on or off |
+| `plugin.features` | `Feature[]` (see "Plugins") | A plugin with features, on startup and on changes to availability or missing dependencies |
 
 `overlay.created` is sent when an overlay is saved as new or adopted. `caller`
 is who made that call, such as `agent:claude-code` or `app`. Parking branches

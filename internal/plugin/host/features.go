@@ -152,7 +152,11 @@ func (s *Supervisor) sendFeatures() {
 // featuresMu orders the initial snapshot and subsequent availability changes.
 // Keep the last successfully delivered snapshot if the peer cannot receive it.
 func (s *Supervisor) notifyFeatures(l *live, features []Feature) {
-	if slices.EqualFunc(features, l.features, func(a, b Feature) bool { return a.Available == b.Available }) {
+	// The declarations belong to this process's immutable manifest. A
+	// dependency can change from absent to disabled while still unavailable.
+	if slices.EqualFunc(features, l.features, func(a, b Feature) bool {
+		return a.Available == b.Available && slices.Equal(a.Missing, b.Missing)
+	}) {
 		return
 	}
 	if err := l.peer.Send(FeaturesEvent, features); err != nil {

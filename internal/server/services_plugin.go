@@ -310,12 +310,7 @@ func (s *PluginService) InstallFile(path string) error {
 func (s *PluginService) Restart(id string) error { return s.host.Restart(id) }
 
 // Remove stops the plugin and deletes it, with its previous version.
-func (s *PluginService) Remove(id string) error {
-	if err := s.host.Remove(id); err != nil {
-		return err
-	}
-	return s.store.Remove(id)
-}
+func (s *PluginService) Remove(id string) error { return s.host.Remove(id) }
 
 // Rollback makes the plugin's previous version current, restarting the plugin
 // if it is enabled.
