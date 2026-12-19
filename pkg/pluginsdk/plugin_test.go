@@ -54,6 +54,38 @@ var _ = ginkgo.Describe("Plugin SDK", func() {
 		Expect(p.AppDir()).To(Equal(app))
 	})
 
+	ginkgo.DescribeTable("shuts down background jobs", func(ctx ginkgo.SpecContext, disconnect bool) {
+		srv := rpc.NewServer(nil)
+		srv.Handle("jobs.start", func(title string) Job { return Job{ID: "42", Title: title} })
+		a, b := net.Pipe()
+		core := rpc.NewPeer(ctx, a, srv, nil)
+		defer core.Close()
+		p := New("hello", "1.2.3")
+		stopped := make(chan error, 1)
+		go func() { stopped <- p.serve(ctx, b) }()
+		Eventually(core.Ready()).Should(BeClosed())
+
+		done := make(chan struct{})
+		_, err := p.RunJob(ctx, "build", func(jobCtx context.Context, _ func(string)) error {
+			<-jobCtx.Done()
+			close(done)
+			return jobCtx.Err()
+		})
+		Expect(err).NotTo(HaveOccurred())
+		if disconnect {
+			core.Close()
+			Eventually(stopped).Should(Receive(HaveOccurred()))
+		} else {
+			Expect(core.Call(ctx, "$/stop", nil)).To(Succeed())
+			Eventually(stopped).Should(Receive(BeNil()))
+		}
+		Expect(done).To(BeClosed())
+		Expect(p.Emit("changed", nil)).To(HaveOccurred())
+	},
+		ginkgo.Entry("on a normal stop", false),
+		ginkgo.Entry("when the host disappears", true),
+	)
+
 	ginkgo.It("keeps a job alive beyond the request until cancellation", func(specCtx ginkgo.SpecContext) {
 		srv := rpc.NewServer(nil)
 		srv.Handle("jobs.start", func(title string) Job {

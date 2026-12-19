@@ -5,13 +5,13 @@
 // logging. The protocol itself is language-neutral; this is
 // the Go side of it.
 //
+//	//go:embed plugin.json
+//	var manifest pluginsdk.EmbeddedManifest
+//
 //	func main() {
-//		p := pluginsdk.New("hello", "0.1.0")
-//		p.Register(&Hello{p})
-//		if err := p.Run(context.Background()); err != nil {
-//			slog.Error("The plugin stopped", "err", err)
-//			os.Exit(1)
-//		}
+//	    p := manifest.New()
+//	    p.Register(&Hello{p})
+//	    p.Main()
 //	}
 package pluginsdk
 
@@ -32,6 +32,14 @@ import (
 	"github.com/literallyJoel/stack-orchestrator/internal/rpc"
 )
 
+// RPCError preserves the host's error code and data across a forwarding plugin.
+type RPCError = rpc.Error
+
+const (
+	CodeNotAllowed       = rpc.CodeNotAllowed
+	SettingsChangedEvent = protocol.SettingsChangedEvent
+)
+
 // Plugin is the server or desktop part of one plugin.
 type Plugin struct {
 	// Core calls the core API.
@@ -47,7 +55,8 @@ type Plugin struct {
 	watched   []string
 	onConnect []func(ctx context.Context) error
 	jobs      map[string]context.CancelFunc // RunJob's running jobs, by ID
-	features  map[string]featureState       // the plugin's features, by ID
+	jobWG     sync.WaitGroup
+	features  map[string]featureState // the plugin's features, by ID
 }
 
 // New returns the plugin with the ID and version its manifest states.
@@ -71,6 +80,9 @@ func (p *Plugin) Register(svc any) { p.srv.Register(p.id, svc) }
 // "hello.greet". A tool's one argument is its input object. fn has the shape
 // Register's methods have.
 func (p *Plugin) Handle(name string, fn any) { p.srv.Handle(name, fn) }
+
+// ID is the plugin identifier used in the handshake and RPC namespace.
+func (p *Plugin) ID() string { return p.id }
 
 // DataDir is the plugin's own folder for files that must outlive an update.
 func (p *Plugin) DataDir() string { return os.Getenv(protocol.DataDirEnv) }
@@ -161,16 +173,23 @@ func (p *Plugin) sendEvent(name string, data any) error {
 // the core logs with their level.
 func (p *Plugin) Run(ctx context.Context) error {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
-	ctx, p.stop = context.WithCancel(ctx)
-	defer p.stop()
-
 	conn, err := p.connect()
 	if err != nil {
 		return err
 	}
+	return p.serve(ctx, conn)
+}
+
+func (p *Plugin) serve(ctx context.Context, conn io.ReadWriteCloser) error {
+	ctx, p.stop = context.WithCancel(ctx)
 	peer := rpc.NewPeer(ctx, conn, p.srv, p.onEvent)
-	defer peer.Close()
 	p.Core.peer.Store(peer)
+	defer func() {
+		p.stop()
+		p.Core.peer.Store(nil)
+		peer.Close()
+		p.stopJobs()
+	}()
 	p.mu.Lock()
 	setup := slices.Clone(p.onConnect)
 	watched := slices.Clone(p.watched)
