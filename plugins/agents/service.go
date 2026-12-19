@@ -2,15 +2,12 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"strings"
 	"time"
 
 	"github.com/literallyJoel/stack-orchestrator/internal/agentcli"
-	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
 	"github.com/literallyJoel/stack-orchestrator/internal/shell"
 	"github.com/literallyJoel/stack-orchestrator/internal/sysenv"
 	"github.com/literallyJoel/stack-orchestrator/pkg/pluginsdk"
@@ -47,18 +44,16 @@ func (s *Service) Status(ctx context.Context) []agentcli.Status {
 	return agentcli.DetectAll(ctx, s.appDir)
 }
 
-// Install runs an agent's install command as a job, in the user's login shell so
-// npm is on the path. The UI asks the user to confirm the exact command first.
 func (s *Service) Install(ctx context.Context, id string) (pluginsdk.Job, error) {
 	a, err := lookupAgent(id)
 	if err != nil {
 		return pluginsdk.Job{}, err
 	}
-	if _, ok := sysenv.LookPath("npm"); !ok {
-		return pluginsdk.Job{}, errors.New("npm is not installed. Install Node.js first, then try again")
+	run, err := a.InstallCommand()
+	if err != nil {
+		return pluginsdk.Job{}, err
 	}
-	home, _ := os.UserHomeDir()
-	return s.p.RunJob(ctx, "install "+a.Name, jobs.Command(home, nil, sysenv.LoginShell(), "-l", "-c", a.Install))
+	return s.p.RunJob(ctx, "install "+a.Name, run)
 }
 
 // RunPrompt runs the agent on a prompt in a folder, signed in with its managed

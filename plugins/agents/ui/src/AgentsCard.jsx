@@ -129,7 +129,7 @@ function AgentAccounts({ compact = false }) {
                     <ConfirmButton
                       label="Install"
                       title={`Install ${a.name}?`}
-                      description={`Runs "${a.install}" in a login shell, which adds the tool to your npm global folder.${a.npmFound ? "" : " npm was not found, so install Node.js first."}`}
+                      description={`Runs "${a.install}" to install ${a.name} globally with npm.${a.npmFound ? "" : " npm was not found, so install Node.js first."}`}
                       confirmLabel="Install"
                       disabled={installing}
                       onConfirm={() => void startInstall(a)}

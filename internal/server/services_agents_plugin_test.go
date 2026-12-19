@@ -13,6 +13,7 @@ import (
 
 	"github.com/literallyJoel/stack-orchestrator/internal/agentcli"
 	"github.com/literallyJoel/stack-orchestrator/internal/jobs"
+	"github.com/literallyJoel/stack-orchestrator/internal/plugin/plugintest"
 	"github.com/literallyJoel/stack-orchestrator/internal/shell"
 	"github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -166,20 +167,34 @@ var _ = ginkgo.Describe("Agents plugin", func() {
 		}
 	})
 
-	ginkgo.It("uses a login shell for installation", func(specCtx ginkgo.SpecContext) {
+	ginkgo.It("runs npm with its own Node even when the launcher has another version", func(specCtx ginkgo.SpecContext) {
 		t := ginkgo.GinkgoTB()
+		plugintest.Build(t, "../../plugins/agents")
 		dir := t.TempDir()
+		tools := filepath.Join(dir, "node tools")
+		Expect(os.Mkdir(tools, 0o700)).To(Succeed())
 		ran := filepath.Join(dir, "ran")
-		// The login shell is also asked for its PATH, with other flags.
+		// A version manager adds Node only to interactive shells.
 		script := `#!/bin/sh
-if [ "$1" = -l ] && [ "$2" = -c ]; then
-  echo "$3" > ` + shell.Quote(ran) + `
-fi
+case "$1" in
+  *i*) export PATH=` + shell.Quote(tools) + ` ;;
+  *)   export PATH=` + shell.Quote(dir) + ` ;;
+esac
+shift
+if [ "$1" = -c ]; then shift; fi
+exec /bin/sh -c "$@"
 `
-		Expect(os.WriteFile(filepath.Join(dir, "sh"), []byte(script), 0o755)).To(Succeed())
-		Expect(os.WriteFile(filepath.Join(dir, "npm"), []byte("#!/bin/sh\n"), 0o755)).To(Succeed())
-		t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+		Expect(os.WriteFile(filepath.Join(dir, "sh"), []byte(script), 0o700)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(tools, "npm"), []byte("#!/usr/bin/env node\n"), 0o700)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(dir, "node"), []byte("#!/bin/sh\nexit 42\n"), 0o700)).To(Succeed())
+		node := "#!/bin/sh\nprintf '%s\\n' \"$@\" > " + shell.Quote(ran) + "\n"
+		Expect(os.WriteFile(filepath.Join(tools, "node"), []byte(node), 0o700)).To(Succeed())
+		t.Setenv("HOME", dir)
+		t.Setenv("PATH", dir)
 		t.Setenv("SHELL", filepath.Join(dir, "sh"))
+		// Keep an accidental fallback to a real npm offline and read-only.
+		t.Setenv("npm_config_offline", "true")
+		t.Setenv("npm_config_dry_run", "true")
 		a := installAgentsPlugin(t)
 
 		raw, err := a.call("Install", "claude")
@@ -191,6 +206,8 @@ fi
 		if done, err := a.s.d.Jobs.Wait(ctx, job.ID); err != nil || done.Status != jobs.Succeeded {
 			ginkgo.Fail(fmt.Sprintf("install job: %+v, %v", done, err))
 		}
-		Expect(fileText(ran)).To(Equal("npm install -g @anthropic-ai/claude-code"))
+		Expect(strings.Split(fileText(ran), "\n")).To(Equal([]string{
+			filepath.Join(tools, "npm"), "install", "-g", "@anthropic-ai/claude-code",
+		}))
 	})
 })
