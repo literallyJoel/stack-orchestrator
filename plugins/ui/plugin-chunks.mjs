@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Runs after a plugin's Vite build, from the plugin's folder:
 //
-//   node ../../scripts/plugin-chunks.mjs
+//   plugin-chunks
 //
 // It turns the build into the bundle the app loads (docs/plugins/ui-sdk.md):
 // the CSS becomes one style.css whose selectors apply only inside the
@@ -11,7 +11,6 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import postcss from "postcss";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 
 /**
  * Prefixes every selector with :where([data-plugin="<id>"]), which adds no
@@ -71,4 +70,4 @@ export function packageUI(directory) {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) packageUI(process.cwd());
+if (import.meta.main) packageUI(process.cwd());

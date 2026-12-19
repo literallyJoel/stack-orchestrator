@@ -1,4 +1,4 @@
-// First-party plugin bundles share the host's React, SDK and Bandstand.
+// Plugin bundles share the host's React, SDK and Bandstand.
 // Keep names flat and stable for plugin-chunks.mjs to hash after the build.
 const shared = {
   react: "/sdk/react.js",
